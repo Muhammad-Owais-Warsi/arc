@@ -28,8 +28,7 @@ impl Render for EnvPanel {
                 let emit_name = name.clone();
                 ListItem::new(("env-row", ix))
                     .selected(selected)
-                    .mx(px(4.))
-                    .rounded(px(6.))
+                    .rounded(px(0.))
                     .child(
                         h_flex()
                             .w_full()
@@ -82,6 +81,7 @@ impl Render for EnvPanel {
                     .py_2()
                     .text_sm()
                     .font_semibold()
+                    .truncate()
                     .child("Environments"),
             )
             .child(div().flex_1().min_h(px(0.)).px(px(2.)).child(content))

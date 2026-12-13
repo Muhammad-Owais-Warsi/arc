@@ -4,17 +4,33 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gpui-kit = { version = "0.7", default-features = false, features = ["component", "tree-sitter", "tree-sitter-html"] }
+gpui-kit = { version = "0.13", default-features = false, features = ["gpui-pre", "component", "assets", "tree-sitter", "tree-sitter-html", "tree-sitter-bash", "tree-sitter-javascript", "tree-sitter-python", "tree-sitter-rust"] }
 anyhow = "1.0"
-reqwest = { version = "0.13", features = ["json", "query", "cookies"] }
+reqwest = { version = "0.13", features = ["json", "query", "cookies", "multipart", "form"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 schemars = "1"
 dirs = "5"
+# Already in the tree via gpui-kit; named here so the completion
+# provider can spell the LSP types it must return.
+lsp-types = "0.97"
 rust-embed = "8.11"
 strum = { version = "0.26", features = ["derive"] }
 trash = "5.2.6"
 walkdir = "2"
-indexmap = "2"
+indexmap = { version = "2", features = ["serde"] }
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+
+[profile.dev]
+# Full debug info on a dependency tree this size costs several GB of target/
+# for backtraces you rarely read. Line tables keep file:line in panics.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Build dependencies optimized, our own crate unoptimized. This is what Zed
+# itself does: an unoptimized gpui renders slowly enough that a dev build
+# feels broken, and you end up chasing performance problems that are not in
+# your code. Our own crate stays at opt-level 0, so edit-rebuild stays fast.
+opt-level = 3

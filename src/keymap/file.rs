@@ -4,7 +4,7 @@
 //! `KeyBindingContextPredicate`); this file only turns text into bindings.
 
 use gpui_kit::{
-    Action, App, DummyKeyboardMapper, KeyBinding, KeyBindingContextPredicate,
+    Action, App, KeyBinding, KeyBindingContextPredicate,
     KeyBindingMetaIndex, NoAction, SharedString, Unbind,
 };
 use indexmap::IndexMap;
@@ -69,7 +69,7 @@ impl KeymapFile {
                     predicate.clone(),
                     section.use_key_equivalents,
                     None,
-                    &DummyKeyboardMapper,
+                    cx,
                 ) {
                     Ok(binding) => out.push(binding.with_meta(meta)),
                     Err(e) => errors.push(format!("bad chord {chord:?}: {e:?}")),
@@ -102,7 +102,7 @@ impl KeymapFile {
                     predicate.clone(),
                     section.use_key_equivalents,
                     None,
-                    &DummyKeyboardMapper,
+                    cx,
                 ) {
                     Ok(binding) => out.push(binding.with_meta(meta)),
                     Err(e) => errors.push(format!("bad chord {chord:?}: {e:?}")),

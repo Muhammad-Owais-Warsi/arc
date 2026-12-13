@@ -248,7 +248,7 @@ impl FilePanel {
                 .filter_map(|id| self.build_tree_item(*id))
                 .collect();
             if self.pending_parent_is(node_id) {
-                children.push(TreeItem::new("pending:new", ""));
+                children.insert(0, TreeItem::new("pending:new", ""));
             }
             item = item.children(children);
         }

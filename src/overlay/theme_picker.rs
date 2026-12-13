@@ -22,9 +22,13 @@ pub fn preview_theme(name: &str, window: &mut Window, cx: &mut App) {
         }
         Theme::change(mode, Some(window), cx);
         let app_settings = AppSettings::global(cx).clone();
-        let t = Theme::global_mut(cx);
-        t.font_family = app_settings.font.family.clone().into();
-        t.font_size = px(app_settings.font.size);
+        Theme::update(cx, |t| {
+            t.font_family = app_settings.font.family.clone().into();
+            t.mono_font_family = app_settings.font.buffer_family.clone().into();
+            t.font_size = px(app_settings.font.size);
+            t.mono_font_size = px(app_settings.font.buffer_size);
+        });
+        crate::ui::zed_theme::apply(cx);
         window.refresh();
     }
 }

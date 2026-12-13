@@ -2,7 +2,7 @@ use gpui_kit::component::tree::{TreeItem, TreeState};
 use gpui_kit::*;
 
 use super::actions::{CopyEnv, DeleteEnv};
-use super::editor_model::Environment;
+use super::environment::Environment;
 use crate::fs;
 use crate::fs::request::KeyValue;
 

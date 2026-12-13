@@ -94,8 +94,31 @@ impl CodeScreen {
                 ));
             }
         }
-        if !req.body.is_empty() {
-            parts.push(format!("--data-raw '{}'", Self::esc_shell(&req.body)));
+        match req.body_type.as_str() {
+            "Form" => {
+                for field in &req.form {
+                    parts.push(format!(
+                        "--data-urlencode '{}={}'",
+                        Self::esc_shell(&field.key),
+                        Self::esc_shell(&field.value)
+                    ));
+                }
+            }
+            "Multipart" => {
+                for field in &req.form {
+                    let value = if field.file {
+                        format!("@{}", Self::esc_shell(&field.value))
+                    } else {
+                        Self::esc_shell(&field.value)
+                    };
+                    parts.push(format!("-F '{}={}'", Self::esc_shell(&field.key), value));
+                }
+            }
+            _ => {
+                if !req.body.is_empty() {
+                    parts.push(format!("--data-raw '{}'", Self::esc_shell(&req.body)));
+                }
+            }
         }
         parts.join(" \\\n  ")
     }

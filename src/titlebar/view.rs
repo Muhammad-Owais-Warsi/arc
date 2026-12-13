@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
-use crate::actions::arc::{CopySettings, OpenSettings, QuitArc, ThemeChange};
+use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ThemeChange};
 use crate::env::Environment;
 use crate::fs;
 use crate::ui::IconName;
@@ -56,6 +56,7 @@ impl Render for TitleBarView {
                                     )
                                     .separator()
                                     .menu("Open Settings", Box::new(OpenSettings))
+                                    .menu("Open Settings File", Box::new(OpenSettingsFile))
                                     .menu("Copy Settings", Box::new(CopySettings))
                                     .separator()
                                     .menu("Select Theme...", Box::new(ThemeChange))
@@ -112,6 +113,7 @@ impl Render for TitleBarView {
                                             let palette = palette.clone();
                                             move |_, _window, _cx| {
                                                 Button::new("add-workspace")
+                            .small()
                                                     .ghost()
                                                     .label("Add Workspace")
                                                     .icon(IconName::Plus)
@@ -213,6 +215,7 @@ impl Render for TitleBarView {
                                             let ep = ep.clone();
                                             move |_, _, _| {
                                                 Button::new("add-env")
+                            .small()
                                                     .ghost()
                                                     .label("Add Environment")
                                                     .icon(IconName::Plus)

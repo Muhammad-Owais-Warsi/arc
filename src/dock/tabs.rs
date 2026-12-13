@@ -25,6 +25,8 @@ pub trait Playground: Panel {
         true
     }
 
+    fn discard_changes(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+
     fn tab_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabChrome {
         TabChrome {
             prefix: self.tab_prefix(window, cx),
@@ -84,12 +86,14 @@ pub const KEEP_ALIVE_NAME: &str = "empty-tab";
 type ChromeFn = Rc<dyn Fn(&Arc<dyn PanelView>, &mut Window, &mut App) -> TabChrome>;
 type CanCloseFn = Rc<dyn Fn(&Arc<dyn PanelView>, &App) -> bool>;
 type RemoveFn = Rc<dyn Fn(&Arc<dyn PanelView>, &Entity<DockArea>, &mut Window, &mut App) -> bool>;
+type DiscardFn = Rc<dyn Fn(&Arc<dyn PanelView>, &mut Window, &mut App)>;
 pub type CloseHook = Rc<dyn Fn(PanelId, &mut App)>;
 
 pub struct TabChromeRegistry {
     items: HashMap<&'static str, ChromeFn>,
     closers: HashMap<&'static str, CanCloseFn>,
     removers: HashMap<&'static str, RemoveFn>,
+    discarders: HashMap<&'static str, DiscardFn>,
     on_closed: Rc<RefCell<Option<CloseHook>>>,
 }
 
@@ -99,6 +103,7 @@ impl Default for TabChromeRegistry {
             items: HashMap::new(),
             closers: HashMap::new(),
             removers: HashMap::new(),
+            discarders: HashMap::new(),
             on_closed: Rc::new(RefCell::new(None)),
         }
     }
@@ -114,12 +119,14 @@ impl TabChromeRegistry {
         self.items.remove(name);
         self.closers.remove(name);
         self.removers.remove(name);
+        self.discarders.remove(name);
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
         self.closers.clear();
         self.removers.clear();
+        self.discarders.clear();
     }
 
     pub fn set_close_hook(&self, hook: Option<CloseHook>) {
@@ -143,6 +150,13 @@ impl TabChromeRegistry {
                 .unwrap_or(true)
         });
         self.closers.insert(name, c);
+        let d: DiscardFn = Rc::new(|panel, window, cx| {
+            if let Some(e) = panel.as_any().downcast_ref::<Entity<T>>() {
+                e.clone()
+                    .update(cx, |this, cx| this.discard_changes(window, cx));
+            }
+        });
+        self.discarders.insert(name, d);
         // Typed removal through the public DockArea API, which (unlike the
         // group's close path) is not gated on the area lock — the lock
         // exists to forbid splits, not to trap tabs.
@@ -184,6 +198,12 @@ impl TabChromeRegistry {
             .get(panel.panel_name(cx))
             .map(|f| f(panel, cx))
             .unwrap_or(true)
+    }
+
+    pub fn discard(&self, panel: &Arc<dyn PanelView>, window: &mut Window, cx: &mut App) {
+        if let Some(f) = self.discarders.get(panel.panel_name(cx)) {
+            f(panel, window, cx);
+        }
     }
 
     /// Remove a tab through its registered remover. Returns false when the

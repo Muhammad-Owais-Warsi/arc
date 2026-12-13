@@ -1,6 +1,8 @@
 use crate::dock::tabs::Playground;
 use crate::fs;
 use crate::fs::request::KeyValue;
+
+use super::environment::Environment;
 use crate::ui::method_tag;
 use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -17,13 +19,6 @@ struct EnvRow {
     key: Entity<InputState>,
     value: Entity<InputState>,
     active: bool,
-}
-
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub struct Environment {
-    pub name: String,
-    #[serde(default)]
-    pub variables: Vec<KeyValue>,
 }
 
 pub struct EnvPlayground {
@@ -269,6 +264,13 @@ impl Playground for EnvPlayground {
 
     fn tab_prefix(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
         Some(method_tag("ENV").into_any_element())
+    }
+
+    fn tab_suffix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.is_dirty() {
+            return None;
+        }
+        Some(crate::ui::dirty_dot(cx).into_any_element())
     }
 }
 

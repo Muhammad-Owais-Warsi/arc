@@ -52,7 +52,34 @@ impl HttpClient {
         HttpRequest::new(method, url)
     }
 
-    fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
+    async fn multipart_form(
+        fields: &[crate::fs::request::FormField],
+    ) -> anyhow::Result<reqwest::multipart::Form> {
+        let mut form = reqwest::multipart::Form::new();
+        for field in fields {
+            let key = interpolate(&field.key);
+            let value = interpolate(&field.value);
+            if field.file {
+                let path = std::path::PathBuf::from(&value);
+                let bytes = tokio::fs::read(&path).await.map_err(|err| {
+                    anyhow::anyhow!("Cannot read {}: {err}", path.display())
+                })?;
+                let file_name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| key.clone());
+                form = form.part(
+                    key,
+                    reqwest::multipart::Part::bytes(bytes).file_name(file_name),
+                );
+            } else {
+                form = form.text(key, value);
+            }
+        }
+        Ok(form)
+    }
+
+    async fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
         let http_method = reqwest::Method::from_bytes(request.method.as_bytes())?;
         let url = interpolate(&request.url);
         let mut req = self.client.request(http_method, &url);
@@ -63,8 +90,23 @@ impl HttpClient {
             }
             AuthPayload::Bearer { token } => req = req.bearer_auth(interpolate(token)),
         }
-        if !request.body.is_empty() {
-            req = req.body(interpolate(&request.body.clone()));
+        match request.body_type.as_str() {
+            "Form" => {
+                let fields: Vec<(String, String)> = request
+                    .form
+                    .iter()
+                    .map(|f| (interpolate(&f.key), interpolate(&f.value)))
+                    .collect();
+                req = req.form(&fields);
+            }
+            "Multipart" => {
+                req = req.multipart(Self::multipart_form(&request.form).await?);
+            }
+            _ => {
+                if !request.body.is_empty() {
+                    req = req.body(interpolate(&request.body.clone()));
+                }
+            }
         }
         let mut headers = HeaderMap::new();
         for (key, value) in &request.headers {
@@ -89,13 +131,21 @@ impl HttpClient {
     }
 
     pub async fn execute_async(&self, request: &HttpRequest) -> anyhow::Result<Response> {
-        let req = self.build_request(request)?;
+        let req = self.build_request(request).await?;
         let request_header_size = request
             .headers
             .iter()
             .map(|(k, v)| k.len() + 2 + v.len() + 2)
             .sum::<usize>();
-        let request_body_size = request.body.len();
+        let request_body_size = if request.form.is_empty() {
+            request.body.len()
+        } else {
+            request
+                .form
+                .iter()
+                .map(|f| f.key.len() + f.value.len() + 2)
+                .sum()
+        };
         let request_size = request_header_size + request_body_size;
         let start = std::time::Instant::now();
         let resp = self.client.execute(req).await?;
@@ -148,7 +198,7 @@ impl HttpClient {
     }
 
     pub async fn execute_lean(&self, request: &HttpRequest) -> anyhow::Result<(u16, f64, usize)> {
-        let req = self.build_request(request)?;
+        let req = self.build_request(request).await?;
         let start = std::time::Instant::now();
         let resp = self.client.execute(req).await?;
         let latency_ms = start.elapsed().as_secs_f64() * 1000.0;

@@ -83,6 +83,7 @@ impl CodeScreen {
                     hard_tabs: false,
                 })
                 .language(CODE_LANGS[0].language)
+                .line_number(true)
                 .default_value(&codes[0])
         });
 

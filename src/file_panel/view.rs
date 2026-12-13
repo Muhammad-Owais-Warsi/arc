@@ -46,8 +46,7 @@ impl Render for FilePanel {
                         if let Some(input) = pending_new.clone() {
                             let error = pending_error.clone();
                             return ListItem::new(("pending-row", ix))
-                                .mx(px(4.))
-                                .rounded(px(6.))
+                                .rounded(px(0.))
                                 .child(
                                     div()
                                         .w_full()
@@ -84,8 +83,7 @@ impl Render for FilePanel {
                             let error = pending_error.clone();
                             return ListItem::new(("rename-row", ix))
                                 .selected(selected)
-                                .mx(px(4.))
-                                .rounded(px(6.))
+                                .rounded(px(0.))
                                 .child(
                                     div()
                                         .w_full()
@@ -139,8 +137,7 @@ impl Render for FilePanel {
                     let row_panel = panel.clone();
                     ListItem::new(("file-row", ix))
                         .selected(selected)
-                        .mx(px(4.))
-                        .rounded(px(6.))
+                        .rounded(px(0.))
                         .child(
                             h_flex()
                                 .w_full()
@@ -228,6 +225,7 @@ impl Render for FilePanel {
                     .py_2()
                     .text_sm()
                     .font_semibold()
+                    .truncate()
                     .child(workspace_name),
             )
             .child(div().flex_1().min_h(px(0.)).px(px(2.)).child(content))

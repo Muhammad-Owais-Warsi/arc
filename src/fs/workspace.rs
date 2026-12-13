@@ -61,6 +61,7 @@ pub fn save(name: &str, path: &str) {
     }))
     .unwrap_or_default();
     let _ = fs::write(workspace_path(), &json);
+    env::invalidate();
 }
 
 pub fn create(name: &str) -> io::Result<String> {

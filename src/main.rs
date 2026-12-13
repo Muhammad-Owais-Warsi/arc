@@ -1,3 +1,4 @@
+#![recursion_limit = "2048"]
 mod actions;
 pub mod assets;
 mod auth;
@@ -29,7 +30,8 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CopySettings, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, QuitArc, ThemeChange, ToggleCommandPalette, ToggleEnvPanel, ToggleFilePanel,
+    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleCommandPalette, ToggleEnvPanel,
+    ToggleFilePanel,
     ToggleResponse,
 };
 use crate::tab_manager::actions::{
@@ -84,6 +86,7 @@ impl ApiClient {
         registry.register::<crate::stress::StressTesting>("stress");
         registry.register::<crate::welcome::welcome::WelcomeScreen>("welcome");
         registry.register::<crate::code_gen::CodeScreen>("code");
+        registry.register::<crate::settings::SettingsFileScreen>("settings-file");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -105,6 +108,15 @@ impl ApiClient {
 
         let toast_root = cx.new(|_| toast::ToastRoot::new());
         cx.set_global(toast::GlobalToastRoot(toast_root));
+        if let Some(detail) = SETTINGS_LOAD_ERROR.with(|e| e.borrow_mut().take()) {
+            toast::root::ToastRoot::show_action(
+                cx,
+                toast::view::ToastVariant::Error,
+                "Invalid user settings file".into(),
+                detail.into(),
+                toast::view::ToastAction::OpenSettings,
+            );
+        }
         let overlay_root = cx.new(|_| overlay::OverlayRoot::new());
         cx.set_global(overlay::GlobalOverlayRoot(overlay_root));
 
@@ -297,6 +309,21 @@ impl ApiClient {
         .detach();
     }
 
+    pub fn reapply_settings(&mut self, cx: &mut Context<Self>) {
+        let settings = AppSettings::global(cx).clone();
+        crate::theme::apply_theme(&settings.theme.name, cx);
+        Theme::update(cx, |theme| {
+            theme.font_family = settings.font.family.clone().into();
+            theme.mono_font_family = settings.font.buffer_family.clone().into();
+            theme.font_size = px(settings.font.size);
+            theme.mono_font_size = px(settings.font.buffer_size);
+        });
+        crate::ui::zed_theme::apply(cx);
+        self.set_file_dock(settings.panel.file_panel.sidebar_dock, cx);
+        self.set_env_dock(settings.panel.env_panel.sidebar_dock, cx);
+        cx.refresh_windows();
+    }
+
     fn set_file_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
         AppSettings::global_mut(cx).panel.file_panel.sidebar_dock = dock;
         AppSettings::global_mut(cx).save();
@@ -396,6 +423,18 @@ impl ApiClient {
             }
         }
         open_settings_window(cx.entity(), cx);
+    }
+
+    fn handle_open_settings_file(
+        &mut self,
+        _: &OpenSettingsFile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let client = cx.entity().downgrade();
+        self.tab_manager.update(cx, |tabs, cx| {
+            tabs.open_settings_file_tab(client, window, cx);
+        });
     }
 
     fn handle_quit_arc(&mut self, _: &QuitArc, _window: &mut Window, cx: &mut Context<Self>) {
@@ -528,8 +567,17 @@ impl ApiClient {
     }
 }
 
+thread_local! {
+    static SETTINGS_LOAD_ERROR: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 impl Render for ApiClient {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui_font_size = px(AppSettings::global(cx).font.size);
+        if window.rem_size() != ui_font_size {
+            window.set_rem_size(ui_font_size);
+        }
         div()
             .size_full()
             .flex()
@@ -537,6 +585,7 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_copy_settings))
             .on_action(cx.listener(Self::handle_quit_arc))
             .on_action(cx.listener(Self::handle_open_settings))
+            .on_action(cx.listener(Self::handle_open_settings_file))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
             .on_action(cx.listener(Self::handle_dock_sidebar_right))
             .on_action(cx.listener(Self::handle_dock_env_panel_left))
@@ -570,7 +619,7 @@ impl Render for ApiClient {
 }
 
 fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
-    let window_bounds = WindowBounds::centered(size(px(960.), px(680.)), cx);
+    let window_bounds = WindowBounds::centered(None, size(px(960.), px(680.)), cx);
     cx.spawn(async move |cx| {
         cx.open_window(
             WindowOptions {
@@ -579,10 +628,11 @@ fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
                 window_bounds: Some(window_bounds),
                 ..Default::default()
             },
-            |window, cx| {
+            move |window, cx| {
                 let window_handle = window.window_handle();
                 let client_handle = api_client.downgrade();
                 let settings = cx.new(|cx| SettingsWindow::new(client_handle, window, cx));
+                settings.read(cx).focus_handle(cx).focus(window, cx);
                 api_client.update(cx, |client, cx| {
                     client.settings_window = Some((settings.downgrade(), window_handle));
                     cx.notify();
@@ -590,6 +640,7 @@ fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
                 cx.new(|cx| Root::new(settings, window, cx))
             },
         )
+        .await
         .expect("Failed to open settings window");
     })
     .detach();
@@ -614,11 +665,18 @@ fn main() {
             "fonts/ibm-plex-sans/IBMPlexSans-Italic.ttf",
             "fonts/ibm-plex-sans/IBMPlexSans-SemiBoldItalic.ttf",
         ] {
-            if let Some(file) = Assets::get(font_file) {
-                let _ = cx.text_system().add_fonts(vec![file.data]);
+            match Assets::get(font_file) {
+                Some(file) => {
+                    if let Err(err) = cx.text_system().add_fonts(vec![file.data]) {
+                        eprintln!("[fonts] failed to register {font_file}: {err}");
+                    }
+                }
+                None => eprintln!("[fonts] missing asset {font_file}"),
             }
         }
-        cx.set_global::<AppSettings>(AppSettings::get());
+        let (settings, settings_error) = AppSettings::load();
+        SETTINGS_LOAD_ERROR.with(|slot| *slot.borrow_mut() = settings_error);
+        cx.set_global::<AppSettings>(settings);
 
         let theme_name = SharedString::from(AppSettings::global(cx).theme.name.clone());
         for theme_file in ["themes/one.json", "themes/ayu.json", "themes/gruvbox.json"] {
@@ -639,11 +697,14 @@ fn main() {
             Theme::change(mode, None, cx);
         }
         let settings = AppSettings::global(cx).clone();
-        let theme = Theme::global_mut(cx);
-        theme.font_family = settings.font.family.into();
-        theme.mono_font_family = ".ZedMono".into();
-        theme.font_size = px(settings.font.size);
-        theme.notification.placement = Anchor::BottomCenter;
+        Theme::update(cx, |theme| {
+            theme.font_family = settings.font.family.into();
+            theme.mono_font_family = settings.font.buffer_family.into();
+            theme.font_size = px(settings.font.size);
+            theme.mono_font_size = px(settings.font.buffer_size);
+            theme.notification.placement = Anchor::BottomCenter;
+        });
+        crate::ui::zed_theme::apply(cx);
         cx.spawn(async move |cx| {
             cx.open_window(
                 WindowOptions {
@@ -662,6 +723,7 @@ fn main() {
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )
+            .await
             .expect("Failed to open window");
         })
         .detach();

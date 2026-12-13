@@ -1,0 +1,6 @@
+# gpui-kit 0.13 pulls gpui-pre-macros, which uses `str::trim_prefix` —
+# not stable on the 1.95.0 this machine defaulted to. Pinned here so this
+# repo gets a new enough toolchain without changing the global default.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

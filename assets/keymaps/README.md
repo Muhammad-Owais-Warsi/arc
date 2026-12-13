@@ -46,6 +46,7 @@ A top-level array of sections:
 | `ctrl-tab` / `ctrl-shift-tab` | Next / previous tab |
 | `cmd-1`…`cmd-9` | Activate tab by strip position |
 | `cmd-,` | Open settings (`arc::OpenSettings`) |
+| `cmd-alt-,` | Open the settings file in your editor (`arc::OpenSettingsFile`) |
 | `cmd-q` | Quit (`arc::QuitArc`) |
 | `cmd-shift-p` | Command palette (`arc::ToggleCommandPalette`) |
 | `cmd-b` / `cmd-alt-b` / `cmd-j` | Toggle file panel / env panel / response |

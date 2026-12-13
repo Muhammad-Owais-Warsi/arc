@@ -5,6 +5,10 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
+use super::form::{FormFields, FormFieldsEvent};
+use super::json_format::format_json;
+use crate::fs::request::FormField;
+
 pub enum BodyEvent {
     Changed,
 }
@@ -14,6 +18,27 @@ impl EventEmitter<BodyEvent> for Body {}
 struct RawBodyType {
     label: &'static str,
     language: &'static str,
+}
+
+pub const FORM_BODY_TYPE: &str = "Form";
+pub const MULTIPART_BODY_TYPE: &str = "Multipart";
+
+const KIND_RAW: &str = "Raw";
+const KIND_FORM: &str = "Form URL Encoded";
+const KIND_MULTIPART: &str = "Multipart Form";
+
+const BODY_KINDS: [&str; 3] = [KIND_RAW, KIND_FORM, KIND_MULTIPART];
+
+pub fn is_form_body(body_type: &str) -> bool {
+    body_type == FORM_BODY_TYPE || body_type == MULTIPART_BODY_TYPE
+}
+
+fn kind_for(body_type: &str) -> &'static str {
+    match body_type {
+        FORM_BODY_TYPE => KIND_FORM,
+        MULTIPART_BODY_TYPE => KIND_MULTIPART,
+        _ => KIND_RAW,
+    }
 }
 
 const RAW_BODY_TYPES: [RawBodyType; 3] = [
@@ -33,14 +58,13 @@ const RAW_BODY_TYPES: [RawBodyType; 3] = [
 
 pub struct Body {
     body: Entity<EditorState>,
-    body_type: Entity<SelectState<Vec<String>>>,
+    kind: Entity<SelectState<Vec<String>>>,
+    raw_format: Entity<SelectState<Vec<String>>>,
+    form: Entity<FormFields>,
 }
 
 impl Body {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let select_items: Vec<String> =
-            RAW_BODY_TYPES.iter().map(|t| t.label.to_string()).collect();
-
         let selected = RAW_BODY_TYPES
             .iter()
             .position(|t| t.language == "json")
@@ -48,14 +72,22 @@ impl Body {
 
         let initial_language = RAW_BODY_TYPES[selected].language.to_string();
 
-        let body_type_state = cx.new(|cx| {
+        let kind_state = cx.new(|cx| {
             SelectState::new(
-                select_items,
-                Some(IndexPath {
-                    section: 0,
-                    row: selected,
-                    column: 0,
-                }),
+                BODY_KINDS.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
+                Some(IndexPath::default()),
+                window,
+                cx,
+            )
+        });
+
+        let raw_format_state = cx.new(|cx| {
+            SelectState::new(
+                RAW_BODY_TYPES
+                    .iter()
+                    .map(|t| t.label.to_string())
+                    .collect::<Vec<_>>(),
+                Some(IndexPath::default().row(selected)),
                 window,
                 cx,
             )
@@ -71,7 +103,19 @@ impl Body {
         });
 
         cx.subscribe_in(
-            &body_type_state,
+            &kind_state,
+            window,
+            move |_this: &mut Self, _, event, _window, cx| {
+                use gpui_kit::component::select::SelectEvent;
+                if matches!(event, SelectEvent::Confirm(Some(_))) {
+                    cx.emit(BodyEvent::Changed);
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &raw_format_state,
             window,
             move |this: &mut Self, _, event, window, cx| {
                 use gpui_kit::component::select::SelectEvent;
@@ -82,8 +126,8 @@ impl Body {
                             editor.set_highlighter(body_type.language, cx);
                             editor.set_value(value, window, cx);
                         });
-                        cx.emit(BodyEvent::Changed);
                     }
+                    cx.emit(BodyEvent::Changed);
                 }
             },
         )
@@ -96,10 +140,32 @@ impl Body {
         })
         .detach();
 
+        let form = cx.new(|_| FormFields::new());
+        cx.subscribe(&form, |_, _, _: &FormFieldsEvent, cx| {
+            cx.emit(BodyEvent::Changed);
+        })
+        .detach();
+
         Self {
             body,
-            body_type: body_type_state,
+            kind: kind_state,
+            raw_format: raw_format_state,
+            form,
         }
+    }
+
+    pub fn matches(&self, saved: &crate::fs::request::Body, cx: &App) -> bool {
+        self.body_type(cx) == saved.body_type
+            && self.body.read(cx).value().as_ref() == saved.body
+            && self.form.read(cx).matches(&saved.form, cx)
+    }
+
+    pub fn form_fields(&self, cx: &App) -> Vec<FormField> {
+        self.form.read(cx).fields(cx)
+    }
+
+    pub fn form(&self) -> Entity<FormFields> {
+        self.form.clone()
     }
 
     pub fn value(&self, cx: &App) -> String {
@@ -110,16 +176,65 @@ impl Body {
         self.body.clone()
     }
 
-    pub fn body_type_select(&self) -> Entity<SelectState<Vec<String>>> {
-        self.body_type.clone()
+    pub fn kind_select(&self) -> Entity<SelectState<Vec<String>>> {
+        self.kind.clone()
     }
 
-    pub fn body_type(&self, cx: &App) -> String {
-        self.body_type
+    pub fn raw_format_select(&self) -> Entity<SelectState<Vec<String>>> {
+        self.raw_format.clone()
+    }
+
+    fn kind(&self, cx: &App) -> String {
+        self.kind
             .read(cx)
             .selected_value()
             .cloned()
-            .unwrap_or_else(|| "JSON".to_string())
+            .unwrap_or_else(|| KIND_RAW.to_string())
+    }
+
+    pub fn is_raw(&self, cx: &App) -> bool {
+        self.kind(cx) == KIND_RAW
+    }
+
+    pub fn format_on_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.body_type(cx) != "JSON" {
+            return;
+        }
+        let text = self.body.read(cx).value().to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        match format_json(&text) {
+            Ok(pretty) => {
+                if pretty != text {
+                    self.body.update(cx, |editor, cx| {
+                        editor.set_value(pretty, window, cx);
+                    });
+                    cx.emit(BodyEvent::Changed);
+                }
+            }
+            Err(err) => {
+                crate::toast::root::ToastRoot::show_detail(
+                    cx,
+                    crate::toast::view::ToastVariant::Error,
+                    "Cannot format body".into(),
+                    err.into(),
+                );
+            }
+        }
+    }
+
+    pub fn body_type(&self, cx: &App) -> String {
+        match self.kind(cx).as_str() {
+            KIND_FORM => FORM_BODY_TYPE.to_string(),
+            KIND_MULTIPART => MULTIPART_BODY_TYPE.to_string(),
+            _ => self
+                .raw_format
+                .read(cx)
+                .selected_value()
+                .cloned()
+                .unwrap_or_else(|| "JSON".to_string()),
+        }
     }
 
     pub fn load_from_json(
@@ -137,18 +252,31 @@ impl Body {
             .unwrap_or("JSON");
         let body_value = body.get("body").and_then(|v| v.as_str()).unwrap_or("");
 
-        let row = RAW_BODY_TYPES
+        let kind = kind_for(body_type);
+        let kind_row = BODY_KINDS.iter().position(|k| *k == kind).unwrap_or(0);
+        let format_row = RAW_BODY_TYPES
             .iter()
             .position(|t| t.label == body_type)
             .unwrap_or(1);
-        let language = RAW_BODY_TYPES[row].language;
+        let language = RAW_BODY_TYPES[format_row].language;
 
-        self.body_type.update(cx, |state, cx| {
-            state.set_selected_index(Some(IndexPath::default().row(row)), window, cx);
+        self.kind.update(cx, |state, cx| {
+            state.set_selected_index(Some(IndexPath::default().row(kind_row)), window, cx);
+        });
+        self.raw_format.update(cx, |state, cx| {
+            state.set_selected_index(Some(IndexPath::default().row(format_row)), window, cx);
         });
         self.body.update(cx, |editor, cx| {
             editor.set_highlighter(language, cx);
             editor.set_value(body_value, window, cx);
+        });
+
+        let saved_form: Vec<FormField> = body
+            .get("form")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        self.form.update(cx, |form, cx| {
+            form.load(&saved_form, window, cx);
         });
     }
 }

@@ -10,6 +10,7 @@ pub mod arc {
             DockEnvPanelLeft,
             DockEnvPanelRight,
             OpenSettings,
+            OpenSettingsFile,
             QuitArc,
             CopySettings,
             ThemeChange,
@@ -19,4 +20,16 @@ pub mod arc {
             ToggleCommandPalette,
         ]
     );
+}
+
+pub mod env {
+    use gpui_kit::actions;
+
+    actions!(env, [SaveEnv]);
+}
+
+pub mod settings {
+    use gpui_kit::actions;
+
+    actions!(settings, [SaveSettingsFile]);
 }

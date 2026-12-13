@@ -23,10 +23,21 @@ pub struct Auth {
     pub token: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+pub struct FormField {
+    pub key: String,
+    pub value: String,
+    pub active: bool,
+    #[serde(default)]
+    pub file: bool,
+}
+
 #[derive(Serialize, Deserialize, Default, PartialEq, Clone)]
 pub struct Body {
     pub body_type: String,
     pub body: String,
+    #[serde(default)]
+    pub form: Vec<FormField>,
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq, Clone)]
@@ -50,18 +61,19 @@ pub fn read(path: &Path) -> serde_json::Value {
     value
 }
 
+#[derive(Deserialize)]
+struct MethodOnly {
+    #[serde(default)]
+    method: String,
+}
+
 pub fn read_method(path: &Path) -> String {
-    let Ok(content) = std::fs::read_to_string(path) else {
+    let Ok(file) = std::fs::File::open(path) else {
         return String::new();
     };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) else {
-        return String::new();
-    };
-    value
-        .get("method")
-        .and_then(|m| m.as_str())
-        .unwrap_or("")
-        .to_uppercase()
+    serde_json::from_reader::<_, MethodOnly>(std::io::BufReader::new(file))
+        .map(|parsed| parsed.method.to_uppercase())
+        .unwrap_or_default()
 }
 
 pub fn write(path: &Path, content: &RequestFileContent) -> io::Result<()> {
@@ -133,6 +145,7 @@ pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
         body: Body {
             body_type: "JSON".to_string(),
             body: String::new(),
+            form: vec![],
         },
     };
 

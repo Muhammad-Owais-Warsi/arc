@@ -23,6 +23,15 @@ impl QueryParams {
         Self { rows: vec![] }
     }
 
+    pub fn matches(&self, saved: &[crate::fs::request::KeyValue], cx: &App) -> bool {
+        self.rows.len() == saved.len()
+            && self.rows.iter().zip(saved).all(|(row, kv)| {
+                row.active == kv.active
+                    && row.key.read(cx).value().as_ref() == kv.key
+                    && row.value.read(cx).value().as_ref() == kv.value
+            })
+    }
+
     pub fn rows(&self, cx: &App) -> Vec<(String, String, bool)> {
         self.rows
             .iter()

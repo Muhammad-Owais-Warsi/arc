@@ -41,14 +41,18 @@ impl Default for ThemeSettings {
 #[serde(default)]
 pub struct FontSettings {
     pub family: String,
+    pub buffer_family: String,
     pub size: f32,
+    pub buffer_size: f32,
 }
 
 impl Default for FontSettings {
     fn default() -> Self {
         Self {
-            family: "Lilex".into(),
+            family: crate::theme::MONO_FONT.into(),
+            buffer_family: crate::theme::MONO_FONT.into(),
             size: 16.0,
+            buffer_size: 15.0,
         }
     }
 }
@@ -158,8 +162,18 @@ impl AppSettings {
     }
 
     pub fn get() -> Self {
+        Self::load().0
+    }
+
+    pub fn load() -> (Self, Option<String>) {
         let content = fs::settings::read();
-        serde_json::from_str(content.as_str()).unwrap_or_default()
+        if content.trim().is_empty() {
+            return (Self::default(), None);
+        }
+        match serde_json::from_str::<Self>(content.as_str()) {
+            Ok(settings) => (settings, None),
+            Err(err) => (Self::default(), Some(err.to_string())),
+        }
     }
 
     pub fn save(&self) {

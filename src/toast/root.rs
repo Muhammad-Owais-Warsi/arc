@@ -3,17 +3,20 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::time::Duration;
 
-use super::view::{Toast, ToastVariant};
+use super::view::{Toast, ToastAction, ToastVariant};
 
 #[derive(Clone)]
 pub struct ToastData {
     pub variant: ToastVariant,
     pub message: SharedString,
+    pub detail: Option<SharedString>,
+    pub action: Option<ToastAction>,
     pub placement: Anchor,
 }
 
 pub struct ToastRoot {
     pub(crate) current: Option<ToastData>,
+    seq: u64,
 }
 
 pub struct GlobalToastRoot(pub Entity<ToastRoot>);
@@ -22,38 +25,93 @@ impl Global for GlobalToastRoot {}
 
 impl ToastRoot {
     pub fn new() -> Self {
-        Self { current: None }
+        Self {
+            current: None,
+            seq: 0,
+        }
     }
 
     pub fn show(cx: &mut App, variant: ToastVariant, message: SharedString) {
-        Self::show_placed(cx, variant, message, Anchor::BottomCenter);
+        Self::show_placed(cx, variant, message, None, None, Self::anchor_for(variant));
+    }
+
+    fn anchor_for(variant: ToastVariant) -> Anchor {
+        match variant {
+            ToastVariant::Error => Anchor::BottomRight,
+            ToastVariant::Success => Anchor::BottomCenter,
+        }
+    }
+
+    pub fn show_detail(
+        cx: &mut App,
+        variant: ToastVariant,
+        message: SharedString,
+        detail: SharedString,
+    ) {
+        Self::show_placed(
+            cx,
+            variant,
+            message,
+            Some(detail),
+            None,
+            Self::anchor_for(variant),
+        );
+    }
+
+    pub fn show_action(
+        cx: &mut App,
+        variant: ToastVariant,
+        message: SharedString,
+        detail: SharedString,
+        action: ToastAction,
+    ) {
+        Self::show_placed(
+            cx,
+            variant,
+            message,
+            Some(detail),
+            Some(action),
+            Self::anchor_for(variant),
+        );
     }
 
     pub fn show_placed(
         cx: &mut App,
         variant: ToastVariant,
         message: SharedString,
+        detail: Option<SharedString>,
+        action: Option<ToastAction>,
         placement: Anchor,
     ) {
         let Some(global) = cx.try_global::<GlobalToastRoot>() else {
             return;
         };
         let entity = global.0.clone();
-        entity.update(cx, |this, cx| {
+        let seq = entity.update(cx, |this, cx| {
+            this.seq = this.seq.wrapping_add(1);
             this.current = Some(ToastData {
                 variant,
                 message,
+                detail,
+                action,
                 placement,
             });
             cx.notify();
+            this.seq
         });
+
+        if matches!(variant, ToastVariant::Error) {
+            return;
+        }
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(Duration::from_secs(4))
                 .await;
             let _ = entity.update(cx, |this, cx| {
-                this.current = None;
-                cx.notify();
+                if this.seq == seq {
+                    this.current = None;
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -113,7 +171,14 @@ impl ToastRoot {
                         let toast = match data.variant {
                             ToastVariant::Success => Toast::success(data.message.clone()),
                             ToastVariant::Error => Toast::error(data.message.clone()),
-                        };
+                        }
+                        .detail(data.detail.clone())
+                        .action(data.action, |window, cx| {
+                            window.dispatch_action(
+                                Box::new(crate::actions::arc::OpenSettings),
+                                cx,
+                            );
+                        });
                         el.child(toast.on_close(|_, cx| {
                             Self::hide(cx);
                         }))

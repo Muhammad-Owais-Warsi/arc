@@ -44,8 +44,10 @@
         8
       ],
       "cmd-,": "arc::OpenSettings",
+      "cmd-alt-,": "arc::OpenSettingsFile",
       "cmd-q": "arc::QuitArc",
       "cmd-shift-p": "arc::ToggleCommandPalette",
+      "cmd-k cmd-t": "arc::ThemeChange",
       "cmd-b": "arc::ToggleFilePanel",
       "cmd-alt-b": "arc::ToggleEnvPanel",
       "cmd-j": "arc::ToggleResponse"
@@ -59,6 +61,20 @@
       "cmd-enter": "request::SendRequest",
       "cmd-.": "request::CancelRequest",
       "cmd-l": "request::FocusUrl"
+    }
+  },
+  {
+    "context": "EnvPlayground",
+    "use_key_equivalents": true,
+    "bindings": {
+      "cmd-s": "env::SaveEnv"
+    }
+  },
+  {
+    "context": "SettingsFile",
+    "use_key_equivalents": true,
+    "bindings": {
+      "cmd-s": "settings::SaveSettingsFile"
     }
   },
   {

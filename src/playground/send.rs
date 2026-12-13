@@ -43,6 +43,8 @@ impl RequestPlayground {
             .headers(headers)
             .queries(query_params)
             .body(&content.body.body)
+            .body_type(&content.body.body_type)
+            .form(content.body.form.clone())
             .auth(auth);
         let pending = HttpClient::global().send(&request);
         self.set_pending(pending.cancel_handle());

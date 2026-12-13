@@ -72,6 +72,13 @@ impl Playground for RequestPlayground {
     fn tab_prefix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         Some(method_tag(&self.method(cx)).into_any_element())
     }
+
+    fn tab_suffix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.is_dirty() {
+            return None;
+        }
+        Some(crate::ui::dirty_dot(cx).into_any_element())
+    }
 }
 
 impl RequestPlayground {
@@ -311,9 +318,21 @@ impl RequestPlayground {
     }
 
     fn evaluate_dirty(&mut self, cx: &mut Context<Self>) {
-        let current = self.current_content(cx);
-        self.dirty = current != self.snapshot;
-        cx.notify();
+        let dirty = !self.matches_snapshot(cx);
+        if self.dirty != dirty {
+            self.dirty = dirty;
+            cx.notify();
+        }
+    }
+
+    fn matches_snapshot(&self, cx: &App) -> bool {
+        let saved = &self.snapshot;
+        self.url.read(cx).value().as_ref() == saved.url
+            && self.method(cx) == saved.method
+            && self.body.read(cx).matches(&saved.body, cx)
+            && self.auth.read(cx).matches(&saved.auth, cx)
+            && self.query_params.read(cx).matches(&saved.params, cx)
+            && self.headers.read(cx).matches(&saved.headers, cx)
     }
 
     pub fn current_content(&self, cx: &App) -> RequestFileContent {
@@ -345,6 +364,7 @@ impl RequestPlayground {
             body: BodyContent {
                 body_type: self.body.read(cx).body_type(cx),
                 body: self.body.read(cx).value(cx),
+                form: self.body.read(cx).form_fields(cx),
             },
         }
     }
@@ -387,9 +407,21 @@ impl RequestPlayground {
         }
     }
 
-    pub fn save(&mut self, cx: &mut Context<Self>) {
+    pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::toast::root::ToastRoot;
+        use crate::toast::view::ToastVariant;
+
+        ToastRoot::hide(cx);
+
+        self.body.update(cx, |body, cx| body.format_on_save(window, cx));
+
         let Some(path) = self.path.clone() else {
-            eprintln!("Cannot save: no file path for this tab");
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Cannot save request".into(),
+                "This tab has no file behind it yet.".into(),
+            );
             return;
         };
 
@@ -398,9 +430,15 @@ impl RequestPlayground {
             Ok(()) => {
                 self.snapshot = current;
                 self.dirty = false;
+                ToastRoot::show(cx, ToastVariant::Success, "Request saved".into());
                 cx.notify();
             }
-            Err(err) => eprintln!("Failed to save request: {err}"),
+            Err(err) => ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not write request".into(),
+                err.to_string().into(),
+            ),
         }
     }
 
@@ -411,7 +449,7 @@ impl RequestPlayground {
         content: &serde_json::Value,
     ) {
         if let Some(url) = content.get("url").and_then(|v| v.as_str()) {
-            let tokenized = fs::env::tokenize(url);
+            let tokenized = fs::env_tokens::tokenize(url);
             self.url
                 .update(cx, |s, cx| s.set_value(tokenized, window, cx));
         }
@@ -446,10 +484,10 @@ impl RequestPlayground {
     pub fn handle_save_request(
         &mut self,
         _: &SaveRequest,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.save(cx);
+        self.save(window, cx);
     }
 
     pub fn handle_send_request(

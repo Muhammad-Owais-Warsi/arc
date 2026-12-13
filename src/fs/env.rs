@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{OnceLock, RwLock};
 
 use crate::env::Environment;
-use gpui_kit::component::input::{InlineToken, InputContent};
 
 fn workspace_path() -> PathBuf {
     dirs::config_dir()
@@ -60,6 +60,7 @@ fn write_data(data: &serde_json::Value) {
     if let Ok(content) = serde_json::to_string_pretty(data) {
         let _ = fs::write(path, content);
     }
+    invalidate();
 }
 
 fn environments_from(data: &serde_json::Value) -> Vec<Environment> {
@@ -136,9 +137,22 @@ pub fn init_workspace(path: &str) {
             serde_json::to_string_pretty(&default_data()).unwrap_or_default(),
         );
     }
+    invalidate();
 }
 
-pub fn active_vars() -> std::collections::HashMap<String, String> {
+static VARS_CACHE: OnceLock<RwLock<Option<HashMap<String, String>>>> = OnceLock::new();
+
+fn vars_cache() -> &'static RwLock<Option<HashMap<String, String>>> {
+    VARS_CACHE.get_or_init(|| RwLock::new(None))
+}
+
+pub fn invalidate() {
+    if let Ok(mut guard) = vars_cache().write() {
+        *guard = None;
+    }
+}
+
+fn load_active_vars() -> HashMap<String, String> {
     let data = read_data();
     let active = data
         .get("active_environment")
@@ -157,14 +171,25 @@ pub fn active_vars() -> std::collections::HashMap<String, String> {
         .unwrap_or_default()
 }
 
-/// Byte ranges (`start..end`) of `{{name}}` occurrences in `text`,
-/// where `name` (trimmed) is a known active variable.
-/// Ranges point at the full `{{...}}` including braces.
-pub fn variable_spans(text: &str) -> Vec<(usize, usize, String)> {
-    let vars = active_vars();
-    if vars.is_empty() {
-        return vec![];
+fn with_active_vars<R>(f: impl FnOnce(&HashMap<String, String>) -> R) -> R {
+    if let Ok(guard) = vars_cache().read() {
+        if let Some(vars) = guard.as_ref() {
+            return f(vars);
+        }
     }
+    let loaded = load_active_vars();
+    let result = f(&loaded);
+    if let Ok(mut guard) = vars_cache().write() {
+        *guard = Some(loaded);
+    }
+    result
+}
+
+pub fn active_vars() -> HashMap<String, String> {
+    with_active_vars(|vars| vars.clone())
+}
+
+fn scan_spans(text: &str) -> Vec<(usize, usize, String)> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -185,20 +210,15 @@ pub fn variable_spans(text: &str) -> Vec<(usize, usize, String)> {
                 j += 1;
             }
             if let Some(end) = found {
-                let inner = &text[start + 2..end - 2];
-                let name = inner.trim().to_string();
-                if !name.is_empty()
-                    && !name.chars().any(|c| c.is_control())
-                    && vars.contains_key(&name)
-                {
+                let name = text[start + 2..end - 2].trim().to_string();
+                if !name.is_empty() && !name.chars().any(|c| c.is_control()) {
                     out.push((start, end, name));
                 }
                 i = end;
                 continue;
-            } else {
-                i += 2;
-                continue;
             }
+            i += 2;
+            continue;
         }
         // Advance by one UTF-8 char to keep byte indices valid.
         let ch_len = text[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
@@ -207,68 +227,37 @@ pub fn variable_spans(text: &str) -> Vec<(usize, usize, String)> {
     out
 }
 
-/// Build an `InputContent` where every known `{{var}}` carries an `InlineToken`.
-/// Unknown `{{...}}` stays plain text (signals unresolved).
-/// `id` = var name, `text` = `{{name}}` (so `value()`/save/interpolate keep
-/// working), `label` = var name (what the pill displays).
-pub fn tokenize(text: &str) -> InputContent {
-    let mut content = InputContent::new(text.to_string());
-    for (start, end, name) in variable_spans(text) {
-        let raw = &text[start..end];
-        let token = InlineToken::new(name.clone(), raw.to_string()).with_label(name);
-        // Ranges are produced by the scan above so they are valid;
-        // skip (don't fail) if a future validation rejects one.
-        // `with_token` consumes self, so clone for the attempt.
-        if let Ok(next) = content.clone().with_token(start..end, token) {
-            content = next;
+pub fn variable_spans(text: &str) -> Vec<(usize, usize, String)> {
+    with_active_vars(|vars| {
+        if vars.is_empty() {
+            return Vec::new();
         }
-    }
-    content
+        scan_spans(text)
+            .into_iter()
+            .filter(|(_, _, name)| vars.contains_key(name))
+            .collect()
+    })
 }
 
 pub fn interpolate(input: &str) -> String {
-    let data = read_data();
-    let active = data
-        .get("active_environment")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let vars: HashMap<String, String> = environments_from(&data)
-        .into_iter()
-        .find(|e| e.name == active)
-        .map(|e| {
-            e.variables
-                .iter()
-                .filter(|v| v.active)
-                .map(|v| (v.key.clone(), v.value.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    if vars.is_empty() {
-        return input.to_string();
-    }
-
-    let mut result = String::new();
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '{' && chars.peek() == Some(&'{') {
-            chars.next();
-            let mut key = String::new();
-            while let Some(&ch) = chars.peek() {
-                if ch == '}' && chars.peek() == Some(&'}') {
-                    chars.next();
-                    chars.next();
-                    break;
-                }
-                key.push(chars.next().unwrap());
-            }
-            match vars.get(key.trim()) {
-                Some(val) => result.push_str(val),
-                None => result.push_str(&format!("{{{{{}}}}}", key.trim())),
-            }
-        } else {
-            result.push(c);
+    with_active_vars(|vars| {
+        if vars.is_empty() {
+            return input.to_string();
         }
-    }
-    result
+        let spans = scan_spans(input);
+        if spans.is_empty() {
+            return input.to_string();
+        }
+        let mut out = String::with_capacity(input.len());
+        let mut last = 0;
+        for (start, end, name) in spans {
+            if let Some(value) = vars.get(&name) {
+                out.push_str(&input[last..start]);
+                out.push_str(value);
+                last = end;
+            }
+        }
+        out.push_str(&input[last..]);
+        out
+    })
 }

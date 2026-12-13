@@ -1,6 +1,6 @@
 use super::response::AuthPayload;
 use crate::auth::AuthType;
-use crate::fs::request::RequestFileContent;
+use crate::fs::request::{FormField, RequestFileContent};
 
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -9,6 +9,8 @@ pub struct HttpRequest {
     pub query_params: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
     pub body: String,
+    pub body_type: String,
+    pub form: Vec<FormField>,
     pub auth: AuthPayload,
 }
 impl HttpRequest {
@@ -19,6 +21,8 @@ impl HttpRequest {
             query_params: vec![],
             headers: vec![],
             body: String::new(),
+            body_type: String::new(),
+            form: vec![],
             auth: AuthPayload::None,
         }
     }
@@ -68,6 +72,8 @@ impl HttpRequest {
             query_params,
             headers,
             body: content.body.body.clone(),
+            body_type: content.body.body_type.clone(),
+            form: content.body.form.iter().filter(|f| f.active).cloned().collect(),
             auth,
         }
     }
@@ -97,6 +103,14 @@ impl HttpRequest {
     }
     pub fn body(mut self, body: &str) -> Self {
         self.body = body.to_string();
+        self
+    }
+    pub fn body_type(mut self, body_type: &str) -> Self {
+        self.body_type = body_type.to_string();
+        self
+    }
+    pub fn form(mut self, form: Vec<FormField>) -> Self {
+        self.form = form.into_iter().filter(|f| f.active).collect();
         self
     }
     pub fn auth(mut self, auth: AuthPayload) -> Self {

@@ -26,8 +26,8 @@ struct FontItem {
 impl FontItem {
     fn display_name(&self) -> SharedString {
         match self.family.as_str() {
-            "Lilex" => "ZedMono".into(),
-            "IBMPlexSans" => "ZedSans".into(),
+            crate::theme::MONO_FONT => "Zed Mono".into(),
+            crate::theme::UI_FONT => "Zed Sans".into(),
             other => other.into(),
         }
     }
@@ -71,6 +71,7 @@ fn apply_theme(name: &str, cx: &mut App) {
 
 pub struct SettingsPanel {
     font_state: Option<Entity<FontSelect>>,
+    buffer_font_state: Option<Entity<FontSelect>>,
     theme_state: Option<Entity<ThemeSelect>>,
     client: Option<WeakEntity<ApiClient>>,
 }
@@ -79,6 +80,7 @@ impl SettingsPanel {
     pub fn new(_cx: &mut Context<Self>) -> Self {
         Self {
             font_state: None,
+            buffer_font_state: None,
             theme_state: None,
             client: None,
         }
@@ -88,11 +90,11 @@ impl SettingsPanel {
         self.client = Some(client);
     }
 
-    fn ensure_font_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.font_state.is_some() {
-            return;
-        }
-
+    fn font_combobox(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        apply: impl Fn(String, &mut App) + 'static,
+    ) -> Entity<FontSelect> {
         let fonts: Vec<FontItem> = cx
             .text_system()
             .all_font_names()
@@ -112,25 +114,37 @@ impl SettingsPanel {
         cx.subscribe_in(
             &entity,
             window,
-            |_this: &mut SettingsPanel,
-             _,
-             event: &ComboboxEvent<SearchableVec<FontItem>>,
-             _,
-             cx| {
+            move |_this: &mut SettingsPanel,
+                  _,
+                  event: &ComboboxEvent<SearchableVec<FontItem>>,
+                  _,
+                  cx| {
                 if let ComboboxEvent::Confirm(selected) = event {
                     if let Some(val) = selected.first() {
-                        let val = val.clone();
-                        Theme::global_mut(cx).font_family = val.clone().into();
-                        AppSettings::global_mut(cx).font.family = val.clone();
+                        apply(val.clone(), cx);
                         AppSettings::global_mut(cx).save();
-                        cx.refresh_windows();
                     }
                 }
             },
         )
         .detach();
 
-        self.font_state = Some(entity);
+        entity
+    }
+
+    fn ensure_font_states(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.font_state.is_none() {
+            self.font_state = Some(Self::font_combobox(window, cx, |family, cx| {
+                Theme::update(cx, |theme| theme.font_family = family.clone().into());
+                AppSettings::global_mut(cx).font.family = family;
+            }));
+        }
+        if self.buffer_font_state.is_none() {
+            self.buffer_font_state = Some(Self::font_combobox(window, cx, |family, cx| {
+                Theme::update(cx, |theme| theme.mono_font_family = family.clone().into());
+                AppSettings::global_mut(cx).font.buffer_family = family;
+            }));
+        }
     }
 
     fn ensure_theme_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -177,6 +191,7 @@ impl SettingsPanel {
     fn appearance_settings(
         theme_state: Entity<ThemeSelect>,
         font_state: Entity<FontSelect>,
+        buffer_font_state: Entity<FontSelect>,
         cx: &Context<Self>,
     ) -> Vec<SettingGroup> {
         let _ = cx;
@@ -196,16 +211,26 @@ impl SettingsPanel {
             ]),
             SettingGroup::new().title("Font").items(vec![
                 SettingItem::new(
-                    "Font Family",
+                    "UI Font",
                     SettingField::<SharedString>::render(move |_options, _window, _cx| {
                         Combobox::new(&font_state)
                             .placeholder("Search and select a font")
                             .search_placeholder("Search fonts...")
-                            // .with_size(Size::Medium)
                             .w(px(240.))
                     }),
                 )
-                .description("Select the font family.")
+                .description("Labels, buttons, tabs and menus.")
+                .disabled(false),
+                SettingItem::new(
+                    "Editor Font",
+                    SettingField::<SharedString>::render(move |_options, _window, _cx| {
+                        Combobox::new(&buffer_font_state)
+                            .placeholder("Search and select a font")
+                            .search_placeholder("Search fonts...")
+                            .w(px(240.))
+                    }),
+                )
+                .description("Request bodies, responses and the settings file.")
                 .disabled(false),
                 SettingItem::new(
                     "Font Size",
@@ -217,15 +242,33 @@ impl SettingsPanel {
                         },
                         |cx: &App| Theme::global(cx).font_size.as_f32() as f64,
                         |val: f64, cx: &mut App| {
-                            Theme::global_mut(cx).font_size = px(val as f32);
+                            Theme::update(cx, |theme| theme.font_size = px(val as f32));
                             AppSettings::global_mut(cx).font.size = val as f32;
                             AppSettings::global_mut(cx).save();
-                            cx.refresh_windows();
                         },
                     )
                     .default_value(16.0),
                 )
                 .description("Adjust the font size between 8 and 72.")
+                .disabled(false),
+                SettingItem::new(
+                    "Editor Font Size",
+                    SettingField::number_input(
+                        NumberFieldOptions {
+                            min: 8.0,
+                            max: 72.0,
+                            ..Default::default()
+                        },
+                        |cx: &App| Theme::global(cx).mono_font_size.as_f32() as f64,
+                        |val: f64, cx: &mut App| {
+                            Theme::update(cx, |theme| theme.mono_font_size = px(val as f32));
+                            AppSettings::global_mut(cx).font.buffer_size = val as f32;
+                            AppSettings::global_mut(cx).save();
+                        },
+                    )
+                    .default_value(15.0),
+                )
+                .description("Adjust the editor font size between 8 and 72.")
                 .disabled(false),
             ]),
         ]
@@ -354,6 +397,7 @@ impl SettingsPanel {
         &self,
         theme_state: &Entity<ThemeSelect>,
         font_state: &Entity<FontSelect>,
+        buffer_font_state: &Entity<FontSelect>,
         cx: &Context<Self>,
     ) -> Vec<SettingPage> {
         vec![
@@ -361,7 +405,12 @@ impl SettingsPanel {
                 .resettable(true)
                 .default_open(true)
                 .icon(Icon::new(IconName::SlidersHorizontal))
-                .groups(Self::appearance_settings(theme_state.clone(), font_state.clone(), cx)),
+                .groups(Self::appearance_settings(
+                    theme_state.clone(),
+                    font_state.clone(),
+                    buffer_font_state.clone(),
+                    cx,
+                )),
             self.panels_settings(),
             Self::request_playground_settings(),
             SettingPage::new("About")
@@ -389,13 +438,18 @@ impl Render for SettingsPanel {
         header_style.flex_shrink = Some(1.);
         header_style.flex_basis = Some(gpui::relative(0.).into());
 
-        self.ensure_font_state(window, cx);
+        self.ensure_font_states(window, cx);
         self.ensure_theme_state(window, cx);
         let font_state = self.font_state.as_ref().unwrap().clone();
+        let buffer_font_state = self.buffer_font_state.as_ref().unwrap().clone();
         let theme_state = self.theme_state.as_ref().unwrap().clone();
         let active_font = Theme::global(cx).font_family.to_string();
         font_state.update(cx, |s, cx| {
             s.set_selected_values(&[active_font], window, cx);
+        });
+        let active_buffer_font = Theme::global(cx).mono_font_family.to_string();
+        buffer_font_state.update(cx, |s, cx| {
+            s.set_selected_values(&[active_buffer_font], window, cx);
         });
         let active_theme = get_active_theme(cx).to_string();
         theme_state.update(cx, |s, cx| {
@@ -406,6 +460,6 @@ impl Render for SettingsPanel {
             .with_size(Size::default())
             .with_group_variant(GroupBoxVariant::Outline)
             .header_style(&header_style)
-            .pages(self.setting_pages(&theme_state, &font_state, cx))
+            .pages(self.setting_pages(&theme_state, &font_state, &buffer_font_state, cx))
     }
 }

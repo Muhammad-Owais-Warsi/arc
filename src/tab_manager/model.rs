@@ -68,6 +68,7 @@ pub struct TabManager {
     request_tabs: HashMap<usize, RequestTabMeta>,
     env_tabs: Vec<EnvTabMeta>,
     welcome_panel: Option<PanelId>,
+    settings_file_panel: Option<PanelId>,
     /// Recently closed request tabs, newest last. Powers ReopenClosedTab.
     /// Request tabs only — env/code/welcome tabs rebuild from disk or state.
     closed_tabs: Vec<ClosedTab>,
@@ -95,6 +96,7 @@ impl TabManager {
             request_tabs: HashMap::new(),
             env_tabs: Vec::new(),
             welcome_panel: None,
+            settings_file_panel: None,
             closed_tabs: Vec::new(),
             tab_nav: Vec::new(),
             tab_nav_ix: 0,
@@ -464,6 +466,25 @@ impl TabManager {
         if registry.can_close(&view, cx) {
             registry.close_panel(&view, &area, window, cx);
             self.focus_active_tab(window, cx);
+        } else {
+            let this = cx.entity().downgrade();
+            crate::ui::confirm(
+                window,
+                cx,
+                "Unsaved changes",
+                "Closing this tab restores the file to what was last saved. \
+                 Press Cancel and Ctrl-S to keep your edits.",
+                "Close anyway",
+                move |window, cx| {
+                    let Some(this) = this.upgrade() else { return };
+                    this.update(cx, |this, cx| {
+                        let registry = this.shell.read(cx).tab_registry();
+                        registry.discard(&view, window, cx);
+                        registry.close_panel(&view, &area, window, cx);
+                        this.focus_active_tab(window, cx);
+                    });
+                },
+            );
         }
     }
 
@@ -616,6 +637,28 @@ impl TabManager {
 
         self.code_tabs
             .insert(node_id, CodeTabMeta { panel: pid, view });
+
+        self.nav_push(pid);
+        self.activate_dock_panel(pid, window, cx);
+    }
+
+    pub fn open_settings_file_tab(
+        &mut self,
+        client: WeakEntity<crate::ApiClient>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.settings_file_panel {
+            if self.panel_alive(panel, cx) {
+                self.nav_push(panel);
+                self.activate_dock_panel(panel, window, cx);
+                return;
+            }
+        }
+
+        let view = cx.new(|cx| crate::settings::SettingsFileScreen::new(client, window, cx));
+        let pid = self.add_center_panel(view, None, window, cx);
+        self.settings_file_panel = Some(pid);
 
         self.nav_push(pid);
         self.activate_dock_panel(pid, window, cx);

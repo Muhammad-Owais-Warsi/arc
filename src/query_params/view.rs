@@ -7,6 +7,8 @@ use gpui_kit::component::table::{Table, TableBody, TableCell, TableHead, TableHe
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
+use crate::ui::metrics::space;
+
 use super::model::QueryParams;
 
 impl Render for QueryParams {
@@ -19,6 +21,7 @@ impl Render for QueryParams {
                     .child(div().flex_1())
                     .child(
                         Button::new("add-qp")
+                            .small()
                             .label("Add Param")
                             .icon(IconName::Plus)
                             .tooltip("Add Param")
@@ -33,10 +36,10 @@ impl Render for QueryParams {
                     .child(
                         TableHeader::new().w_full().child(
                             TableRow::new()
-                                .child(TableHead::new().w(rems(2.5)).child(""))
-                                .child(TableHead::new().flex_1().child("Key"))
-                                .child(TableHead::new().flex_1().child("Value"))
-                                .child(TableHead::new().w(rems(2.5)).child("")),
+                                .child(TableHead::new().py(px(space::BASE_06)).w(rems(2.5)).child(""))
+                                .child(TableHead::new().py(px(space::BASE_06)).flex_1().child("Key"))
+                                .child(TableHead::new().py(px(space::BASE_06)).flex_1().child("Value"))
+                                .child(TableHead::new().py(px(space::BASE_06)).w(rems(2.5)).child("")),
                         ),
                     )
                     .child(
@@ -47,7 +50,7 @@ impl Render for QueryParams {
                                 .map(|(i, (key, value, active))| {
                                 TableRow::new()
                                     .child(
-                                        TableCell::new().w(rems(2.5)).child(
+                                        TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).child(
                                             Checkbox::new(format!("qp-check-{i}"))
                                                 .checked(active)
                                                 .on_click({
@@ -60,17 +63,17 @@ impl Render for QueryParams {
                                         ),
                                     )
                                     .child(
-                                        TableCell::new()
+                                        TableCell::new().py(px(space::BASE_06))
                                             .flex_1()
-                                            .child(Input::new(&key)),
+                                            .child(Input::new(&key).w_full()),
                                     )
                                     .child(
-                                        TableCell::new()
+                                        TableCell::new().py(px(space::BASE_06))
                                             .flex_1()
-                                            .child(Input::new(&value)),
+                                            .child(Input::new(&value).w_full()),
                                     )
                                     .child(
-                                        TableCell::new().w(rems(2.5)).flex().justify_end().child(
+                                        TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).flex().justify_end().child(
                                             Button::new(format!("del-qp-{i}"))
                                                 .ghost()
                                                 .small()

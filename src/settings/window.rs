@@ -6,6 +6,7 @@ use super::panel::SettingsPanel;
 
 pub struct SettingsWindow {
     settings_panel: Entity<SettingsPanel>,
+    focus: FocusHandle,
 }
 
 impl SettingsWindow {
@@ -15,7 +16,16 @@ impl SettingsWindow {
             panel.set_client(client);
             panel
         });
-        Self { settings_panel }
+        Self {
+            settings_panel,
+            focus: cx.focus_handle(),
+        }
+    }
+}
+
+impl Focusable for SettingsWindow {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
     }
 }
 
@@ -23,6 +33,7 @@ impl Render for SettingsWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         div()
+            .track_focus(&self.focus)
             .w_full()
             .size_full()
             .bg(theme.background)

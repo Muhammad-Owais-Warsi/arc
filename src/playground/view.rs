@@ -52,8 +52,8 @@ impl RequestPlayground {
                     .when(self.is_dirty(), |this| {
                         this.child(div().size_2().rounded_full().bg(cx.theme().primary))
                     })
-                    .on_click(cx.listener(|this: &mut Self, _, _window, cx| {
-                        this.save(cx);
+                    .on_click(cx.listener(|this: &mut Self, _, window, cx| {
+                        this.save(window, cx);
                     })),
             )
             .child(

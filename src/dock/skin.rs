@@ -14,6 +14,7 @@ use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
 use gpui_kit::*;
 
 use crate::ui::IconName;
+use crate::ui::metrics;
 
 use crate::dock::tabs::{KEEP_ALIVE_NAME, TabChromeRegistry};
 
@@ -277,13 +278,17 @@ struct TabDragPreview {
 
 impl Render for TabDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_3()
-            .py_1()
-            .bg(cx.theme().background)
+        h_flex()
+            .h(px(metrics::tab::HEIGHT))
+            .items_center()
+            .px(px(metrics::space::BASE_08))
+            .bg(cx.theme().tab_active)
             .border_1()
             .border_color(cx.theme().border)
+            .rounded(px(metrics::radius::SM))
+            .shadow_md()
             .text_sm()
+            .text_color(cx.theme().tab_active_foreground)
             .child(self.label.clone())
     }
 }
@@ -361,8 +366,7 @@ impl TabGroupRenderer for CleanSkin {
             let close: Option<AnyElement> = if show_close {
                 let skin = self.clone();
                 let panel = (*panel).clone();
-                Some(
-                    Button::new(("dock-close", ix))
+                let button = Button::new(("dock-close", ix))
                         .ghost()
                         .xsmall()
                         .tooltip("Close Tab")
@@ -376,10 +380,37 @@ impl TabGroupRenderer for CleanSkin {
                                 if let Some(area) = skin.area.borrow().upgrade() {
                                     skin.registry.close_panel(&panel, &area, window, cx);
                                 }
+                            } else {
+                                let skin = skin.clone();
+                                let panel = panel.clone();
+                                crate::ui::confirm(
+                                    window,
+                                    cx,
+                                    "Unsaved changes",
+                                    "Closing this tab restores the file to \
+                                     what was last saved. Press Cancel and \
+                                     Ctrl-S to keep your edits.",
+                                    "Close anyway",
+                                    move |window, cx| {
+                                        skin.registry.discard(&panel, window, cx);
+                                        if let Some(area) = skin.area.borrow().upgrade() {
+                                            skin.registry
+                                                .close_panel(&panel, &area, window, cx);
+                                        }
+                                    },
+                                );
                             }
                         })
-                        .into_any_element(),
-                )
+                        .into_any_element();
+                Some(if selected {
+                    button
+                } else {
+                    div()
+                        .invisible()
+                        .group_hover("tab-bar", |this| this.visible())
+                        .child(button)
+                        .into_any_element()
+                })
             } else {
                 None
             };

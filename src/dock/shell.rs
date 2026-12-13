@@ -108,6 +108,9 @@ struct AuxSlot {
     view: AnyView,
     visible: bool,
 }
+pub const PANEL_MIN_WIDTH: f32 = 220.0;
+pub const PANEL_MAX_WIDTH: f32 = 600.0;
+
 
 /// Sizes + resizable keys. Defaults match the demo; hosts embedding more
 /// than one shell (or their own widths) pass their own.
@@ -124,7 +127,7 @@ impl Default for ShellOptions {
     fn default() -> Self {
         Self {
             left_width: 260.0,
-            right_width: 240.0,
+            right_width: 260.0,
             aux_bottom_height: 280.0,
             group_prefix: "dock".into(),
         }
@@ -672,6 +675,8 @@ impl DockShell {
         let active_id = Self::resolve_active_id(slot, stored);
         let mut panel = resizable_panel()
             .size(width)
+            .size_range(px(PANEL_MIN_WIDTH)..px(PANEL_MAX_WIDTH))
+            .fixed()
             .flex_none()
             .visible(active_id.is_some());
         if let Some(active_view) = active_id

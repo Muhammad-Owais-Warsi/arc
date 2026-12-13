@@ -3,7 +3,7 @@ use gpui_kit::*;
 
 use crate::http::Response;
 
-const ASYNC_PRETTY_THRESHOLD: usize = 200_000;
+const ASYNC_PRETTY_THRESHOLD: usize = 16_384;
 const MAX_PRETTY_BYTES: usize = 1_500_000;
 
 #[derive(Clone)]
@@ -112,25 +112,26 @@ impl ResponsePanel {
     ) {
         let raw = response.body.body.clone();
         let looks_json = matches!(raw.trim_start().chars().next(), Some('{') | Some('['));
-        if raw.len() < ASYNC_PRETTY_THRESHOLD || !looks_json || raw.len() >= MAX_PRETTY_BYTES {
-            let body_text = if looks_json && raw.len() < MAX_PRETTY_BYTES {
+        let formattable = looks_json && raw.len() < MAX_PRETTY_BYTES;
+
+        self.format_id += 1;
+        let my_id = self.format_id;
+        self.data = Some(response);
+        self.show = true;
+
+        if raw.len() < ASYNC_PRETTY_THRESHOLD || !formattable {
+            let body_text = if formattable {
                 Self::pretty_print_body(raw)
             } else {
                 raw
             };
             self.body
                 .update(cx, |state, cx| state.set_value(body_text, window, cx));
-            self.data = Some(response);
-            self.show = true;
             self.formatting = false;
             cx.notify();
             return;
         }
-        self.format_id += 1;
-        let my_id = self.format_id;
-        self.data = Some(response);
         self.formatting = true;
-        self.show = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let pretty = cx

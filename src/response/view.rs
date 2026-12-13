@@ -370,7 +370,7 @@ impl Render for ResponsePanel {
                                     .min_h(px(0.))
                                     .border_1()
                                     .border_color(cx.theme().border)
-                                    .rounded_md()
+                                    .rounded_sm()
                                     .overflow_hidden()
                                     .child(if self.is_formatting() {
                                         div()
@@ -425,7 +425,7 @@ impl Render for ResponsePanel {
                                     .min_h(px(0.))
                                     .border_1()
                                     .border_color(cx.theme().border)
-                                    .rounded_md()
+                                    .rounded_sm()
                                     .overflow_hidden()
                                     .child(Self::render_headers_table(headers, cx)),
                             )
@@ -454,7 +454,7 @@ impl Render for ResponsePanel {
                                     .min_h(px(0.))
                                     .border_1()
                                     .border_color(cx.theme().border)
-                                    .rounded_md()
+                                    .rounded_sm()
                                     .overflow_hidden()
                                     .child(Self::render_cookies_table(cookies, cx)),
                             )

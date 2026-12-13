@@ -6,7 +6,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
-use super::model::{Auth, AuthType};
+use super::auth_type::AuthType;
+use super::model::Auth;
 
 impl Auth {
     fn basic_auth(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -59,7 +60,7 @@ impl Render for Auth {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap(px(8.))
-            .child(div().w(px(110.)).child(Select::new(&self.auth_type_select())))
+            .child(div().w(px(150.)).child(Select::new(&self.auth_type_select())))
             .child(match self.auth_type() {
                 AuthType::Bearer => Self::bearer_auth(&self, cx).into_any_element(),
                 AuthType::Basic => Self::basic_auth(&self, cx).into_any_element(),

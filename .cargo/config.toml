@@ -1,4 +1,9 @@
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "link-arg=-fuse-ld=lld"]
-# Or use mold on Windows:
-# rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+# `rust-lld` ships with the toolchain and links large binaries markedly
+# faster than MSVC's link.exe. Arc's binary is ~47 MB, and linking is most
+# of an incremental rebuild, so this is the lever that matters day to day.
+#
+# This replaces `rustflags = ["-C", "link-arg=-fuse-ld=lld"]`, which was a
+# no-op: `-fuse-ld` is a GCC/Clang driver flag, and link.exe silently
+# ignored it. The build looked like it used lld and never did.
+linker = "rust-lld.exe"

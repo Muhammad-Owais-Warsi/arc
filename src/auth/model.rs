@@ -4,21 +4,14 @@ use gpui_kit::component::{
     select::{SelectEvent, SelectState},
 };
 use gpui_kit::*;
-use serde::{Deserialize, Serialize};
+
+use super::auth_type::AuthType;
 
 pub enum AuthEvent {
     Changed,
 }
 
 impl EventEmitter<AuthEvent> for Auth {}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
-pub enum AuthType {
-    #[default]
-    None,
-    Bearer,
-    Basic,
-}
 
 pub struct Auth {
     auth_type: Entity<SelectState<Vec<String>>>,
@@ -119,6 +112,13 @@ impl Auth {
 
     pub fn token_input(&self) -> Entity<InputState> {
         self.token.clone()
+    }
+
+    pub fn matches(&self, saved: &crate::fs::request::Auth, cx: &App) -> bool {
+        self.selected_auth_type == saved.auth_type
+            && self.username.read(cx).value().as_ref() == saved.username
+            && self.password.read(cx).value().as_ref() == saved.password
+            && self.token.read(cx).value().as_ref() == saved.token
     }
 
     pub fn credentials(&self, cx: &App) -> (AuthType, String, String, String) {
