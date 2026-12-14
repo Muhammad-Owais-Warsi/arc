@@ -22,7 +22,11 @@ impl Auth {
                             .mb_1()
                             .child("Username"),
                     )
-                    .child(Input::new(&self.username_input())),
+                    .child(crate::ui::var_input::wrap(
+                        &self.username_input(),
+                        Input::new(&self.username_input()),
+                        cx,
+                    )),
             )
             .child(
                 div()
@@ -33,7 +37,11 @@ impl Auth {
                             .mb_1()
                             .child("Password"),
                     )
-                    .child(Input::new(&self.password_input())),
+                    .child(crate::ui::var_input::wrap(
+                        &self.password_input(),
+                        Input::new(&self.password_input()),
+                        cx,
+                    )),
             )
             .into_any_element()
     }
@@ -50,7 +58,11 @@ impl Auth {
                             .mb_1()
                             .child("Token"),
                     )
-                    .child(Input::new(&self.token_input())),
+                    .child(crate::ui::var_input::wrap(
+                        &self.token_input(),
+                        Input::new(&self.token_input()),
+                        cx,
+                    )),
             )
             .into_any_element()
     }

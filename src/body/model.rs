@@ -3,6 +3,8 @@ use gpui_kit::component::{
     input::{EditorState, InputEvent, TabSize},
     select::SelectState,
 };
+use gpui_kit::component::input::{RangeDecoration, RangeDecorationCollection, RangeDecorationStyle};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 use super::form::{FormFields, FormFieldsEvent};
@@ -58,6 +60,7 @@ const RAW_BODY_TYPES: [RawBodyType; 3] = [
 
 pub struct Body {
     body: Entity<EditorState>,
+    variables: RangeDecorationCollection,
     kind: Entity<SelectState<Vec<String>>>,
     raw_format: Entity<SelectState<Vec<String>>>,
     form: Entity<FormFields>,
@@ -133,8 +136,9 @@ impl Body {
         )
         .detach();
 
-        cx.subscribe_in(&body, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&body, window, |this: &mut Self, _, event, _window, cx| {
             if matches!(event, InputEvent::Change) {
+                this.highlight_variables(cx);
                 cx.emit(BodyEvent::Changed);
             }
         })
@@ -146,8 +150,12 @@ impl Body {
         })
         .detach();
 
+        let variables =
+            body.update(cx, |state, cx| state.create_range_decorations_collection(vec![], cx));
+
         Self {
             body,
+            variables,
             kind: kind_state,
             raw_format: raw_format_state,
             form,
@@ -237,6 +245,30 @@ impl Body {
         }
     }
 
+    pub fn highlight_variables(&self, cx: &mut App) {
+        let text = self.body.read(cx).value();
+        if !text.contains("{{") {
+            self.variables.set(Vec::new(), cx);
+            return;
+        }
+        let known = cx.theme().primary.alpha(0.16);
+        let unknown = cx.theme().danger.alpha(0.16);
+        let decorations = crate::fs::env::all_variable_spans(&text)
+            .into_iter()
+            .map(|(start, end, name)| {
+                let color = if crate::fs::env::is_defined(&name) {
+                    known
+                } else {
+                    unknown
+                };
+                RangeDecoration::new(start..end)
+                    .with_style(RangeDecorationStyle::Fill)
+                    .with_color(color)
+            })
+            .collect();
+        self.variables.set(decorations, cx);
+    }
+
     pub fn load_from_json(
         &mut self,
         data: &serde_json::Value,
@@ -278,5 +310,6 @@ impl Body {
         self.form.update(cx, |form, cx| {
             form.load(&saved_form, window, cx);
         });
+        self.highlight_variables(cx);
     }
 }

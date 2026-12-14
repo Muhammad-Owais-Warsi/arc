@@ -144,6 +144,7 @@ impl ResponsePanel {
                     .child(
                         div()
                             .flex_col()
+                            .w_full()
                             .min_w(px(432.))
                             .child(
                                 h_flex()
@@ -165,8 +166,8 @@ impl ResponsePanel {
                                     )
                                     .child(
                                         div()
-                                            .w(px(232.))
-                                            .flex_none()
+                                            .flex_1()
+                                            .min_w(px(232.))
                                             .px(px(12.))
                                             .text_sm()
                                             .font_semibold()
@@ -193,8 +194,8 @@ impl ResponsePanel {
                                     )
                                     .child(
                                         div()
-                                            .w(px(232.))
-                                            .flex_none()
+                                            .flex_1()
+                                            .min_w(px(232.))
                                             .px(px(12.))
                                             .text_sm()
                                             .text_ellipsis()
@@ -226,6 +227,7 @@ impl ResponsePanel {
                     .child(
                         div()
                             .flex_col()
+                            .w_full()
                             .min_w(px(432.))
                             .child(
                                 h_flex()
@@ -247,8 +249,8 @@ impl ResponsePanel {
                                     )
                                     .child(
                                         div()
-                                            .w(px(232.))
-                                            .flex_none()
+                                            .flex_1()
+                                            .min_w(px(232.))
                                             .px(px(12.))
                                             .text_sm()
                                             .font_semibold()
@@ -275,8 +277,8 @@ impl ResponsePanel {
                                     )
                                     .child(
                                         div()
-                                            .w(px(232.))
-                                            .flex_none()
+                                            .flex_1()
+                                            .min_w(px(232.))
                                             .px(px(12.))
                                             .text_sm()
                                             .text_ellipsis()

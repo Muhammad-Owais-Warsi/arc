@@ -30,7 +30,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CopySettings, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleCommandPalette, ToggleEnvPanel,
+    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleEnvPanel,
     ToggleFilePanel,
     ToggleResponse,
 };
@@ -232,16 +232,12 @@ impl ApiClient {
 
     fn sync_footer_from_shell(&mut self, cx: &mut Context<Self>) {
         let vis = self.shell.read(cx).visibility(FILE_PANEL_ID, ENV_PANEL_ID);
-        let has_response = self
-            .tab_manager
-            .read(cx)
-            .active_response(cx)
-            .is_some_and(|panel| panel.read(cx).has_response());
+        let has_request_tab = self.tab_manager.read(cx).active_response(cx).is_some();
         self.footer.update(cx, |f, cx| {
             f.set_file_panel_collapsed(!vis.left_open, cx);
             f.set_env_panel_collapsed(!vis.right_open, cx);
             f.set_response_collapsed(!vis.aux_visible, cx);
-            f.set_show_toggle(has_response, cx);
+            f.set_show_toggle(has_request_tab, cx);
         });
     }
 
@@ -600,7 +596,6 @@ impl ApiClient {
         global!(ToggleFilePanel, handle_toggle_file_panel);
         global!(ToggleEnvPanel, handle_toggle_env_panel);
         global!(ToggleResponse, handle_toggle_response);
-        global!(ToggleCommandPalette, handle_toggle_command_palette);
         global!(OpenSettings, handle_open_settings);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
@@ -670,17 +665,6 @@ impl ApiClient {
         };
         playground.update(cx, |pg, cx| run(pg, window, cx));
     }
-
-    fn handle_toggle_command_palette(
-        &mut self,
-        _: &ToggleCommandPalette,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.titlebar.update(cx, |bar, cx| {
-            bar.set_workspace_picker_open(!bar.workspace_picker_open(), cx);
-        });
-    }
 }
 
 thread_local! {
@@ -722,7 +706,6 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_toggle_file_panel))
             .on_action(cx.listener(Self::handle_toggle_env_panel))
             .on_action(cx.listener(Self::handle_toggle_response))
-            .on_action(cx.listener(Self::handle_toggle_command_palette))
             .child(self.titlebar.clone())
             .child({
                 let shell = self.shell.clone();

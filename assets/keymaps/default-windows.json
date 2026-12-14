@@ -46,7 +46,6 @@
       "ctrl-,": "arc::OpenSettings",
       "ctrl-alt-,": "arc::OpenSettingsFile",
       "ctrl-q": "arc::QuitArc",
-      "ctrl-shift-p": "arc::ToggleCommandPalette",
       "ctrl-b": "arc::ToggleFilePanel",
       "ctrl-alt-b": "arc::ToggleEnvPanel",
       "ctrl-j": "arc::ToggleResponse",

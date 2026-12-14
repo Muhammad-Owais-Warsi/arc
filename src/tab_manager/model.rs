@@ -577,7 +577,7 @@ impl TabManager {
             &playground,
             window,
             move |_this: &mut Self, _, event, _window, cx| match event {
-                EnvPlaygroundEvent::Renamed { .. } => {
+                EnvPlaygroundEvent::Renamed { .. } | EnvPlaygroundEvent::Saved => {
                     env_panel.update(cx, |panel, cx| panel.refresh(cx));
                     cx.notify();
                 }

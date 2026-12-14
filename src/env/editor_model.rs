@@ -10,6 +10,7 @@ use gpui_kit::*;
 
 pub enum EnvPlaygroundEvent {
     Renamed { old_name: String, new_name: String },
+    Saved,
 }
 
 impl EventEmitter<EnvPlaygroundEvent> for EnvPlayground {}
@@ -233,6 +234,7 @@ impl EnvPlayground {
             })
             .collect();
         self.dirty = false;
+        cx.emit(EnvPlaygroundEvent::Saved);
         cx.notify();
     }
 

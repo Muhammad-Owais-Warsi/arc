@@ -202,8 +202,24 @@ fn with_active_vars<R>(f: impl FnOnce(&HashMap<String, String>) -> R) -> R {
     result
 }
 
+pub fn active_var_names() -> Vec<String> {
+    with_active_vars(|vars| vars.keys().cloned().collect())
+}
+
+pub fn lookup(name: &str) -> Option<String> {
+    with_active_vars(|vars| vars.get(name).cloned())
+}
+
 pub fn active_vars() -> HashMap<String, String> {
     with_active_vars(|vars| vars.clone())
+}
+
+pub fn all_variable_spans(text: &str) -> Vec<(usize, usize, String)> {
+    scan_spans(text)
+}
+
+pub fn is_defined(name: &str) -> bool {
+    with_active_vars(|vars| vars.contains_key(name))
 }
 
 fn scan_spans(text: &str) -> Vec<(usize, usize, String)> {
@@ -242,18 +258,6 @@ fn scan_spans(text: &str) -> Vec<(usize, usize, String)> {
         i += ch_len;
     }
     out
-}
-
-pub fn variable_spans(text: &str) -> Vec<(usize, usize, String)> {
-    with_active_vars(|vars| {
-        if vars.is_empty() {
-            return Vec::new();
-        }
-        scan_spans(text)
-            .into_iter()
-            .filter(|(_, _, name)| vars.contains_key(name))
-            .collect()
-    })
 }
 
 pub fn interpolate(input: &str) -> String {

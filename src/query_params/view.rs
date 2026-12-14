@@ -65,12 +65,12 @@ impl Render for QueryParams {
                                     .child(
                                         TableCell::new().py(px(space::BASE_06))
                                             .flex_1()
-                                            .child(Input::new(&key).w_full()),
+                                            .child(crate::ui::var_input::wrap(&key, Input::new(&key).w_full(), cx)),
                                     )
                                     .child(
                                         TableCell::new().py(px(space::BASE_06))
                                             .flex_1()
-                                            .child(Input::new(&value).w_full()),
+                                            .child(crate::ui::var_input::wrap(&value, Input::new(&value).w_full(), cx)),
                                     )
                                     .child(
                                         TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).flex().justify_end().child(

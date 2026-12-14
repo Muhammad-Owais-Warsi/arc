@@ -85,12 +85,13 @@ impl MockServer {
 
                 let mut stream = reader.into_inner();
                 let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n",
+                    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     payload.len()
                 );
                 let _ = stream.write_all(head.as_bytes());
                 let _ = stream.write_all(&payload);
                 let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
 
                 if tx
                     .send(Received {

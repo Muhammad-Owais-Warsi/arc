@@ -18,7 +18,6 @@ pub mod arc {
             ToggleFilePanel,
             ToggleEnvPanel,
             ToggleResponse,
-            ToggleCommandPalette,
         ]
     );
 }

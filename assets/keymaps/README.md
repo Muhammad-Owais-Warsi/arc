@@ -48,13 +48,13 @@ A top-level array of sections:
 | `cmd-,` | Open settings (`arc::OpenSettings`) |
 | `cmd-alt-,` | Open the settings file in your editor (`arc::OpenSettingsFile`) |
 | `cmd-q` | Quit (`arc::QuitArc`) |
-| `cmd-shift-p` | Command palette (`arc::ToggleCommandPalette`) |
 | `cmd-b` / `cmd-alt-b` / `cmd-j` | Toggle file panel / env panel / response |
-| `cmd-s` (request) | Save request |
-| `cmd-enter` (request) | Send / stop request |
-| `cmd-.` (request) | Cancel request |
-| `cmd-l` (request) | Focus URL bar |
-| `cmd-n` (files) | New file · `cmd-alt-n` new folder |
+| `cmd-k` | Select theme (`arc::ThemeChange`) |
+| `cmd-s` | Save request |
+| `cmd-enter` | Send / stop request |
+| `cmd-.` | Cancel request |
+| `cmd-l` | Focus URL bar |
+| `cmd-alt-n` (files) | New folder |
 | `enter` / `f2` (files) | Rename · `backspace`/`delete` delete · `cmd-backspace` trash |
 | `cmd-alt-c` (files) | Copy path |
 

@@ -7,6 +7,8 @@ pub mod confirm;
 pub mod dirty_dot;
 pub mod method_tag;
 pub mod theme_preview;
+pub mod var_token;
+pub mod var_input;
 
 pub use icons::IconName;
 pub fn icon_button_size() -> gpui_kit::component::Size {

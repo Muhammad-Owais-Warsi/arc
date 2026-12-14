@@ -92,14 +92,16 @@ impl QueryParams {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        cx.subscribe_in(&key, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&key, window, |_, state, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                crate::fs::env_tokens::sync_tokens(state, window, cx);
                 cx.emit(QueryParamsEvent::Changed);
             }
         })
         .detach();
-        cx.subscribe_in(&value, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&value, window, |_, state, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                crate::fs::env_tokens::sync_tokens(state, window, cx);
                 cx.emit(QueryParamsEvent::Changed);
             }
         })
@@ -126,6 +128,9 @@ impl QueryParams {
                 .collect();
 
             self.rows = rows;
+            for row in &self.rows {
+                crate::fs::env_tokens::sync_tokens(&row.value, window, cx);
+            }
             let watched: Vec<(Entity<InputState>, Entity<InputState>)> = self
                 .rows
                 .iter()

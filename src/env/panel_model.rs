@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use gpui_kit::component::tree::{TreeItem, TreeState};
 use gpui_kit::*;
 
@@ -15,6 +17,8 @@ impl EventEmitter<EnvPanelEvent> for EnvPanel {}
 
 pub struct EnvPanel {
     envs: Vec<String>,
+    counts: HashMap<String, usize>,
+    active: String,
     context_target: Option<String>,
     focus_handle: FocusHandle,
     tree: Entity<TreeState>,
@@ -31,6 +35,8 @@ impl EnvPanel {
 
         Self {
             envs,
+            counts: Self::read_variable_counts(),
+            active: fs::env::read_active(),
             context_target: None,
             focus_handle: cx.focus_handle(),
             tree,
@@ -41,6 +47,22 @@ impl EnvPanel {
         let content = fs::env::read_environments();
         let envs: Vec<Environment> = serde_json::from_str(&content).unwrap_or_default();
         envs.into_iter().map(|e| e.name).collect()
+    }
+
+    fn read_variable_counts() -> HashMap<String, usize> {
+        let content = fs::env::read_environments();
+        let envs: Vec<Environment> = serde_json::from_str(&content).unwrap_or_default();
+        envs.into_iter()
+            .map(|env| (env.name, env.variables.len()))
+            .collect()
+    }
+
+    pub fn variable_count(&self, name: &str) -> usize {
+        self.counts.get(name).copied().unwrap_or_default()
+    }
+
+    pub fn active_env(&self) -> &str {
+        &self.active
     }
 
     pub fn env_names(&self, _cx: &App) -> Vec<String> {
@@ -65,6 +87,8 @@ impl EnvPanel {
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.envs = Self::read_env_names();
+        self.counts = Self::read_variable_counts();
+        self.active = fs::env::read_active();
         let items: Vec<TreeItem> = self
             .envs
             .iter()

@@ -66,20 +66,23 @@ impl Auth {
         )
         .detach();
 
-        cx.subscribe_in(&username, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&username, window, |_, state, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                crate::fs::env_tokens::sync_tokens(state, window, cx);
                 cx.emit(AuthEvent::Changed);
             }
         })
         .detach();
-        cx.subscribe_in(&password, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&password, window, |_, state, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                crate::fs::env_tokens::sync_tokens(state, window, cx);
                 cx.emit(AuthEvent::Changed);
             }
         })
         .detach();
-        cx.subscribe_in(&token, window, |_, _, event, _window, cx| {
+        cx.subscribe_in(&token, window, |_, state, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                crate::fs::env_tokens::sync_tokens(state, window, cx);
                 cx.emit(AuthEvent::Changed);
             }
         })

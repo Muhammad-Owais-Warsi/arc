@@ -220,7 +220,7 @@ impl Render for FormFields {
                                             TableCell::new()
                                                 .py(px(space::BASE_06))
                                                 .flex_1()
-                                                .child(Input::new(&key).w_full()),
+                                                .child(crate::ui::var_input::wrap(&key, Input::new(&key).w_full(), cx)),
                                         )
                                         .when(multipart, |this| {
                                             this.child(
@@ -245,7 +245,7 @@ impl Render for FormFields {
                                                 } else {
                                                     div()
                                                         .w_full()
-                                                        .child(Input::new(&value).w_full())
+                                                        .child(crate::ui::var_input::wrap(&value, Input::new(&value).w_full(), cx))
                                                         .into_any_element()
                                                 }),
                                         )
