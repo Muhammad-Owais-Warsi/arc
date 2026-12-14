@@ -183,6 +183,7 @@ impl Render for FilePanel {
                 } else {
                     menu.menu("Stress Test", Box::new(StressTestPlayground))
                         .menu("Copy as Code", Box::new(actions::arc::CopyAsCode))
+                        .menu("Copy as cURL", Box::new(actions::arc::CopyAsCurl))
                         .separator()
                 };
                 let menu = menu
@@ -218,6 +219,7 @@ impl Render for FilePanel {
             .on_action(cx.listener(Self::handle_copy_relative_path))
             .on_action(cx.listener(Self::activate_stress_test_playground))
             .on_action(cx.listener(Self::handle_copy_as_code))
+            .on_action(cx.listener(Self::handle_copy_as_curl))
             .child(
                 div()
                     .flex_none()

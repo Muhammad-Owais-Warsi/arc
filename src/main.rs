@@ -64,7 +64,7 @@ pub struct ApiClient {
     footer: Entity<Footer>,
     env_panel: Entity<env::EnvPanel>,
     shell: Entity<DockShell>,
-    response: Entity<ResponsePanel>,
+    focus_handle: FocusHandle,
     tab_manager: Entity<TabManager>,
     titlebar: Entity<TitleBarView>,
     settings_window: Option<(WeakEntity<SettingsWindow>, AnyWindowHandle)>,
@@ -75,7 +75,6 @@ impl ApiClient {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let file_panel = cx.new(|cx| FilePanel::new(window, cx));
         let env_panel = cx.new(|cx| env::EnvPanel::new(window, cx));
-        let response = cx.new(|cx| ResponsePanel::new(window, cx));
 
         let workspace_palette = cx.new(|cx| CommandState::new(window, cx));
         let env_palette = cx.new(|cx| CommandState::new(window, cx));
@@ -98,7 +97,6 @@ impl ApiClient {
                 shell.clone(),
                 file_panel.clone(),
                 env_panel.clone(),
-                response.clone(),
                 welcome,
             )
         });
@@ -120,12 +118,13 @@ impl ApiClient {
         let overlay_root = cx.new(|_| overlay::OverlayRoot::new());
         cx.set_global(overlay::GlobalOverlayRoot(overlay_root));
 
+        let focus_handle = cx.focus_handle();
         let this = Self {
+            focus_handle,
             file_panel,
             footer,
             env_panel,
             shell,
-            response,
             tab_manager,
             titlebar,
             settings_window: None,
@@ -185,9 +184,11 @@ impl ApiClient {
             tabs.seed_empty_center(window, cx);
             tabs.install_close_hook(cx);
             tabs.subscribe_dock_events(window, cx);
-            // Focus the seeded tab so keyboard input works without a first click.
             tabs.focus_active_tab(window, cx);
         });
+        if self.tab_manager.read(cx).active_request(cx).is_none() {
+            self.focus_handle.focus(window, cx);
+        }
         cx.subscribe_in(
             &self.titlebar,
             window,
@@ -208,7 +209,7 @@ impl ApiClient {
         .detach();
         self.sync_footer_from_shell(cx);
         // Mirror response state into the footer whenever the response changes.
-        cx.observe(&self.response, |this, _, cx| {
+        cx.observe(&self.tab_manager, |this, _, cx| {
             this.sync_footer_from_shell(cx);
         })
         .detach();
@@ -217,6 +218,8 @@ impl ApiClient {
             &shell,
             window,
             |this: &mut Self, _, _: &DockShellEvent, _, cx| {
+                this.tab_manager
+                    .update(cx, |tabs, cx| tabs.sync_response_aux(cx));
                 this.sync_footer_from_shell(cx);
                 cx.notify();
             },
@@ -229,7 +232,11 @@ impl ApiClient {
 
     fn sync_footer_from_shell(&mut self, cx: &mut Context<Self>) {
         let vis = self.shell.read(cx).visibility(FILE_PANEL_ID, ENV_PANEL_ID);
-        let has_response = self.response.read(cx).has_response();
+        let has_response = self
+            .tab_manager
+            .read(cx)
+            .active_response(cx)
+            .is_some_and(|panel| panel.read(cx).has_response());
         self.footer.update(cx, |f, cx| {
             f.set_file_panel_collapsed(!vis.left_open, cx);
             f.set_env_panel_collapsed(!vis.right_open, cx);
@@ -292,7 +299,11 @@ impl ApiClient {
         cx.subscribe_in(&self.footer, window, {
             move |this: &mut Self, _, event, _window, cx| match event {
                 FooterEvent::ToggleResponse => {
-                    this.response.update(cx, |panel, cx| panel.toggle(cx));
+                    if let Some(panel) = this.tab_manager.read(cx).active_response(cx) {
+                        panel.update(cx, |panel, cx| panel.toggle(cx));
+                        this.tab_manager
+                            .update(cx, |tabs, cx| tabs.sync_response_aux(cx));
+                    }
                 }
                 FooterEvent::ToggleFilePanel => {
                     this.shell.update(cx, |shell, cx| {
@@ -552,7 +563,112 @@ impl ApiClient {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.response.update(cx, |panel, cx| panel.toggle(cx));
+        let Some(panel) = self.tab_manager.read(cx).active_response(cx) else {
+            return;
+        };
+        panel.update(cx, |panel, cx| panel.toggle(cx));
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.sync_response_aux(cx));
+    }
+
+    fn register_global_actions(view: &Entity<Self>, cx: &mut App) {
+        macro_rules! global {
+            ($action:ty, $method:ident) => {{
+                let handle = view.downgrade();
+                cx.on_action(move |action: &$action, cx: &mut App| {
+                    let Some(view) = handle.upgrade() else {
+                        return;
+                    };
+                    let Some(window) = cx.active_window() else {
+                        return;
+                    };
+                    let action = action.clone();
+                    let _ = window.update(cx, |_, window, cx| {
+                        view.update(cx, |this, cx| this.$method(&action, window, cx));
+                    });
+                });
+            }};
+        }
+
+        global!(NewRequestTab, handle_new_request_tab);
+        global!(CloseTab, handle_close_tab);
+        global!(ReopenClosedTab, handle_reopen_closed_tab);
+        global!(NextTab, handle_next_tab);
+        global!(PrevTab, handle_prev_tab);
+        global!(ActivateTab, handle_activate_tab);
+        global!(ThemeChange, handle_theme_change);
+        global!(ToggleFilePanel, handle_toggle_file_panel);
+        global!(ToggleEnvPanel, handle_toggle_env_panel);
+        global!(ToggleResponse, handle_toggle_response);
+        global!(ToggleCommandPalette, handle_toggle_command_palette);
+        global!(OpenSettings, handle_open_settings);
+        global!(OpenSettingsFile, handle_open_settings_file);
+        global!(CopySettings, handle_copy_settings);
+        global!(DockSidebarLeft, handle_dock_sidebar_left);
+        global!(DockSidebarRight, handle_dock_sidebar_right);
+        global!(DockEnvPanelLeft, handle_dock_env_panel_left);
+        global!(DockEnvPanelRight, handle_dock_env_panel_right);
+        global!(QuitArc, handle_quit_arc);
+        global!(crate::playground::actions::SendRequest, handle_send_request);
+        global!(crate::playground::actions::SaveRequest, handle_save_request);
+        global!(crate::playground::actions::CancelRequest, handle_cancel_request);
+        global!(crate::playground::actions::FocusUrl, handle_focus_url);
+    }
+
+    fn handle_send_request(
+        &mut self,
+        action: &crate::playground::actions::SendRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_active_request(cx, |pg, window, cx| {
+            pg.handle_send_request(action, window, cx)
+        }, window);
+    }
+
+    fn handle_save_request(
+        &mut self,
+        action: &crate::playground::actions::SaveRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_active_request(cx, |pg, window, cx| {
+            pg.handle_save_request(action, window, cx)
+        }, window);
+    }
+
+    fn handle_cancel_request(
+        &mut self,
+        action: &crate::playground::actions::CancelRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_active_request(cx, |pg, window, cx| {
+            pg.handle_cancel_request(action, window, cx)
+        }, window);
+    }
+
+    fn handle_focus_url(
+        &mut self,
+        action: &crate::playground::actions::FocusUrl,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_active_request(cx, |pg, window, cx| {
+            pg.handle_focus_url(action, window, cx)
+        }, window);
+    }
+
+    fn with_active_request(
+        &mut self,
+        cx: &mut Context<Self>,
+        run: impl FnOnce(&mut crate::playground::RequestPlayground, &mut Window, &mut Context<crate::playground::RequestPlayground>),
+        window: &mut Window,
+    ) {
+        let Some(playground) = self.tab_manager.read(cx).active_request(cx) else {
+            return;
+        };
+        playground.update(cx, |pg, cx| run(pg, window, cx));
     }
 
     fn handle_toggle_command_palette(
@@ -582,6 +698,12 @@ impl Render for ApiClient {
             .size_full()
             .flex()
             .flex_col()
+            .track_focus(&self.focus_handle)
+            .key_context("Workspace")
+            .on_action(cx.listener(Self::handle_send_request))
+            .on_action(cx.listener(Self::handle_save_request))
+            .on_action(cx.listener(Self::handle_cancel_request))
+            .on_action(cx.listener(Self::handle_focus_url))
             .on_action(cx.listener(Self::handle_copy_settings))
             .on_action(cx.listener(Self::handle_quit_arc))
             .on_action(cx.listener(Self::handle_open_settings))
@@ -720,6 +842,7 @@ fn main() {
                     });
 
                     view.update(cx, |client, cx| client.install_add_tab(cx));
+                    ApiClient::register_global_actions(&view, cx);
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use gpui_kit::base::dock::{DockLayout, DockPlacement, InsertTarget, NodeId, PanelId};
+use gpui_kit::base::dock::{
+    DockEvent, DockLayout, DockPlacement, InsertTarget, NodeId, PanelId,
+};
 use gpui_kit::*;
 
 use crate::code_gen::CodeScreen;
@@ -60,7 +62,7 @@ pub struct TabManager {
     shell: Entity<DockShell>,
     file_panel: Entity<FilePanel>,
     env_panel: Entity<EnvPanel>,
-    response: Entity<ResponsePanel>,
+    mounted_response: Option<Entity<ResponsePanel>>,
     welcome: Entity<WelcomeScreen>,
 
     // Tab state owned exclusively by TabManager.
@@ -83,14 +85,13 @@ impl TabManager {
         shell: Entity<DockShell>,
         file_panel: Entity<FilePanel>,
         env_panel: Entity<EnvPanel>,
-        response: Entity<ResponsePanel>,
         welcome: Entity<WelcomeScreen>,
     ) -> Self {
         Self {
             shell,
             file_panel,
             env_panel,
-            response,
+            mounted_response: None,
             welcome,
             code_tabs: HashMap::new(),
             request_tabs: HashMap::new(),
@@ -258,10 +259,8 @@ impl TabManager {
                 pg.set_method(&method, window, cx);
             });
         }
-        playground.update(cx, |pg, cx| {
-            pg.set_tab_name(name, cx);
-            pg.set_response_panel(self.response.clone());
-        });
+        playground.update(cx, |pg, cx| pg.set_tab_name(name, cx));
+        self.watch_response(&playground, cx);
         let request = fs::request::read(Path::new(&path));
         playground.update(cx, |pg, cx| pg.load(window, cx, &request));
         playground.update(cx, |pg, _| pg.set_path(path.clone()));
@@ -309,10 +308,8 @@ impl TabManager {
     ) -> usize {
         let node_id = next_id();
         let playground = cx.new(|cx| RequestPlayground::new(window, cx));
-        playground.update(cx, |pg, cx| {
-            pg.set_tab_name("Untitled".to_string(), cx);
-            pg.set_response_panel(self.response.clone());
-        });
+        playground.update(cx, |pg, cx| pg.set_tab_name("Untitled".to_string(), cx));
+        self.watch_response(&playground, cx);
         let pid = self.add_center_panel(playground.clone(), target, window, cx);
         cx.subscribe_in(
             &playground,
@@ -799,18 +796,49 @@ impl TabManager {
     // Response aux slot
     // -----------------------------------------------------------------------
 
+    pub fn active_request(&self, cx: &App) -> Option<Entity<RequestPlayground>> {
+        let panel = self.active_center_panel(cx)?;
+        self.request_tabs
+            .values()
+            .find(|meta| meta.panel == panel)
+            .map(|meta| meta.view.clone())
+    }
+
+    pub fn active_response(&self, cx: &App) -> Option<Entity<ResponsePanel>> {
+        let panel = self.active_center_panel(cx)?;
+        self.request_tabs
+            .values()
+            .find(|meta| meta.panel == panel)
+            .map(|meta| meta.view.read(cx).response_panel())
+    }
+
+    fn watch_response(&mut self, playground: &Entity<RequestPlayground>, cx: &mut Context<Self>) {
+        let response = playground.read(cx).response_panel();
+        cx.observe(&response, |this, _, cx| {
+            this.sync_response_aux(cx);
+            cx.notify();
+        })
+        .detach();
+    }
+
     pub fn sync_response_aux(&mut self, cx: &mut Context<Self>) {
-        let show = self.response.read(cx).is_shown();
-        let mounted = self.shell.read(cx).aux_info().is_some();
-        let visible = self.shell.read(cx).aux_visible();
-        if show && !mounted {
-            let view: AnyView = self.response.clone().into();
+        let target = self
+            .active_response(cx)
+            .filter(|panel| panel.read(cx).is_shown());
+        let unchanged = match (&target, &self.mounted_response) {
+            (Some(next), Some(current)) => next.entity_id() == current.entity_id(),
+            (None, None) => true,
+            _ => false,
+        };
+        if !unchanged {
+            self.mounted_response = target.clone();
+            let view = target.map(|panel| -> AnyView { panel.into() });
             self.shell.update(cx, |shell, cx| {
-                shell.set_aux_named("response", "Response", Some(view), cx);
+                shell.set_aux_named("response", "Response", view, cx);
             });
-        } else if show && !visible {
-            self.shell.update(cx, |shell, cx| shell.toggle_aux(cx));
-        } else if !show && visible {
+            return;
+        }
+        if target.is_some() && !self.shell.read(cx).aux_visible() {
             self.shell.update(cx, |shell, cx| shell.toggle_aux(cx));
         }
     }
@@ -821,6 +849,15 @@ impl TabManager {
 
     /// Subscribe to panel/dock events that drive tab lifecycle.
     pub fn subscribe_dock_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let area = self.dock_area(cx);
+        cx.subscribe(&area, |this: &mut Self, _, event: &DockEvent, cx| {
+            if matches!(event, DockEvent::LayoutChanged) {
+                this.sync_response_aux(cx);
+                cx.notify();
+            }
+        })
+        .detach();
+
         let file_panel = self.file_panel.clone();
         cx.subscribe_in(
             &file_panel,
@@ -861,6 +898,20 @@ impl TabManager {
                 } => {
                     this.add_stress_test_tab(path.clone(), node_name.clone(), window, cx);
                 }
+                crate::file_panel::FilePanelEvent::CopyAsCurl { path } => {
+                    let content: RequestFileContent =
+                        serde_json::from_value(fs::request::read(Path::new(path)))
+                            .unwrap_or_default();
+                    let snippet = crate::code_gen::CodeScreen::to_curl(
+                        &HttpRequest::from_file_content(&content),
+                    );
+                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(snippet));
+                    crate::toast::root::ToastRoot::show(
+                        cx,
+                        crate::toast::view::ToastVariant::Success,
+                        "Copied as cURL".into(),
+                    );
+                }
                 crate::file_panel::FilePanelEvent::CopyAsCode { node_id, path } => {
                     let content: RequestFileContent =
                         serde_json::from_value(fs::request::read(Path::new(path)))
@@ -887,11 +938,7 @@ impl TabManager {
         )
         .detach();
 
-        // Sync the response aux slot whenever the response panel changes.
-        cx.observe(&self.response, |this, _, cx| {
-            this.sync_response_aux(cx);
-        })
-        .detach();
+
     }
 
     // -----------------------------------------------------------------------

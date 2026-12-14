@@ -7,6 +7,8 @@ use gpui_kit::component::tab::{self, Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme, ColorName, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::ObjectFit;
+use gpui_kit::component::Selectable as _;
 use gpui_kit::*;
 
 use super::model::ResponsePanel;
@@ -288,6 +290,189 @@ impl ResponsePanel {
     }
 }
 
+impl ResponsePanel {
+    fn render_binary(
+        &self,
+        kind: SharedString,
+        detail: SharedString,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.hex_open() {
+            return v_flex()
+                .size_full()
+                .child(self.render_binary_bar(kind, detail, cx))
+                .child(
+                    div()
+                        .id("response-hex")
+                        .flex_1()
+                        .min_h(px(0.))
+                        .w_full()
+                        .overflow_scroll()
+                        .p(px(12.))
+                        .font_family("monospace")
+                        .text_xs()
+                        .text_color(cx.theme().foreground)
+                        .child(self.hex_text().unwrap_or_default()),
+                )
+                .into_any_element();
+        }
+
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .child(
+                Icon::new(IconName::File)
+                    .size(px(28.))
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .font_semibold()
+                    .text_color(cx.theme().foreground)
+                    .child(kind.clone()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(detail.clone()),
+            )
+            .child(
+                h_flex()
+                    .mt(px(10.))
+                    .gap(px(8.))
+                    .child(
+                        Button::new("response-save")
+                            .small()
+                            .label("Save as…")
+                            .icon(IconName::ArrowDown)
+                            .on_click(cx.listener(|this, _, _window, cx| this.save_body(cx))),
+                    )
+                    .child(
+                        Button::new("response-hex-open")
+                            .small()
+                            .ghost()
+                            .label("View as hex")
+                            .on_click(cx.listener(|this, _, _window, cx| this.toggle_hex(cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_html(&self, cx: &mut Context<Self>) -> AnyElement {
+        let preview = self.html_preview();
+        v_flex()
+            .size_full()
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w_full()
+                    .h(px(28.))
+                    .items_center()
+                    .justify_end()
+                    .px(px(12.))
+                    .gap(px(6.))
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        Button::new("response-html-source")
+                            .xsmall()
+                            .ghost()
+                            .selected(!preview)
+                            .label("Source")
+                            .on_click(cx.listener(|this, _, _window, cx| {
+                                if this.html_preview() {
+                                    this.toggle_html_preview(cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        Button::new("response-html-preview")
+                            .xsmall()
+                            .ghost()
+                            .selected(preview)
+                            .label("Preview")
+                            .on_click(cx.listener(|this, _, _window, cx| {
+                                if !this.html_preview() {
+                                    this.toggle_html_preview(cx);
+                                }
+                            })),
+                    ),
+            )
+            .child(if preview {
+                div()
+                    .id("response-html-preview-body")
+                    .flex_1()
+                    .min_h(px(0.))
+                    .w_full()
+                    .overflow_scroll()
+                    .p(px(16.))
+                    .text_color(cx.theme().foreground)
+                    .child(gpui_kit::component::text::html(
+                        self.html_source().unwrap_or_default(),
+                    ))
+                    .into_any_element()
+            } else {
+                Editor::new(&self.body_editor())
+                    .w_full()
+                    .flex_1()
+                    .appearance(false)
+                    .readonly(true)
+                    .into_any_element()
+            })
+            .into_any_element()
+    }
+
+    fn render_binary_bar(
+        &self,
+        kind: SharedString,
+        detail: SharedString,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        h_flex()
+            .flex_none()
+            .w_full()
+            .h(px(32.))
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(cx.theme().foreground)
+                    .child(kind),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(detail),
+            )
+            .child(
+                Button::new("response-save-bar")
+                    .xsmall()
+                    .ghost()
+                    .label("Save as…")
+                    .on_click(cx.listener(|this, _, _window, cx| this.save_body(cx))),
+            )
+            .child(
+                Button::new("response-hex-close")
+                    .xsmall()
+                    .ghost()
+                    .label("Hide hex")
+                    .on_click(cx.listener(|this, _, _window, cx| this.toggle_hex(cx))),
+            )
+            .into_any_element()
+    }
+}
+
 impl Render for ResponsePanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -348,6 +533,8 @@ impl Render for ResponsePanel {
                     .flex_1()
                     .w_full()
                     .min_h(px(0.))
+                    .border_t_1()
+                    .border_color(cx.theme().border)
                     .bg(cx.theme().background)
                     // Body tab
                     .child(
@@ -359,8 +546,6 @@ impl Render for ResponsePanel {
                             .right_0()
                             .bottom_0()
                             .overflow_hidden()
-                            .px(px(24.))
-                            .py(px(12.))
                             .v_flex()
                             .when(self.selected_tab() != 0, |this| this.hidden())
                             .child(
@@ -368,11 +553,26 @@ impl Render for ResponsePanel {
                                     .w_full()
                                     .flex_1()
                                     .min_h(px(0.))
-                                    .border_1()
-                                    .border_color(cx.theme().border)
-                                    .rounded_sm()
                                     .overflow_hidden()
-                                    .child(if self.is_formatting() {
+                                    .child(if let Some(image) = self.image() {
+                                        div()
+                                            .size_full()
+                                            .p(px(12.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(
+                                                img(image)
+                                                    .max_w_full()
+                                                    .max_h_full()
+                                                    .object_fit(ObjectFit::Contain),
+                                            )
+                                            .into_any_element()
+                                    } else if let Some((kind, detail)) = self.binary() {
+                                        self.render_binary(kind, detail, cx)
+                                    } else if self.is_html() {
+                                        self.render_html(cx)
+                                    } else if self.is_formatting() {
                                         div()
                                             .size_full()
                                             .flex()
@@ -414,8 +614,6 @@ impl Render for ResponsePanel {
                             .right_0()
                             .bottom_0()
                             .overflow_hidden()
-                            .px(px(24.))
-                            .py(px(12.))
                             .v_flex()
                             .when(self.selected_tab() != 1, |this| this.hidden())
                             .child(
@@ -423,9 +621,6 @@ impl Render for ResponsePanel {
                                     .w_full()
                                     .flex_1()
                                     .min_h(px(0.))
-                                    .border_1()
-                                    .border_color(cx.theme().border)
-                                    .rounded_sm()
                                     .overflow_hidden()
                                     .child(Self::render_headers_table(headers, cx)),
                             )
@@ -443,8 +638,6 @@ impl Render for ResponsePanel {
                             .right_0()
                             .bottom_0()
                             .overflow_hidden()
-                            .px(px(24.))
-                            .py(px(12.))
                             .v_flex()
                             .when(self.selected_tab() != 2, |this| this.hidden())
                             .child(
@@ -452,9 +645,6 @@ impl Render for ResponsePanel {
                                     .w_full()
                                     .flex_1()
                                     .min_h(px(0.))
-                                    .border_1()
-                                    .border_color(cx.theme().border)
-                                    .rounded_sm()
                                     .overflow_hidden()
                                     .child(Self::render_cookies_table(cookies, cx)),
                             )

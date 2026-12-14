@@ -184,9 +184,20 @@ impl EnvPlayground {
     }
 
     fn evaluate_dirty(&mut self, cx: &mut Context<Self>) {
-        let current = self.current_content(cx);
-        self.dirty = current != self.initial;
-        cx.notify();
+        let dirty = !self.matches_initial(cx);
+        if self.dirty != dirty {
+            self.dirty = dirty;
+            cx.notify();
+        }
+    }
+
+    fn matches_initial(&self, cx: &App) -> bool {
+        self.rows.len() == self.initial.len()
+            && self.rows.iter().zip(&self.initial).all(|(row, saved)| {
+                row.active == saved.active
+                    && row.key.read(cx).value().as_ref() == saved.key
+                    && row.value.read(cx).value().as_ref() == saved.value
+            })
     }
 
     fn current_content(&self, cx: &mut Context<Self>) -> Vec<KeyValue> {

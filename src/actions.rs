@@ -5,6 +5,7 @@ pub mod arc {
         arc,
         [
             CopyAsCode,
+            CopyAsCurl,
             DockSidebarLeft,
             DockSidebarRight,
             DockEnvPanelLeft,

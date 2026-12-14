@@ -1,4 +1,7 @@
 use gpui_kit::component::input::{EditorState, TabSize};
+use std::sync::Arc;
+
+use gpui_kit::{Image, ImageFormat};
 use gpui_kit::*;
 
 use crate::http::Response;
@@ -14,6 +17,141 @@ pub struct ResponsePanel {
     data: Option<Response>,
     formatting: bool,
     format_id: u64,
+    language: &'static str,
+    image: Option<Arc<Image>>,
+    notice: Option<SharedString>,
+    hex: bool,
+    html_preview: bool,
+}
+
+impl ResponsePanel {
+    pub fn image(&self) -> Option<Arc<Image>> {
+        self.image.clone()
+    }
+
+    pub fn notice(&self) -> Option<SharedString> {
+        self.notice.clone()
+    }
+
+    pub fn binary(&self) -> Option<(SharedString, SharedString)> {
+        let data = self.data.as_ref()?;
+        data.body.raw.as_ref()?;
+        let kind = crate::http::response::describe(&data.body.content_type);
+        Some((
+            kind.into(),
+            format!(
+                "{} · {}",
+                data.body.content_type,
+                Self::format_size(data.body.response_size)
+            )
+            .into(),
+        ))
+    }
+
+    pub fn is_html(&self) -> bool {
+        self.data.as_ref().is_some_and(|data| {
+            matches!(
+                data.body
+                    .content_type
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim(),
+                "text/html" | "application/xhtml+xml"
+            )
+        })
+    }
+
+    pub fn html_preview(&self) -> bool {
+        self.html_preview
+    }
+
+    pub fn toggle_html_preview(&mut self, cx: &mut Context<Self>) {
+        self.html_preview = !self.html_preview;
+        cx.notify();
+    }
+
+    pub fn html_source(&self) -> Option<SharedString> {
+        self.data
+            .as_ref()
+            .map(|data| data.body.body.clone().into())
+    }
+
+    pub fn hex_open(&self) -> bool {
+        self.hex
+    }
+
+    pub fn toggle_hex(&mut self, cx: &mut Context<Self>) {
+        self.hex = !self.hex;
+        cx.notify();
+    }
+
+    pub fn hex_text(&self) -> Option<SharedString> {
+        let raw = self.data.as_ref()?.body.raw.as_ref()?;
+        Some(crate::http::response::hex_dump(raw, HEX_LIMIT).into())
+    }
+
+    pub fn save_body(&self, cx: &mut Context<Self>) {
+        let Some(data) = self.data.as_ref() else {
+            return;
+        };
+        let Some(raw) = data.body.raw.clone() else {
+            return;
+        };
+        let name = format!(
+            "response.{}",
+            crate::http::response::extension_for(&data.body.content_type)
+        );
+        cx.spawn(async move |_, cx| {
+            let Some(handle) = rfd::AsyncFileDialog::new()
+                .set_file_name(&name)
+                .save_file()
+                .await
+            else {
+                return;
+            };
+            let path = handle.path().to_path_buf();
+            let written = cx
+                .background_executor()
+                .spawn(async move { std::fs::write(&path, raw.as_ref()) })
+                .await;
+            let _ = cx.update(|cx| match written {
+                Ok(()) => crate::toast::root::ToastRoot::show(
+                    cx,
+                    crate::toast::view::ToastVariant::Success,
+                    "Response saved".into(),
+                ),
+                Err(err) => crate::toast::root::ToastRoot::show_detail(
+                    cx,
+                    crate::toast::view::ToastVariant::Error,
+                    "Could not save response".into(),
+                    err.to_string().into(),
+                ),
+            });
+        })
+        .detach();
+    }
+}
+
+const HEX_LIMIT: usize = 64 * 1024;
+
+fn image_format_for(content_type: &str) -> Option<ImageFormat> {
+    match content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "image/png" => Some(ImageFormat::Png),
+        "image/jpeg" | "image/jpg" => Some(ImageFormat::Jpeg),
+        "image/gif" => Some(ImageFormat::Gif),
+        "image/webp" => Some(ImageFormat::Webp),
+        "image/bmp" => Some(ImageFormat::Bmp),
+        "image/svg+xml" => Some(ImageFormat::Svg),
+        _ => None,
+    }
 }
 
 impl ResponsePanel {
@@ -44,6 +182,11 @@ impl ResponsePanel {
             data: None,
             formatting: false,
             format_id: 0,
+            language: "json",
+            image: None,
+            notice: None,
+            hex: false,
+            html_preview: false,
         }
     }
 
@@ -110,9 +253,53 @@ impl ResponsePanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let language = crate::http::response::highlighter_for(&response.body.content_type);
+        if self.language != language {
+            self.language = language;
+            let body = self.body.clone();
+            body.update(cx, |editor, cx| editor.set_highlighter(language, cx));
+        }
+
+        self.image = None;
+        self.notice = None;
+        self.hex = false;
+        self.html_preview = false;
+
+        let textual = crate::http::response::is_textual(&response.body.content_type);
+        if let Some(bytes) = response.body.raw.clone() {
+            match image_format_for(&response.body.content_type) {
+                Some(format) => {
+                    self.image = Some(Arc::new(Image::from_bytes(
+                        format,
+                        bytes.as_ref().clone(),
+                    )));
+                }
+                None => {
+                    self.notice = Some(
+                        format!(
+                            "{} · {}",
+                            response.body.content_type,
+                            Self::format_size(response.body.response_size)
+                        )
+                        .into(),
+                    );
+                }
+            }
+        }
+
+        if self.image.is_some() || self.notice.is_some() {
+            self.body
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            self.data = Some(response);
+            self.show = true;
+            self.formatting = false;
+            cx.notify();
+            return;
+        }
+
         let raw = response.body.body.clone();
         let looks_json = matches!(raw.trim_start().chars().next(), Some('{') | Some('['));
-        let formattable = looks_json && raw.len() < MAX_PRETTY_BYTES;
+        let formattable = language == "json" && looks_json && raw.len() < MAX_PRETTY_BYTES;
 
         self.format_id += 1;
         let my_id = self.format_id;

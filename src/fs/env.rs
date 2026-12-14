@@ -83,11 +83,20 @@ pub fn write_environments(json_str: &str) {
 }
 
 pub fn read_active() -> String {
-    read_data()
+    if let Ok(guard) = active_cache().read() {
+        if let Some(name) = guard.as_ref() {
+            return name.clone();
+        }
+    }
+    let name = read_data()
         .get("active_environment")
         .and_then(|v| v.as_str())
         .unwrap_or("")
-        .to_string()
+        .to_string();
+    if let Ok(mut guard) = active_cache().write() {
+        *guard = Some(name.clone());
+    }
+    name
 }
 
 pub fn save_active(name: &str) {
@@ -141,6 +150,11 @@ pub fn init_workspace(path: &str) {
 }
 
 static VARS_CACHE: OnceLock<RwLock<Option<HashMap<String, String>>>> = OnceLock::new();
+static ACTIVE_CACHE: OnceLock<RwLock<Option<String>>> = OnceLock::new();
+
+fn active_cache() -> &'static RwLock<Option<String>> {
+    ACTIVE_CACHE.get_or_init(|| RwLock::new(None))
+}
 
 fn vars_cache() -> &'static RwLock<Option<HashMap<String, String>>> {
     VARS_CACHE.get_or_init(|| RwLock::new(None))
@@ -148,6 +162,9 @@ fn vars_cache() -> &'static RwLock<Option<HashMap<String, String>>> {
 
 pub fn invalidate() {
     if let Ok(mut guard) = vars_cache().write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = active_cache().write() {
         *guard = None;
     }
 }

@@ -369,10 +369,6 @@ impl RequestPlayground {
         }
     }
 
-    pub fn set_response_panel(&mut self, panel: Entity<ResponsePanel>) {
-        self.response_panel = panel;
-    }
-
     pub fn set_tab_name(&mut self, name: String, cx: &mut Context<Self>) {
         if self.tab_name != name {
             self.tab_name = name;

@@ -2,7 +2,7 @@ use super::actions::{
     CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
     StressTestPlayground, TrashItem,
 };
-use crate::actions::arc::CopyAsCode;
+use crate::actions::arc::{CopyAsCode, CopyAsCurl};
 use crate::fs;
 use crate::id::next_id;
 use gpui_kit::*;
@@ -12,6 +12,8 @@ use gpui_kit::component::tree::{TreeEvent, TreeItem, TreeState};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
 use walkdir::WalkDir;
 
 pub struct DirTree {
@@ -21,6 +23,9 @@ pub struct DirTree {
 
 #[derive(Clone, Debug)]
 pub enum FilePanelEvent {
+    CopyAsCurl {
+        path: String,
+    },
     FileActivated {
         node_id: usize,
         name: String,
@@ -55,7 +60,7 @@ pub enum FilePanelEvent {
 pub struct Workspace {
     pub name: String,
     pub path: String,
-    pub nodes: HashMap<usize, Node>,
+    pub nodes: Rc<HashMap<usize, Node>>,
     pub root_id: Vec<usize>,
 }
 
@@ -87,7 +92,7 @@ enum PendingAction {
 pub struct FilePanel {
     name: String,
     path: String,
-    nodes: HashMap<usize, Node>,
+    nodes: Rc<HashMap<usize, Node>>,
     root_id: Vec<usize>,
     active_node_id: Option<usize>,
     pending_action: Option<PendingAction>,
@@ -101,7 +106,7 @@ pub struct FilePanel {
 /// Owned clone of the bits `view.rs` needs to render a frame.
 pub struct PanelSnapshot {
     pub workspace_name: String,
-    pub nodes: HashMap<usize, Node>,
+    pub nodes: Rc<HashMap<usize, Node>>,
     pub root_id: Option<usize>,
     pub focus: FocusHandle,
     pub pending_new: Option<Entity<InputState>>,
@@ -185,7 +190,7 @@ impl FilePanel {
         Self {
             name: String::new(),
             path: String::new(),
-            nodes: HashMap::new(),
+            nodes: Rc::new(HashMap::new()),
             root_id: Vec::new(),
             active_node_id: None,
             pending_action: None,
@@ -213,7 +218,7 @@ impl FilePanel {
         );
         self.name = name;
         self.path = path;
-        self.nodes = nodes;
+        self.nodes = Rc::new(nodes);
         self.root_id = vec![root_id];
         self.pending_action = None;
         self.context_target = None;
@@ -365,6 +370,26 @@ impl FilePanel {
         cx.emit(FilePanelEvent::StressTestPlayground {
             path: node.path.clone(),
             node_name: node.name.clone(),
+        });
+    }
+
+    pub fn handle_copy_as_curl(
+        &mut self,
+        _: &CopyAsCurl,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(node_id) = self.target_id() else {
+            return;
+        };
+        let Some(node) = self.nodes.get(&node_id) else {
+            return;
+        };
+        if !node.is_file {
+            return;
+        }
+        cx.emit(FilePanelEvent::CopyAsCurl {
+            path: node.path.clone(),
         });
     }
 
@@ -596,7 +621,7 @@ impl FilePanel {
                 match fs::request::file(&name, &parent_path) {
                     Ok(path) => {
                         let id = next_id();
-                        ws.nodes.insert(
+                        Rc::make_mut(&mut ws.nodes).insert(
                             id,
                             Node {
                                 id,
@@ -608,7 +633,7 @@ impl FilePanel {
                             },
                         );
 
-                        Self::insert_child_sorted(&mut ws.nodes, parent_id, id);
+                        Self::insert_child_sorted(Rc::make_mut(&mut ws.nodes), parent_id, id);
 
                         self.nodes = ws.nodes;
                         self.expanded.insert(parent_id.to_string());
@@ -653,7 +678,7 @@ impl FilePanel {
                     Ok(path) => {
                         let id = next_id();
 
-                        ws.nodes.insert(
+                        Rc::make_mut(&mut ws.nodes).insert(
                             id,
                             Node {
                                 id,
@@ -665,7 +690,7 @@ impl FilePanel {
                             },
                         );
 
-                        Self::insert_child_sorted(&mut ws.nodes, parent_id, id);
+                        Self::insert_child_sorted(Rc::make_mut(&mut ws.nodes), parent_id, id);
 
                         self.nodes = ws.nodes;
                         self.expanded.insert(parent_id.to_string());
@@ -736,7 +761,7 @@ impl FilePanel {
 
                 match fs::request::rename(&old_path, &new_path) {
                     Ok(_) => {
-                        if let Some(node) = ws.nodes.get_mut(&node_id) {
+                        if let Some(node) = Rc::make_mut(&mut ws.nodes).get_mut(&node_id) {
                             node.name = display_name.clone();
                             node.path = new_path.clone();
                         }
@@ -779,16 +804,16 @@ impl FilePanel {
                 .map(|n| n.id)
                 .collect();
             for parent_id in parent_ids {
-                if let Some(parent) = self.nodes.get_mut(&parent_id) {
+                if let Some(parent) = Rc::make_mut(&mut self.nodes).get_mut(&parent_id) {
                     parent.children.retain(|&id| id != node_id);
                 }
             }
-            self.nodes.remove(&node_id);
+            Rc::make_mut(&mut self.nodes).remove(&node_id);
         }
     }
 
     pub fn set_node_method(&mut self, node_id: usize, method: &str) {
-        Self::update_node_method(&mut self.nodes, node_id, method);
+        Self::update_node_method(Rc::make_mut(&mut self.nodes), node_id, method);
     }
 
     /// Mark the opened file (kept for context-menu targeting) and move

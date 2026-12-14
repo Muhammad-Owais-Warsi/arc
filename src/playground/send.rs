@@ -72,6 +72,8 @@ impl RequestPlayground {
                                     body: ResponseBody {
                                         body: format!("Error: {err}"),
                                         response_size: 0,
+                                        content_type: "text/plain".to_string(),
+                                        raw: None,
                                     },
                                     cookies: vec![],
                                     request: RequestStats {

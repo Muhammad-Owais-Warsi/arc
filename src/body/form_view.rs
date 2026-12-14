@@ -129,8 +129,8 @@ impl Render for FormFields {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let multipart = self.is_multipart();
         let preview_row = self.preview_row();
-        let paths: Vec<String> = self
-            .row_inputs()
+        let rows = self.row_inputs();
+        let paths: Vec<String> = rows
             .iter()
             .map(|(_, value, _, _, _)| value.read(cx).value().to_string())
             .collect();
@@ -191,7 +191,7 @@ impl Render for FormFields {
                     )
                     .child(
                         TableBody::new().children(
-                            self.row_inputs().into_iter().enumerate().map(
+                            rows.into_iter().enumerate().map(
                                 |(i, (key, value, kind, active, file))| {
                                     let path = paths.get(i).cloned().unwrap_or_default();
                                     let file_row = multipart && file;

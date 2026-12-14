@@ -254,3 +254,216 @@ fn switching_to_a_form_drops_the_stale_raw_body() {
     assert_eq!(got.text(), "field=value");
     assert!(!got.text().contains("left"));
 }
+
+fn send_for_response(request: &HttpRequest) -> http::response::Response {
+    HttpClient::runtime()
+        .block_on(async { HttpClient::global().execute_async(request).await })
+        .unwrap()
+}
+
+fn get_from(server: &MockServer) -> HttpRequest {
+    let mut content = request_for(&server.url, Body::default());
+    content.method = "GET".into();
+    HttpRequest::from_file_content(&content)
+}
+
+#[test]
+fn an_image_response_keeps_its_bytes_intact() {
+    let png = std::fs::read(sample_png()).unwrap();
+    let server = MockServer::start_with_reply("image/png", png.clone());
+
+    let response = send_for_response(&get_from(&server));
+
+    assert_eq!(response.body.content_type, "image/png");
+    let raw = response
+        .body
+        .raw
+        .as_ref()
+        .expect("an image response must keep its bytes");
+    assert_eq!(raw.as_ref(), &png);
+    assert!(response.body.body.is_empty());
+}
+
+#[test]
+fn a_text_response_is_not_duplicated_as_bytes() {
+    let server = MockServer::start();
+
+    let response = send_for_response(&get_from(&server));
+
+    assert!(response.body.raw.is_none());
+    assert_eq!(response.body.body, "{\"ok\":true}");
+}
+
+#[test]
+fn the_highlighter_follows_the_content_type() {
+    use http::response::highlighter_for;
+    assert_eq!(highlighter_for("application/json"), "json");
+    assert_eq!(highlighter_for("application/vnd.api+json"), "json");
+    assert_eq!(highlighter_for("text/html; charset=utf-8"), "html");
+    assert_eq!(highlighter_for("application/xml"), "html");
+    assert_eq!(highlighter_for("text/plain"), "text");
+    assert_eq!(highlighter_for("text/markdown"), "markdown");
+    assert_eq!(highlighter_for("application/yaml"), "yaml");
+    assert_eq!(highlighter_for("application/octet-stream"), "text");
+    assert_eq!(highlighter_for(""), "json");
+}
+
+#[test]
+fn only_image_media_types_are_previewed() {
+    use http::response::is_image;
+    assert!(is_image("image/png"));
+    assert!(is_image("IMAGE/JPEG"));
+    assert!(!is_image("text/html"));
+    assert!(!is_image("application/json"));
+}
+
+#[test]
+fn a_binary_response_is_not_decoded_as_text() {
+    let blob: Vec<u8> = (0u8..=255).cycle().take(2048).collect();
+    let server = MockServer::start_with_reply("application/octet-stream", blob.clone());
+
+    let response = send_for_response(&get_from(&server));
+
+    assert!(response.body.body.is_empty());
+    assert_eq!(response.body.raw.as_ref().unwrap().as_ref(), &blob);
+    assert_eq!(response.body.response_size, blob.len());
+}
+
+#[test]
+fn textual_media_types_are_decoded_and_binary_ones_are_not() {
+    use http::response::is_textual;
+    assert!(is_textual("application/json"));
+    assert!(is_textual("text/html; charset=utf-8"));
+    assert!(is_textual("application/vnd.api+json"));
+    assert!(is_textual("application/xml"));
+    assert!(is_textual("application/x-www-form-urlencoded"));
+    assert!(is_textual(""));
+    assert!(!is_textual("application/octet-stream"));
+    assert!(!is_textual("application/pdf"));
+    assert!(!is_textual("image/png"));
+    assert!(!is_textual("application/zip"));
+}
+
+#[test]
+fn a_mislabelled_image_is_still_recognised_as_one() {
+    let png = std::fs::read(sample_png()).unwrap();
+    let server = MockServer::start_with_reply("application/octet-stream", png.clone());
+
+    let response = send_for_response(&get_from(&server));
+
+    assert_eq!(response.body.content_type, "image/png");
+    assert_eq!(
+        response.body.raw.as_ref().map(|raw| raw.as_ref().clone()),
+        Some(png)
+    );
+}
+
+#[test]
+fn binary_bytes_are_kept_so_they_can_be_saved() {
+    let pdf = b"%PDF-1.7\nnot really a pdf".to_vec();
+    let server = MockServer::start_with_reply("application/octet-stream", pdf.clone());
+
+    let response = send_for_response(&get_from(&server));
+
+    assert_eq!(response.body.content_type, "application/pdf");
+    assert_eq!(response.body.raw.as_ref().unwrap().as_ref(), &pdf);
+    assert!(response.body.body.is_empty());
+}
+
+#[test]
+fn signatures_are_read_from_the_leading_bytes() {
+    use http::response::sniff;
+    assert_eq!(sniff(b"\x89PNG\r\n\x1a\n rest"), Some("image/png"));
+    assert_eq!(sniff(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+    assert_eq!(sniff(b"GIF89a..."), Some("image/gif"));
+    assert_eq!(sniff(b"%PDF-1.4"), Some("application/pdf"));
+    assert_eq!(sniff(b"PK\x03\x04"), Some("application/zip"));
+    assert_eq!(sniff(b"\x1f\x8b\x08"), Some("application/gzip"));
+    assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(sniff(b"{\"ok\":true}"), None);
+    assert_eq!(sniff(b""), None);
+}
+
+#[test]
+fn a_bitmap_is_only_claimed_when_its_length_agrees() {
+    use http::response::sniff;
+    let mut bmp = b"BM".to_vec();
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&[0u8; 20]);
+    let total = bmp.len() as u32;
+    bmp[2..6].copy_from_slice(&total.to_le_bytes());
+    assert_eq!(sniff(&bmp), Some("image/bmp"));
+    assert_eq!(sniff(b"BMW cars are fast and this is plainly text"), None);
+}
+
+#[test]
+fn the_hex_dump_shows_offsets_bytes_and_ascii() {
+    use http::response::hex_dump;
+    let dump = hex_dump(b"Arc\x00\xff", 64);
+    assert!(dump.starts_with("00000000  41 72 63 00 ff"), "{dump}");
+    assert!(dump.contains("|Arc..|"), "{dump}");
+
+    let long = hex_dump(&vec![0u8; 40], 16);
+    assert!(long.contains("… 24 more bytes"), "{long}");
+}
+
+#[test]
+fn an_svg_response_is_still_treated_as_an_image() {
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>".to_vec();
+    let server = MockServer::start_with_reply("image/svg+xml", svg.clone());
+
+    let response = send_for_response(&get_from(&server));
+
+    assert!(
+        response.body.raw.is_some(),
+        "svg lost its bytes, so it renders as markup instead of an image"
+    );
+}
+
+#[test]
+fn a_multipart_request_with_a_file_survives_save_and_reload() {
+    let dir = std::env::temp_dir().join("arc_roundtrip");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("upload_request");
+    let upload = sample_png();
+
+    let saved = RequestFileContent {
+        name: String::new(),
+        url: "http://127.0.0.1:8777/echo".into(),
+        method: "POST".into(),
+        params: vec![],
+        headers: vec![],
+        auth: Auth::default(),
+        body: Body {
+            body_type: "Multipart".into(),
+            body: String::new(),
+            form: vec![
+                field("caption", "a seeded upload", false),
+                field("photo", upload.to_str().unwrap(), true),
+                FormField {
+                    key: "ignored".into(),
+                    value: "off".into(),
+                    active: false,
+                    file: false,
+                },
+            ],
+        },
+    };
+
+    fs::request::write(&path, &saved).unwrap();
+    let reloaded: RequestFileContent =
+        serde_json::from_value(fs::request::read(&path)).unwrap();
+
+    assert_eq!(reloaded.body.body_type, "Multipart");
+    assert_eq!(reloaded.body.form.len(), 3);
+    assert_eq!(reloaded.body.form, saved.body.form);
+
+    let photo = &reloaded.body.form[1];
+    assert!(photo.file, "the file flag must survive the round trip");
+    assert_eq!(photo.value, upload.to_str().unwrap());
+    assert!(!reloaded.body.form[2].active);
+
+    let sent = HttpRequest::from_file_content(&reloaded);
+    assert_eq!(sent.form.len(), 2, "inactive rows must not be sent");
+    assert!(sent.form.iter().any(|f| f.file && f.key == "photo"));
+}

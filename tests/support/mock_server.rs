@@ -35,6 +35,11 @@ pub struct MockServer {
 
 impl MockServer {
     pub fn start() -> Self {
+        Self::start_with_reply("application/json", b"{\"ok\":true}".to_vec())
+    }
+
+    pub fn start_with_reply(content_type: &str, payload: Vec<u8>) -> Self {
+        let content_type = content_type.to_string();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
         let url = format!("http://{}", listener.local_addr().unwrap());
         let (tx, received) = mpsc::channel();
@@ -79,9 +84,12 @@ impl MockServer {
                 }
 
                 let mut stream = reader.into_inner();
-                let _ = stream.write_all(
-                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"ok\":true}\r\n\r\n",
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n",
+                    payload.len()
                 );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&payload);
                 let _ = stream.flush();
 
                 if tx

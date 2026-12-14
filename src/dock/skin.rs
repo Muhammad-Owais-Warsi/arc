@@ -273,23 +273,30 @@ impl DockAreaRenderer for CleanSkin {
 }
 
 struct TabDragPreview {
-    label: SharedString,
+    registry: Rc<TabChromeRegistry>,
+    panel: Arc<dyn PanelView>,
 }
 
 impl Render for TabDragPreview {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let TabChrome { prefix, label, .. } = self.registry.chrome(&self.panel, window, cx);
+        let mut tab = Tab::new()
+            .min_h(px(metrics::tab::HEIGHT))
+            .px_1()
+            .label(label)
+            .selected(true);
+        if let Some(prefix) = prefix {
+            tab = tab.prefix(div().mr_1().child(prefix));
+        }
         h_flex()
             .h(px(metrics::tab::HEIGHT))
             .items_center()
-            .px(px(metrics::space::BASE_08))
             .bg(cx.theme().tab_active)
             .border_1()
             .border_color(cx.theme().border)
             .rounded(px(metrics::radius::SM))
             .shadow_md()
-            .text_sm()
-            .text_color(cx.theme().tab_active_foreground)
-            .child(self.label.clone())
+            .child(tab)
     }
 }
 
@@ -354,7 +361,8 @@ impl TabGroupRenderer for CleanSkin {
         for (ix, panel) in &visible {
             let ix = *ix;
             let chrome = self.registry.chrome(panel, window, cx);
-            let preview_label = chrome.label.clone();
+            let preview_registry = self.registry.clone();
+            let preview_panel: Arc<dyn PanelView> = Arc::clone(panel);
             let selected = ix == active;
             // Base hides close on a dock's last group so it can't empty —
             // but an invisible keep-alive panel (total > visible) guarantees
@@ -402,15 +410,7 @@ impl TabGroupRenderer for CleanSkin {
                             }
                         })
                         .into_any_element();
-                Some(if selected {
-                    button
-                } else {
-                    div()
-                        .invisible()
-                        .group_hover("tab-bar", |this| this.visible())
-                        .child(button)
-                        .into_any_element()
-                })
+                Some(button)
             } else {
                 None
             };
@@ -473,9 +473,10 @@ impl TabGroupRenderer for CleanSkin {
             let tab = match drag {
                 Some(drag) => tab.on_drag(drag, move |drag, offset, _, cx| {
                     drag.set_drag_offset(offset);
-                    drag.set_preview_size(size(px(180.), px(30.)));
+                    drag.set_preview_size(size(px(180.), px(metrics::tab::HEIGHT)));
                     cx.new(|_| TabDragPreview {
-                        label: preview_label.clone(),
+                        registry: preview_registry.clone(),
+                        panel: preview_panel.clone(),
                     })
                 }),
                 None => tab,

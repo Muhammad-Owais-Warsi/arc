@@ -47,6 +47,21 @@ impl CodeScreen {
         format!("{base}{sep}{qs}")
     }
 
+    fn is_urlencoded(req: &HttpRequest) -> bool {
+        req.body_type == "Form"
+    }
+
+    fn is_multipart(req: &HttpRequest) -> bool {
+        req.body_type == "Multipart"
+    }
+
+    fn file_name_of(path: &str) -> String {
+        std::path::Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string())
+    }
+
     fn is_json(body: &str) -> bool {
         matches!(body.trim_start().chars().next(), Some('{') | Some('['))
     }
@@ -69,7 +84,7 @@ impl CodeScreen {
             .replace('\r', "\\r")
     }
 
-    fn to_curl(req: &HttpRequest) -> String {
+    pub fn to_curl(req: &HttpRequest) -> String {
         let mut parts = vec![format!(
             "curl -X {} \"{}\"",
             req.method,
@@ -163,10 +178,43 @@ impl CodeScreen {
             out.push_str(&headers.join("\n"));
             out.push_str("\n  },");
         }
-        if !req.body.is_empty() {
+        if Self::is_urlencoded(req) {
+            out.push_str("\n  body: new URLSearchParams({");
+            for field in &req.form {
+                out.push_str(&format!(
+                    "\n    \"{}\": \"{}\",",
+                    Self::esc_dq(&field.key),
+                    Self::esc_dq(&field.value)
+                ));
+            }
+            out.push_str("\n  }),");
+        } else if Self::is_multipart(req) {
+            out.push_str("\n  body: form,");
+        } else if !req.body.is_empty() {
             out.push_str(&format!("\n  body: \"{}\",", Self::esc_dq(&req.body)));
         }
         out.push_str("\n});");
+
+        if Self::is_multipart(req) {
+            let mut prelude = String::from("const form = new FormData();\n");
+            for field in &req.form {
+                if field.file {
+                    prelude.push_str(&format!(
+                        "form.append(\"{}\", fileInput.files[0], \"{}\");\n",
+                        Self::esc_dq(&field.key),
+                        Self::esc_dq(&Self::file_name_of(&field.value))
+                    ));
+                } else {
+                    prelude.push_str(&format!(
+                        "form.append(\"{}\", \"{}\");\n",
+                        Self::esc_dq(&field.key),
+                        Self::esc_dq(&field.value)
+                    ));
+                }
+            }
+            prelude.push('\n');
+            out.insert_str(0, &prelude);
+        }
         out
     }
 
@@ -189,7 +237,19 @@ impl CodeScreen {
                 Self::esc_dq(password)
             ));
         }
-        if !req.body.is_empty() {
+        if Self::is_urlencoded(req) {
+            out.push_str(",\n  data: new URLSearchParams({");
+            for field in &req.form {
+                out.push_str(&format!(
+                    "\n    \"{}\": \"{}\",",
+                    Self::esc_dq(&field.key),
+                    Self::esc_dq(&field.value)
+                ));
+            }
+            out.push_str("\n  })");
+        } else if Self::is_multipart(req) {
+            out.push_str(",\n  data: form");
+        } else if !req.body.is_empty() {
             if Self::is_json(&req.body) {
                 out.push_str(&format!(",\n  data: {}", req.body.trim()));
             } else {
@@ -197,6 +257,27 @@ impl CodeScreen {
             }
         }
         out.push_str("\n});");
+
+        if Self::is_multipart(req) {
+            let mut prelude = String::from("const form = new FormData();\n");
+            for field in &req.form {
+                if field.file {
+                    prelude.push_str(&format!(
+                        "form.append(\"{}\", fileInput.files[0], \"{}\");\n",
+                        Self::esc_dq(&field.key),
+                        Self::esc_dq(&Self::file_name_of(&field.value))
+                    ));
+                } else {
+                    prelude.push_str(&format!(
+                        "form.append(\"{}\", \"{}\");\n",
+                        Self::esc_dq(&field.key),
+                        Self::esc_dq(&field.value)
+                    ));
+                }
+            }
+            prelude.push('\n');
+            out.insert_str(0, &prelude);
+        }
         out
     }
 
@@ -229,7 +310,45 @@ impl CodeScreen {
             "response = requests.request(\"{}\", url, headers=headers",
             req.method
         );
-        if !req.body.is_empty() {
+        if Self::is_urlencoded(req) {
+            out.push_str("data = {\n");
+            for field in &req.form {
+                out.push_str(&format!(
+                    "    \"{}\": \"{}\",\n",
+                    Self::esc_dq(&field.key),
+                    Self::esc_dq(&field.value)
+                ));
+            }
+            out.push_str("}\n");
+            call.push_str(", data=data");
+        } else if Self::is_multipart(req) {
+            let text: Vec<_> = req.form.iter().filter(|f| !f.file).collect();
+            let files: Vec<_> = req.form.iter().filter(|f| f.file).collect();
+            if !text.is_empty() {
+                out.push_str("data = {\n");
+                for field in text {
+                    out.push_str(&format!(
+                        "    \"{}\": \"{}\",\n",
+                        Self::esc_dq(&field.key),
+                        Self::esc_dq(&field.value)
+                    ));
+                }
+                out.push_str("}\n");
+                call.push_str(", data=data");
+            }
+            if !files.is_empty() {
+                out.push_str("files = {\n");
+                for field in files {
+                    out.push_str(&format!(
+                        "    \"{}\": open(r\"{}\", \"rb\"),\n",
+                        Self::esc_dq(&field.key),
+                        field.value
+                    ));
+                }
+                out.push_str("}\n");
+                call.push_str(", files=files");
+            }
+        } else if !req.body.is_empty() {
             if Self::is_json(&req.body) {
                 out.push_str(&format!("payload = {}\n", req.body.trim()));
                 call.push_str(", json=payload");
@@ -292,10 +411,43 @@ impl CodeScreen {
                 ));
             }
         }
-        if !req.body.is_empty() {
+        if Self::is_urlencoded(req) {
+            out.push_str("    .form(&[\n");
+            for field in &req.form {
+                out.push_str(&format!(
+                    "        (\"{}\", \"{}\"),\n",
+                    Self::esc_rust(&field.key),
+                    Self::esc_rust(&field.value)
+                ));
+            }
+            out.push_str("    ])\n");
+        } else if Self::is_multipart(req) {
+            out.push_str("    .multipart(form)\n");
+        } else if !req.body.is_empty() {
             out.push_str(&format!("    .body(\"{}\")\n", Self::esc_rust(&req.body)));
         }
         out.push_str("    .send()?;\nprintln!(\"{}\", res.text()?);\n");
+
+        if Self::is_multipart(req) {
+            let mut prelude = String::from("let form = reqwest::blocking::multipart::Form::new()\n");
+            for field in &req.form {
+                if field.file {
+                    prelude.push_str(&format!(
+                        "    .file(\"{}\", r\"{}\")?\n",
+                        Self::esc_rust(&field.key),
+                        field.value
+                    ));
+                } else {
+                    prelude.push_str(&format!(
+                        "    .text(\"{}\", \"{}\")\n",
+                        Self::esc_rust(&field.key),
+                        Self::esc_rust(&field.value)
+                    ));
+                }
+            }
+            prelude.push_str("    ;\n\n");
+            out.insert_str(0, &prelude);
+        }
         out
     }
 }

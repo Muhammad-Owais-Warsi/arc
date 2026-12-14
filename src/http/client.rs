@@ -165,7 +165,20 @@ impl HttpClient {
             .map(|cookie| (cookie.name().to_string(), cookie.value().to_string()))
             .collect::<Vec<_>>();
         let body_bytes = resp.bytes().await?;
-        let body = String::from_utf8_lossy(&body_bytes).into_owned();
+        let declared = resp_headers
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let content_type = super::response::effective_type(&declared, &body_bytes);
+        let textual = super::response::is_textual(&content_type);
+        let keep_raw = !textual && body_bytes.len() <= super::response::MAX_RAW_BYTES;
+        let raw = keep_raw.then(|| std::sync::Arc::new(body_bytes.to_vec()));
+        let body = if textual {
+            String::from_utf8_lossy(&body_bytes).into_owned()
+        } else {
+            String::new()
+        };
         let elapsed = start.elapsed();
         let response_body_size = body_bytes.len();
         let header_bytes = resp_headers
@@ -185,6 +198,8 @@ impl HttpClient {
             body: ResponseBody {
                 body,
                 response_size: response_body_size,
+                content_type,
+                raw,
             },
             cookies,
             request: RequestStats {
