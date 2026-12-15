@@ -2,7 +2,7 @@ use gpui_kit::component::{Icon, IconNamed};
 use gpui_kit::{App, IntoElement, RenderOnce, SharedString, Window};
 use strum::AsRefStr;
 
-#[derive(AsRefStr, IntoElement)]
+#[derive(Clone, Copy, AsRefStr, IntoElement)]
 #[strum(serialize_all = "kebab_case")]
 pub enum IconName {
     ArrowDown,
@@ -57,6 +57,27 @@ pub enum IconName {
     Menu,
     Monitor,
     SlidersHorizontal,
+    Sparkle,
+    Opencode,
+    Crosshair,
+    CheckCheck,
+    Lightbulb,
+    CircleAlert,
+    Ellipsis,
+    Expand,
+    Shrink,
+    Hammer,
+    Pencil,
+    Star,
+    StarFilled,
+    StopFilled,
+    UserArrowUp,
+    History,
+    Clock,
+    SidebarOpen,
+    SidebarClosed,
+    FolderPlus,
+    Image,
 }
 
 impl IconNamed for IconName {

@@ -542,21 +542,17 @@ impl FilePanel {
         let Some(node_id) = self.target_id() else {
             return;
         };
-        let Some(path) = self.nodes.get(&node_id).map(|n| n.path.clone()) else {
-            return;
-        };
-        if fs::request::trash(Path::new(&path)).is_err() {
-            return;
-        }
+        let _ = self.trash_node(node_id, cx);
+    }
 
+    pub fn trash_node(&mut self, node_id: usize, cx: &mut Context<Self>) -> std::io::Result<()> {
+        let path = self.node_path(node_id)?;
+        fs::request::trash(Path::new(&path))?;
         self.remove_node_from_tree(node_id);
         self.rebuild_tree(cx);
-
-        cx.emit(FilePanelEvent::FileTrashed {
-            node_id: node_id,
-            path: path.clone(),
-        });
+        cx.emit(FilePanelEvent::FileTrashed { node_id, path });
         cx.notify();
+        Ok(())
     }
 
     fn insert_child_sorted(nodes: &mut HashMap<usize, Node>, parent_id: usize, child_id: usize) {
@@ -586,6 +582,63 @@ impl FilePanel {
         }
     }
 
+    fn node_path(&self, node_id: usize) -> std::io::Result<String> {
+        self.nodes
+            .get(&node_id)
+            .map(|node| node.path.clone())
+            .ok_or_else(|| std::io::ErrorKind::NotFound.into())
+    }
+
+    pub fn create_file(
+        &mut self,
+        parent_id: usize,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<usize> {
+        let path = fs::request::file(name, &self.node_path(parent_id)?)?;
+        Ok(self.add_node(parent_id, name, path, true, cx))
+    }
+
+    pub fn create_folder(
+        &mut self,
+        parent_id: usize,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<usize> {
+        let path = fs::request::folder(name, &self.node_path(parent_id)?)?;
+        Ok(self.add_node(parent_id, name, path, false, cx))
+    }
+
+    fn add_node(
+        &mut self,
+        parent_id: usize,
+        name: &str,
+        path: String,
+        is_file: bool,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let id = next_id();
+        let method = if is_file { "GET" } else { "" };
+        let nodes = Rc::make_mut(&mut self.nodes);
+        nodes.insert(
+            id,
+            Node {
+                id,
+                name: name.to_string(),
+                path,
+                is_file,
+                method: method.to_string(),
+                children: vec![],
+            },
+        );
+        Self::insert_child_sorted(nodes, parent_id, id);
+        self.expanded.insert(parent_id.to_string());
+        self.active_node_id = Some(id);
+        self.rebuild_tree(cx);
+        cx.notify();
+        id
+    }
+
     fn confirm_action(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let pending = match self.pending_action.take() {
             Some(pending) => pending,
@@ -602,12 +655,6 @@ impl FilePanel {
 
         match pending {
             PendingAction::CreateFile { parent_id, input } => {
-                let Some(parent_path) = ws.nodes.get(&parent_id).map(|node| node.path.clone())
-                else {
-                    self.rebuild_tree(cx);
-                    return;
-                };
-
                 let name = input.read(cx).value().trim().to_string();
                 let name = name.strip_suffix(".json").unwrap_or(&name).to_string();
 
@@ -618,29 +665,8 @@ impl FilePanel {
                     return cx.notify();
                 }
 
-                match fs::request::file(&name, &parent_path) {
-                    Ok(path) => {
-                        let id = next_id();
-                        Rc::make_mut(&mut ws.nodes).insert(
-                            id,
-                            Node {
-                                id,
-                                name: name.clone(),
-                                path,
-                                is_file: true,
-                                method: "GET".to_string(),
-                                children: vec![],
-                            },
-                        );
-
-                        Self::insert_child_sorted(Rc::make_mut(&mut ws.nodes), parent_id, id);
-
-                        self.nodes = ws.nodes;
-                        self.expanded.insert(parent_id.to_string());
-                        self.active_node_id = Some(id);
-                        self.pending_error = None;
-                        cx.notify();
-                    }
+                match self.create_file(parent_id, &name, cx) {
+                    Ok(_) => self.pending_error = None,
                     Err(err) => {
                         self.pending_error = Some(
                             if err.kind() == std::io::ErrorKind::AlreadyExists {
@@ -659,12 +685,6 @@ impl FilePanel {
             }
 
             PendingAction::CreateFolder { parent_id, input } => {
-                let Some(parent_path) = ws.nodes.get(&parent_id).map(|node| node.path.clone())
-                else {
-                    self.rebuild_tree(cx);
-                    return;
-                };
-
                 let name = input.read(cx).value().trim().to_string();
 
                 if name.is_empty() {
@@ -674,30 +694,8 @@ impl FilePanel {
                     return cx.notify();
                 }
 
-                match fs::request::folder(&name, &parent_path) {
-                    Ok(path) => {
-                        let id = next_id();
-
-                        Rc::make_mut(&mut ws.nodes).insert(
-                            id,
-                            Node {
-                                id,
-                                name: name.clone(),
-                                path,
-                                is_file: false,
-                                method: String::new(),
-                                children: vec![],
-                            },
-                        );
-
-                        Self::insert_child_sorted(Rc::make_mut(&mut ws.nodes), parent_id, id);
-
-                        self.nodes = ws.nodes;
-                        self.expanded.insert(parent_id.to_string());
-                        self.active_node_id = Some(id);
-                        self.pending_error = None;
-                        cx.notify();
-                    }
+                match self.create_folder(parent_id, &name, cx) {
+                    Ok(_) => self.pending_error = None,
                     Err(err) => {
                         self.pending_error = Some(
                             if err.kind() == std::io::ErrorKind::AlreadyExists {

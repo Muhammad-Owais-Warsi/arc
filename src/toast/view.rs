@@ -1,5 +1,6 @@
+use crate::ui::GhostButton;
 use gpui_kit::base::{Toast as BaseToast, ToastTransitionStatus};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable, StyledExt};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -130,7 +131,7 @@ impl RenderOnce for Toast {
                     .child(
                         Button::new("toast-close")
                             .flex_none()
-                            .ghost()
+                            .ghost_on_panel(cx)
                             .with_size(crate::ui::icon_button_size())
                             .icon(IconName::Close)
                             .text_color(muted)

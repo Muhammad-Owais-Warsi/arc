@@ -1,4 +1,5 @@
-use gpui_kit::component::button::{Button, ButtonVariants};
+use crate::ui::GhostButton;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::command::{Command, CommandItem};
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::popover::Popover;
@@ -45,7 +46,7 @@ impl Render for TitleBarView {
                     .child(
                         Button::new("menu")
                             .icon(IconName::Menu)
-                            .ghost()
+                            .ghost_on_bar(cx)
                             .small()
                             .tooltip("Open Application Menu")
                             .dropdown_menu(|menu, _, _| {
@@ -83,7 +84,7 @@ impl Render for TitleBarView {
                             })
                             .trigger(
                                 Button::new("workspace")
-                                    .ghost()
+                                    .ghost_on_bar(cx)
                                     .small()
                                     .label(workspace_name)
                                     .tooltip("Switch Workspace"),
@@ -111,10 +112,10 @@ impl Render for TitleBarView {
                                         .footer({
                                             let this = this.clone();
                                             let palette = palette.clone();
-                                            move |_, _window, _cx| {
+                                            move |_, _window, cx| {
                                                 Button::new("add-workspace")
-                            .small()
-                                                    .ghost()
+                                                    .small()
+                                                    .ghost_on_panel(cx)
                                                     .label("Add Workspace")
                                                     .icon(IconName::Plus)
                                                     .w_full()
@@ -182,7 +183,7 @@ impl Render for TitleBarView {
                                 })
                                 .trigger(
                                     Button::new("env-trigger")
-                                        .ghost()
+                                        .ghost_on_bar(cx)
                                         .small()
                                         .label(if active_env.is_empty() {
                                             "no env".into()
@@ -213,10 +214,10 @@ impl Render for TitleBarView {
                                             let this = this.clone();
                                             let palette = palette.clone();
                                             let ep = ep.clone();
-                                            move |_, _, _| {
+                                            move |_, _, cx| {
                                                 Button::new("add-env")
-                            .small()
-                                                    .ghost()
+                                                    .small()
+                                                    .ghost_on_panel(cx)
                                                     .label("Add Environment")
                                                     .icon(IconName::Plus)
                                                     .w_full()

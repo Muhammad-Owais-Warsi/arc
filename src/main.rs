@@ -1,5 +1,6 @@
 #![recursion_limit = "2048"]
 mod actions;
+mod agent;
 pub mod assets;
 mod auth;
 mod body;
@@ -22,6 +23,7 @@ mod settings;
 mod stress;
 mod tab_manager;
 mod theme;
+mod threads;
 mod titlebar;
 mod toast;
 mod ui;
@@ -29,14 +31,15 @@ mod welcome;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CopySettings, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleEnvPanel,
-    ToggleFilePanel,
-    ToggleResponse,
+    CopySettings, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
+    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
+    ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
     ActivateTab, CloseTab, NewRequestTab, NextTab, PrevTab, ReopenClosedTab,
 };
+use crate::actions::agent::{AllowAlways, AllowOnce, Reject};
+use crate::agent::{AgentPanel, AgentPanelEvent, ChoiceKind, PastThread};
 use crate::assets::Assets;
 use crate::dock::shell::{DockShell, DockShellEvent, FixedPanel, Side};
 use crate::dock::tabs::TabChromeRegistry;
@@ -47,10 +50,12 @@ use crate::response::ResponsePanel;
 use crate::settings::{AppSettings, SidebarDock};
 use crate::settings::SettingsWindow;
 use crate::tab_manager::TabManager;
+use crate::threads::{ThreadsEvent, ThreadsSidebar};
 use crate::titlebar::{TitleBarEvent, TitleBarView};
 use crate::welcome::welcome::WelcomeScreen;
 
 use gpui_kit::component::command::CommandState;
+use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{Theme, *};
 use gpui_kit::*;
 
@@ -58,11 +63,27 @@ use gpui_kit::*;
 /// shell is addressed by symbol rather than scattered string literals.
 const FILE_PANEL_ID: &str = "file-panel";
 const ENV_PANEL_ID: &str = "environment-panel";
+const AGENT_PANEL_ID: &str = "agent-panel";
+const AGENT_PANEL_WIDTH: f32 = 380.;
+const THREADS_WIDTH: Pixels = px(300.);
+const THREADS_WIDTH_RANGE: std::ops::Range<Pixels> = px(220.)..px(480.);
+
+fn side_for(dock: SidebarDock) -> Side {
+    match dock {
+        SidebarDock::Left => Side::Left,
+        SidebarDock::Right => Side::Right,
+    }
+}
 
 pub struct ApiClient {
     file_panel: Entity<file_panel::FilePanel>,
     footer: Entity<Footer>,
     env_panel: Entity<env::EnvPanel>,
+    agent_panel: Entity<AgentPanel>,
+    threads: Entity<ThreadsSidebar>,
+    threads_layout: Entity<ResizableState>,
+    threads_shown_before: bool,
+    pending_thread: Option<PastThread>,
     shell: Entity<DockShell>,
     focus_handle: FocusHandle,
     tab_manager: Entity<TabManager>,
@@ -101,6 +122,16 @@ impl ApiClient {
             )
         });
 
+        let agent_panel = cx.new(|cx| {
+            AgentPanel::new(
+                tab_manager.clone(),
+                file_panel.clone(),
+                env_panel.clone(),
+                window,
+                cx,
+            )
+        });
+
         let titlebar =
             cx.new(|_| TitleBarView::new(workspace_palette, env_palette, env_panel.clone()));
 
@@ -118,12 +149,18 @@ impl ApiClient {
         let overlay_root = cx.new(|_| overlay::OverlayRoot::new());
         cx.set_global(overlay::GlobalOverlayRoot(overlay_root));
 
+        let threads = cx.new(|cx| ThreadsSidebar::new(agent_panel.clone(), window, cx));
         let focus_handle = cx.focus_handle();
         let this = Self {
             focus_handle,
             file_panel,
             footer,
             env_panel,
+            agent_panel,
+            threads,
+            threads_layout: cx.new(|_| ResizableState::default()),
+            threads_shown_before: false,
+            pending_thread: None,
             shell,
             tab_manager,
             titlebar,
@@ -135,23 +172,24 @@ impl ApiClient {
         // closed, matching the old sidebar defaults.
         let fp_dock = AppSettings::global(cx).panel.file_panel.sidebar_dock;
         let ep_dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
+        let agent_dock = AppSettings::global(cx).panel.agent_panel.sidebar_dock;
         this.shell.update(cx, |shell, cx| {
             shell.set_panel(
-                match fp_dock {
-                    SidebarDock::Left => Side::Left,
-                    SidebarDock::Right => Side::Right,
-                },
+                side_for(fp_dock),
                 FixedPanel::new(FILE_PANEL_ID, "Files", this.file_panel.clone().into()),
                 cx,
             );
             shell.set_panel(
-                match ep_dock {
-                    SidebarDock::Left => Side::Left,
-                    SidebarDock::Right => Side::Right,
-                },
+                side_for(ep_dock),
                 FixedPanel::new(ENV_PANEL_ID, "Environments", this.env_panel.clone().into()),
                 cx,
             );
+            shell.set_panel(
+                side_for(agent_dock),
+                FixedPanel::new(AGENT_PANEL_ID, "Agent", this.agent_panel.clone().into()),
+                cx,
+            );
+            shell.set_panel_open(AGENT_PANEL_ID, false, cx);
             shell.set_panel_open(FILE_PANEL_ID, false, cx);
             shell.set_panel_open(ENV_PANEL_ID, false, cx);
         });
@@ -217,11 +255,44 @@ impl ApiClient {
         cx.subscribe_in(
             &shell,
             window,
-            |this: &mut Self, _, _: &DockShellEvent, _, cx| {
+            |this: &mut Self, _, event: &DockShellEvent, _, cx| {
+                if matches!(event, DockShellEvent::CenterTouched) {
+                    this.agent_panel
+                        .update(cx, |agent, cx| agent.stop_following(cx));
+                    return;
+                }
                 this.tab_manager
                     .update(cx, |tabs, cx| tabs.sync_response_aux(cx));
                 this.sync_footer_from_shell(cx);
                 cx.notify();
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &self.agent_panel,
+            window,
+            |this: &mut Self, _, event: &AgentPanelEvent, window, cx| match event {
+                AgentPanelEvent::NeedsAnswer => this.show_agent_panel(window, cx),
+                AgentPanelEvent::ToggleZoom => this
+                    .shell
+                    .update(cx, |shell, cx| shell.toggle_zoom(AGENT_PANEL_ID, cx)),
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &self.threads,
+            window,
+            |this: &mut Self, _, event: &ThreadsEvent, window, cx| match event {
+                ThreadsEvent::OpenThread(thread) => this.open_thread(thread.clone(), window, cx),
+                ThreadsEvent::NewThread => {
+                    this.show_agent_panel(window, cx);
+                    this.agent_panel
+                        .update(cx, |agent, cx| agent.new_thread(window, cx));
+                }
+                ThreadsEvent::ChooseWorkspace => this
+                    .titlebar
+                    .update(cx, |titlebar, cx| titlebar.set_workspace_picker_open(true, cx)),
+                ThreadsEvent::Close => this.toggle_threads(window, cx),
             },
         )
         .detach();
@@ -232,11 +303,13 @@ impl ApiClient {
 
     fn sync_footer_from_shell(&mut self, cx: &mut Context<Self>) {
         let vis = self.shell.read(cx).visibility(FILE_PANEL_ID, ENV_PANEL_ID);
+        let agent_open = self.shell.read(cx).is_panel_open(AGENT_PANEL_ID);
         let has_request_tab = self.tab_manager.read(cx).active_response(cx).is_some();
         self.footer.update(cx, |f, cx| {
             f.set_file_panel_collapsed(!vis.left_open, cx);
             f.set_env_panel_collapsed(!vis.right_open, cx);
             f.set_response_collapsed(!vis.aux_visible, cx);
+            f.set_agent_panel_open(agent_open, cx);
             f.set_show_toggle(has_request_tab, cx);
         });
     }
@@ -244,10 +317,13 @@ impl ApiClient {
     fn init_footer_state(&mut self, cx: &mut Context<Self>) {
         let fp_dock = AppSettings::global(cx).panel.file_panel.sidebar_dock;
         let ep_dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
+        let agent_dock = AppSettings::global(cx).panel.agent_panel.sidebar_dock;
         self.footer
             .update(cx, |f, cx| f.set_file_panel_dock(fp_dock, cx));
         self.footer
             .update(cx, |f, cx| f.set_env_panel_dock(ep_dock, cx));
+        self.footer
+            .update(cx, |f, cx| f.set_agent_panel_dock(agent_dock, cx));
     }
 
     fn on_workspace_switched(
@@ -257,6 +333,17 @@ impl ApiClient {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.agent_panel
+            .update(cx, |agent, cx| agent.leave_workspace(cx));
+        self.threads
+            .update(cx, |threads, cx| threads.enter_workspace(name.clone(), window, cx));
+        if let Some(thread) = self
+            .pending_thread
+            .take()
+            .filter(|thread| thread.workspace == name)
+        {
+            self.reopen_thread(thread, window, cx);
+        }
         self.tab_manager
             .update(cx, |tabs, cx| tabs.reset_center_tabs(window, cx));
         self.env_panel.update(cx, |ep, cx| ep.refresh(cx));
@@ -293,7 +380,9 @@ impl ApiClient {
 
     fn footer_event_handler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.subscribe_in(&self.footer, window, {
-            move |this: &mut Self, _, event, _window, cx| match event {
+            move |this: &mut Self, _, event, window, cx| match event {
+                FooterEvent::ToggleAgentPanel => this.toggle_agent_panel(window, cx),
+                FooterEvent::ToggleThreads => this.toggle_threads(window, cx),
                 FooterEvent::ToggleResponse => {
                     if let Some(panel) = this.tab_manager.read(cx).active_response(cx) {
                         panel.update(cx, |panel, cx| panel.toggle(cx));
@@ -316,6 +405,122 @@ impl ApiClient {
         .detach();
     }
 
+    fn toggle_agent_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shell.read(cx).is_panel_open(AGENT_PANEL_ID) {
+            self.shell.update(cx, |shell, cx| {
+                shell.set_panel_open(AGENT_PANEL_ID, false, cx);
+            });
+            return;
+        }
+        self.show_agent_panel(window, cx);
+        self.agent_panel
+            .update(cx, |agent, cx| agent.focus_composer(window, cx));
+    }
+
+    fn show_agent_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shell.update(cx, |shell, cx| {
+            shell.set_panel_open(AGENT_PANEL_ID, true, cx);
+        });
+        let shell = self.shell.clone();
+        window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.widen_panel(AGENT_PANEL_ID, px(AGENT_PANEL_WIDTH), window, cx);
+                });
+            });
+        });
+    }
+
+    fn toggle_threads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = !self.threads.read(cx).is_open();
+        self.threads
+            .update(cx, |threads, cx| threads.set_open(open, window, cx));
+        self.footer
+            .update(cx, |footer, cx| footer.set_threads_open(open, cx));
+        if !std::mem::replace(&mut self.threads_shown_before, true) {
+            let layout = self.threads_layout.clone();
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |window, cx| {
+                    layout.update(cx, |layout, cx| {
+                        layout.resize_panel(0, THREADS_WIDTH, window, cx);
+                    });
+                });
+            });
+        }
+        cx.notify();
+    }
+
+    fn handle_toggle_threads(
+        &mut self,
+        _: &ToggleThreads,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_threads(window, cx);
+    }
+
+    fn open_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
+        if self.threads.read(cx).workspace() == Some(thread.workspace.as_str()) {
+            self.reopen_thread(thread, window, cx);
+        } else if self.tab_manager.read(cx).has_unsaved_changes(cx) {
+            let client = cx.weak_entity();
+            crate::ui::confirm(
+                window,
+                cx,
+                format!("Switch to {}?", thread.workspace),
+                "This thread belongs to another workspace. Unsaved changes in your open tabs will be lost.",
+                "Switch Workspace",
+                move |window, cx| {
+                    let _ = client.update(cx, |client, cx| {
+                        client.follow_thread(thread.clone(), window, cx);
+                    });
+                },
+            );
+        } else {
+            self.follow_thread(thread, window, cx);
+        }
+    }
+
+    fn follow_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = thread.workspace.clone();
+        self.pending_thread = Some(thread);
+        self.titlebar.update(cx, |titlebar, cx| {
+            titlebar.switch_workspace_named(&workspace, window, cx);
+        });
+    }
+
+    fn reopen_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_agent_panel(window, cx);
+        self.agent_panel
+            .update(cx, |agent, cx| agent.reopen(thread, window, cx));
+    }
+
+    fn handle_toggle_agent_panel(
+        &mut self,
+        _: &ToggleAgentPanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_agent_panel(window, cx);
+    }
+
+    fn decide(&mut self, kind: ChoiceKind, cx: &mut Context<Self>) {
+        self.agent_panel
+            .update(cx, |agent, cx| agent.decide(kind, cx));
+    }
+
+    fn handle_allow_once(&mut self, _: &AllowOnce, _: &mut Window, cx: &mut Context<Self>) {
+        self.decide(ChoiceKind::AllowOnce, cx);
+    }
+
+    fn handle_allow_always(&mut self, _: &AllowAlways, _: &mut Window, cx: &mut Context<Self>) {
+        self.decide(ChoiceKind::AllowAlways, cx);
+    }
+
+    fn handle_reject(&mut self, _: &Reject, _: &mut Window, cx: &mut Context<Self>) {
+        self.decide(ChoiceKind::Reject, cx);
+    }
+
     pub fn reapply_settings(&mut self, cx: &mut Context<Self>) {
         let settings = AppSettings::global(cx).clone();
         crate::theme::apply_theme(&settings.theme.name, cx);
@@ -328,6 +533,7 @@ impl ApiClient {
         crate::ui::zed_theme::apply(cx);
         self.set_file_dock(settings.panel.file_panel.sidebar_dock, cx);
         self.set_env_dock(settings.panel.env_panel.sidebar_dock, cx);
+        self.set_agent_dock(settings.panel.agent_panel.sidebar_dock, cx);
         cx.refresh_windows();
     }
 
@@ -339,10 +545,7 @@ impl ApiClient {
         self.shell.update(cx, |shell, cx| {
             shell.set_panel_side(
                 FILE_PANEL_ID,
-                match dock {
-                    SidebarDock::Left => Side::Left,
-                    SidebarDock::Right => Side::Right,
-                },
+                side_for(dock),
                 cx,
             );
         });
@@ -357,12 +560,20 @@ impl ApiClient {
         self.shell.update(cx, |shell, cx| {
             shell.set_panel_side(
                 ENV_PANEL_ID,
-                match dock {
-                    SidebarDock::Left => Side::Left,
-                    SidebarDock::Right => Side::Right,
-                },
+                side_for(dock),
                 cx,
             );
+        });
+        self.refresh_settings_window(cx);
+    }
+
+    fn set_agent_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
+        AppSettings::global_mut(cx).panel.agent_panel.sidebar_dock = dock;
+        AppSettings::save(cx);
+        self.footer
+            .update(cx, |f, cx| f.set_agent_panel_dock(dock, cx));
+        self.shell.update(cx, |shell, cx| {
+            shell.set_panel_side(AGENT_PANEL_ID, side_for(dock), cx);
         });
         self.refresh_settings_window(cx);
     }
@@ -407,6 +618,53 @@ impl ApiClient {
         cx: &mut Context<Self>,
     ) {
         self.set_env_dock(SidebarDock::Right, cx);
+    }
+
+    fn handle_dock_agent_panel_left(
+        &mut self,
+        _: &DockAgentPanelLeft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.move_agent_panel(SidebarDock::Left, window, cx);
+    }
+
+    fn handle_dock_agent_panel_right(
+        &mut self,
+        _: &DockAgentPanelRight,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.move_agent_panel(SidebarDock::Right, window, cx);
+    }
+
+    fn move_agent_panel(
+        &mut self,
+        dock: SidebarDock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_agent_dock(dock, cx);
+        if self.shell.read(cx).is_panel_open(AGENT_PANEL_ID) {
+            self.show_agent_panel(window, cx);
+        }
+    }
+
+    fn render_client(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(self.titlebar.clone())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .w_full()
+                    .overflow_hidden()
+                    .child(self.shell.clone()),
+            )
+            .child(self.render_footer(cx))
     }
 
     fn render_footer(&mut self, _cx: &mut Context<Self>) -> impl IntoElement {
@@ -596,6 +854,11 @@ impl ApiClient {
         global!(ToggleFilePanel, handle_toggle_file_panel);
         global!(ToggleEnvPanel, handle_toggle_env_panel);
         global!(ToggleResponse, handle_toggle_response);
+        global!(ToggleAgentPanel, handle_toggle_agent_panel);
+        global!(ToggleThreads, handle_toggle_threads);
+        global!(AllowOnce, handle_allow_once);
+        global!(AllowAlways, handle_allow_always);
+        global!(Reject, handle_reject);
         global!(OpenSettings, handle_open_settings);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
@@ -603,6 +866,8 @@ impl ApiClient {
         global!(DockSidebarRight, handle_dock_sidebar_right);
         global!(DockEnvPanelLeft, handle_dock_env_panel_left);
         global!(DockEnvPanelRight, handle_dock_env_panel_right);
+        global!(DockAgentPanelLeft, handle_dock_agent_panel_left);
+        global!(DockAgentPanelRight, handle_dock_agent_panel_right);
         global!(QuitArc, handle_quit_arc);
         global!(crate::playground::actions::SendRequest, handle_send_request);
         global!(crate::playground::actions::SaveRequest, handle_save_request);
@@ -696,6 +961,8 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_dock_sidebar_right))
             .on_action(cx.listener(Self::handle_dock_env_panel_left))
             .on_action(cx.listener(Self::handle_dock_env_panel_right))
+            .on_action(cx.listener(Self::handle_dock_agent_panel_left))
+            .on_action(cx.listener(Self::handle_dock_agent_panel_right))
             .on_action(cx.listener(Self::handle_theme_change))
             .on_action(cx.listener(Self::handle_new_request_tab))
             .on_action(cx.listener(Self::handle_close_tab))
@@ -706,18 +973,23 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_toggle_file_panel))
             .on_action(cx.listener(Self::handle_toggle_env_panel))
             .on_action(cx.listener(Self::handle_toggle_response))
-            .child(self.titlebar.clone())
-            .child({
-                let shell = self.shell.clone();
-
-                div()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .w_full()
-                    .overflow_hidden()
-                    .child(shell)
-            })
-            .child(self.render_footer(cx))
+            .on_action(cx.listener(Self::handle_toggle_agent_panel))
+            .on_action(cx.listener(Self::handle_toggle_threads))
+            .child(
+                div().flex_1().min_h_0().w_full().child(
+                    h_resizable("threads-layout")
+                        .with_state(&self.threads_layout)
+                        .child(
+                            resizable_panel()
+                                .size(THREADS_WIDTH)
+                                .size_range(THREADS_WIDTH_RANGE)
+                                .flex_none()
+                                .visible(self.threads.read(cx).is_open())
+                                .child(self.threads.clone()),
+                        )
+                        .child(resizable_panel().flex_1().child(self.render_client(cx))),
+                ),
+            )
             .child(crate::toast::ToastRoot::overlay(cx))
             .child(crate::overlay::OverlayRoot::overlay(window, cx))
     }

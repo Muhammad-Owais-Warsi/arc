@@ -6,9 +6,12 @@ pub struct Footer {
     show_toggle: bool,
     file_panel_collapsed: bool,
     env_panel_collapsed: bool,
+    agent_panel_open: bool,
+    threads_open: bool,
     response_collapsed: bool,
     file_panel_dock: SidebarDock,
     env_panel_dock: SidebarDock,
+    agent_panel_dock: SidebarDock,
 }
 
 #[derive(Clone, Debug)]
@@ -16,6 +19,8 @@ pub enum FooterEvent {
     ToggleResponse,
     ToggleFilePanel,
     ToggleEnvPanel,
+    ToggleAgentPanel,
+    ToggleThreads,
 }
 
 impl EventEmitter<FooterEvent> for Footer {}
@@ -26,9 +31,12 @@ impl Footer {
             show_toggle: false,
             file_panel_collapsed: true,
             env_panel_collapsed: true,
+            agent_panel_open: false,
+            threads_open: false,
             response_collapsed: true,
             file_panel_dock: SidebarDock::Left,
             env_panel_dock: SidebarDock::Right,
+            agent_panel_dock: SidebarDock::Right,
         }
     }
 
@@ -56,6 +64,27 @@ impl Footer {
         cx.notify();
     }
 
+    pub fn set_agent_panel_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.agent_panel_open == open {
+            return;
+        }
+        self.agent_panel_open = open;
+        cx.notify();
+    }
+
+    pub fn set_threads_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.threads_open = open;
+        cx.notify();
+    }
+
+    pub fn threads_open(&self) -> bool {
+        self.threads_open
+    }
+
+    pub fn agent_panel_open(&self) -> bool {
+        self.agent_panel_open
+    }
+
     pub fn set_response_collapsed(&mut self, collapsed: bool, cx: &mut Context<Self>) {
         if self.response_collapsed == collapsed {
             return;
@@ -78,6 +107,18 @@ impl Footer {
         }
         self.env_panel_dock = dock;
         cx.notify();
+    }
+
+    pub fn set_agent_panel_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
+        if self.agent_panel_dock == dock {
+            return;
+        }
+        self.agent_panel_dock = dock;
+        cx.notify();
+    }
+
+    pub fn agent_panel_dock(&self) -> SidebarDock {
+        self.agent_panel_dock
     }
 
     pub fn show_response_toggle(&self) -> bool {

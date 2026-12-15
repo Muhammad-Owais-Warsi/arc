@@ -1,4 +1,5 @@
 
+use super::ghost::panel_ghost;
 use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme;
@@ -25,6 +26,7 @@ pub fn confirm(
     let foreground = cx.theme().foreground;
     let muted = cx.theme().muted_foreground;
     let border = cx.theme().border;
+    let cancel_style = panel_ghost(cx);
 
     let content = Rc::new(move || {
         let on_confirm = on_confirm.clone();
@@ -49,7 +51,7 @@ pub fn confirm(
                     .border_color(border)
                     .child(
                         Button::new("confirm-cancel")
-                            .ghost()
+                            .custom(cancel_style)
                             .small()
                             .label("Cancel")
                             .on_click(|_, window, cx| {

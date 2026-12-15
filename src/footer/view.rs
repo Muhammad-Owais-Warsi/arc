@@ -1,4 +1,5 @@
-use gpui_kit::component::button::{Button, ButtonVariants};
+use crate::ui::GhostButton;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::status_bar::StatusBar;
@@ -8,7 +9,8 @@ use gpui_kit::*;
 
 use super::model::{Footer, FooterEvent};
 use crate::actions::arc::{
-    DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
+    DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft,
+    DockSidebarRight,
 };
 use crate::settings::SidebarDock;
 use crate::ui::IconName;
@@ -18,7 +20,7 @@ impl Footer {
         let is_open = self.file_panel_open();
         let dock = self.file_panel_dock();
         Button::new("toggle-file-panel")
-            .ghost()
+            .ghost_on_bar(cx)
             .small()
             .toggled(is_open)
             .icon(
@@ -47,7 +49,7 @@ impl Footer {
         let is_open = self.env_panel_open();
         let dock = self.env_panel_dock();
         Button::new("toggle-env-panel")
-            .ghost()
+            .ghost_on_bar(cx)
             .small()
             .toggled(is_open)
             .icon(
@@ -72,10 +74,50 @@ impl Footer {
             })
     }
 
+    fn render_agent_panel_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_open = self.agent_panel_open();
+        let dock = self.agent_panel_dock();
+        Button::new("toggle-agent-panel")
+            .ghost_on_bar(cx)
+            .small()
+            .toggled(is_open)
+            .icon(
+                Icon::new(IconName::Sparkle)
+                    .when(is_open, |icon| icon.text_color(cx.theme().primary)),
+            )
+            .tooltip("Agent Panel")
+            .on_click(cx.listener(|_this: &mut Self, _, _window, cx| {
+                cx.emit(FooterEvent::ToggleAgentPanel);
+            }))
+            .context_menu(move |menu, _, _| {
+                menu.menu_with_check(
+                    "Dock Left",
+                    dock == SidebarDock::Left,
+                    Box::new(DockAgentPanelLeft),
+                )
+                .menu_with_check(
+                    "Dock Right",
+                    dock == SidebarDock::Right,
+                    Box::new(DockAgentPanelRight),
+                )
+            })
+    }
+
+    fn render_threads_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("toggle-threads")
+            .ghost_on_bar(cx)
+            .small()
+            .icon(Icon::new(IconName::SidebarClosed))
+            .tooltip("Open Threads Sidebar")
+            .on_click(cx.listener(|_this: &mut Self, _, _window, cx| {
+                cx.emit(FooterEvent::ToggleThreads);
+            }))
+    }
+
     fn render_response_panel_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let is_open = self.response_open();
         Button::new("toggle-response")
-            .ghost()
+            .ghost_on_bar(cx)
             .small()
             .toggled(is_open)
             .icon(
@@ -91,33 +133,51 @@ impl Footer {
 
 impl Render for Footer {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let fp_left = self.file_panel_dock() == SidebarDock::Left;
-        let ep_left = self.env_panel_dock() == SidebarDock::Left;
-        let fp_right = self.file_panel_dock() == SidebarDock::Right;
-        let ep_right = self.env_panel_dock() == SidebarDock::Right;
+        let mut left = Vec::new();
+        let mut right = Vec::new();
 
-        StatusBar::new()
-            .when(fp_left, |this| {
-                this.left(self.render_file_panel_toggle_button(cx))
-            })
-            .when(fp_left && ep_left, |this| this.left(Separator::vertical()))
-            .when(ep_left, |this| {
-                this.left(self.render_env_panel_toggle_button(cx))
-            })
-            .when(fp_right, |this| {
-                this.right(self.render_file_panel_toggle_button(cx))
-            })
-            .when(self.show_response_toggle(), |this| {
-                this.right(Separator::vertical())
-            })
-            .when(self.show_response_toggle(), |this| {
-                this.right(self.render_response_panel_toggle_button(cx))
-            })
-            .when(ep_right && self.show_response_toggle(), |this| {
-                this.right(Separator::vertical())
-            })
-            .when(ep_right, |this| {
-                this.right(self.render_env_panel_toggle_button(cx))
-            })
+        if !self.threads_open() {
+            left.push(self.render_threads_toggle_button(cx).into_any_element());
+        }
+
+        let file_panel = self.render_file_panel_toggle_button(cx).into_any_element();
+        match self.file_panel_dock() {
+            SidebarDock::Left => left.push(file_panel),
+            SidebarDock::Right => right.push(file_panel),
+        }
+        if self.show_response_toggle() {
+            right.push(
+                self.render_response_panel_toggle_button(cx)
+                    .into_any_element(),
+            );
+        }
+        let env_panel = self.render_env_panel_toggle_button(cx).into_any_element();
+        match self.env_panel_dock() {
+            SidebarDock::Left => left.push(env_panel),
+            SidebarDock::Right => right.push(env_panel),
+        }
+        let agent_panel = self.render_agent_panel_toggle_button(cx).into_any_element();
+        match self.agent_panel_dock() {
+            SidebarDock::Left => left.push(agent_panel),
+            SidebarDock::Right => right.push(agent_panel),
+        }
+
+        let bar = separated(left)
+            .into_iter()
+            .fold(StatusBar::new(), |bar, item| bar.left(item));
+        separated(right)
+            .into_iter()
+            .fold(bar, |bar, item| bar.right(item))
     }
+}
+
+fn separated(buttons: Vec<AnyElement>) -> Vec<AnyElement> {
+    let mut items = Vec::new();
+    for button in buttons {
+        if !items.is_empty() {
+            items.push(Separator::vertical().into_any_element());
+        }
+        items.push(button);
+    }
+    items
 }

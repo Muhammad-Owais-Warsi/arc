@@ -91,6 +91,7 @@ impl RequestPlayground {
                     }
                 }
                 _this.clear_pending();
+                _this.settle();
                 cx.notify();
             });
         })

@@ -16,6 +16,7 @@ use super::actions::CopyURL;
 use crate::actions::arc::CopyAsCode;
 use crate::ui::IconName;
 
+use super::agent_mark::AgentSpot;
 use super::model::RequestPlayground;
 
 impl RequestPlayground {
@@ -172,17 +173,28 @@ impl Render for RequestPlayground {
                     .v_flex()
                     .px(px(24.))
                     .pt(rems(1.0))
-                    .child(self.render_editor_bar(cx)),
+                    .child(
+                        div()
+                            .relative()
+                            .child(self.render_editor_bar(cx))
+                            .children(self.agent_mark().glow(AgentSpot::Address, cx)),
+                    ),
             )
             .child(self.render_config_tabs(cx))
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_h(px(0.))
-                    .overflow_y_scrollbar()
-                    .px(px(24.))
-                    .py(px(4.))
-                    .child(self.render_config_content(cx)),
+                    .child(
+                        div()
+                            .size_full()
+                            .overflow_y_scrollbar()
+                            .px(px(24.))
+                            .py(px(4.))
+                            .child(self.render_config_content(cx)),
+                    )
+                    .children(self.agent_mark().glow(AgentSpot::Config, cx)),
             )
     }
 }

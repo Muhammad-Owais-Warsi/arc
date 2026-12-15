@@ -1,6 +1,7 @@
+use crate::ui::GhostButton;
 use crate::ui::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
@@ -25,7 +26,7 @@ impl Render for QueryParams {
                             .label("Add Param")
                             .icon(IconName::Plus)
                             .tooltip("Add Param")
-                            .ghost()
+                            .ghost_on_panel(cx)
                             .on_click(cx.listener(|this: &mut Self, _, window, cx| {
                                 this.add_row(window, cx);
                             })),
@@ -75,7 +76,7 @@ impl Render for QueryParams {
                                     .child(
                                         TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).flex().justify_end().child(
                                             Button::new(format!("del-qp-{i}"))
-                                                .ghost()
+                                                .ghost_on_panel(cx)
                                                 .small()
                                                 .tooltip("Delete")
                                                 .icon(IconName::Trash)

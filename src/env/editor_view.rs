@@ -1,4 +1,5 @@
-use gpui_kit::component::button::{Button, ButtonVariants};
+use crate::ui::GhostButton;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
@@ -41,7 +42,7 @@ impl Render for EnvPlayground {
                         this.child(
                             Button::new("edit")
                                 .icon(IconName::SquarePen)
-                                .ghost()
+                                .ghost_on_panel(cx)
                                 .small()
                                 .tooltip("Rename")
                                 .on_click(cx.listener(|this, _, _window, cx| {
@@ -53,7 +54,7 @@ impl Render for EnvPlayground {
                         this.child(
                             Button::new("save-name")
                                 .icon(IconName::Check)
-                                .ghost()
+                                .ghost_on_panel(cx)
                                 .small()
                                 .tooltip("Confirm")
                                 .on_click(cx.listener(|this, _, _window, cx| {
@@ -63,7 +64,7 @@ impl Render for EnvPlayground {
                         .child(
                             Button::new("cancel")
                                 .icon(IconName::X)
-                                .ghost()
+                                .ghost_on_panel(cx)
                                 .small()
                                 .tooltip("Cancel")
                                 .on_click(cx.listener(|this, _, window, cx| {
@@ -78,7 +79,7 @@ impl Render for EnvPlayground {
                     .label("Add Variable")
                     .tooltip("Add new variable")
                     .icon(IconName::Plus)
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .small()
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.add_variable(window, cx);
@@ -121,7 +122,7 @@ impl Render for EnvPlayground {
                     Button::new("add-first-var")
                         .label("Add Variable")
                         .icon(IconName::Plus)
-                        .ghost()
+                        .ghost_on_panel(cx)
                         .small()
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.add_variable(window, cx);
@@ -173,7 +174,7 @@ impl Render for EnvPlayground {
                                     .child(
                                         TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).flex().justify_end().child(
                                             Button::new(format!("del-var-{i}"))
-                                                .ghost()
+                                                .ghost_on_panel(cx)
                                                 .small()
                                                 .icon(IconName::Trash)
                                                 .tooltip("Remove")

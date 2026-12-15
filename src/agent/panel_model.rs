@@ -1,0 +1,1111 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use chrono::Utc;
+use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::list::ListState;
+use gpui_kit::*;
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot};
+
+use super::approval::Concern;
+use super::ask::Approval;
+use super::bridge;
+use super::catalog::{AgentCommand, OPENCODE};
+use super::connection::{Connection, Incoming};
+use super::attachment::Attachment;
+use super::composing::Suggestions;
+use super::message::Message;
+use super::picker::ChoiceList;
+use super::redact::mask;
+use super::report;
+use super::history::{PastThread, UNTITLED, newest_first};
+use super::session::{self, Host, Opened, Running, Started};
+use super::process::AgentProcess;
+use super::thread::{Entry, Thread};
+use super::title_edit::TitleEdit;
+use super::titles::Titles;
+use super::wire::{ChoiceKind, Permission, Update};
+use crate::env::EnvPanel;
+use crate::file_panel::FilePanel;
+use crate::fs;
+use crate::http::HttpClient;
+use crate::playground::RequestPlayground;
+use crate::tab_manager::TabManager;
+use crate::toast::{ToastRoot, ToastVariant};
+
+const AGENT_FOLDER: &str = ".agent";
+const TITLES_FILE: &str = "titles.json";
+const NEAR_BOTTOM: Pixels = px(48.);
+const COPIED_FOR: Duration = Duration::from_secs(2);
+const TICK: Duration = Duration::from_millis(120);
+
+enum Link {
+    Idle,
+    Starting,
+    Ready(Running),
+    Failed,
+}
+
+enum Conversation {
+    Absent,
+    Creating,
+    Loading(String),
+    Open(String),
+}
+
+pub enum AgentPanelEvent {
+    NeedsAnswer,
+    ToggleZoom,
+}
+
+pub struct OpenPicker {
+    pub option: String,
+    pub list: Entity<ListState<ChoiceList>>,
+}
+
+pub struct AgentPanel {
+    pub(super) tab_manager: Entity<TabManager>,
+    pub(super) file_panel: Entity<FilePanel>,
+    env_panel: Entity<EnvPanel>,
+    pub(super) composer: Entity<TextareaState>,
+    scroll: ScrollHandle,
+    pinned_to_end: bool,
+    link: Link,
+    conversation: Conversation,
+    opening: Option<Task<()>>,
+    left: HashSet<String>,
+    past_threads: Vec<PastThread>,
+    threads_notice: SharedString,
+    threads_revision: usize,
+    watching_threads: bool,
+    deleted: HashSet<String>,
+    titles: Titles,
+    title_edit: Option<TitleEdit>,
+    pub(super) thread: Thread,
+    queued: Vec<Message>,
+    unsent: Option<Message>,
+    awaiting_reply: bool,
+    composer_expanded: bool,
+    raw_input_open: bool,
+    picker: Option<OpenPicker>,
+    pub(super) suggestions: Option<Suggestions>,
+    pub(super) browsing_workspace: bool,
+    pub(super) attached: HashMap<SharedString, Attachment>,
+    pub(super) attachment_count: usize,
+    copied: Option<usize>,
+    copied_timer: Option<Task<()>>,
+    queue_collapsed: bool,
+    zoomed: bool,
+    approvals: VecDeque<Approval>,
+    allowed: HashSet<Concern>,
+    expanded: HashMap<usize, bool>,
+    follow_next: bool,
+    following: bool,
+    target: Option<usize>,
+    sending: Option<WeakEntity<RequestPlayground>>,
+    turn: usize,
+    turn_started: Option<Instant>,
+    tasks: Vec<Task<()>>,
+    ticker: Option<Task<()>>,
+    frame: usize,
+}
+
+impl EventEmitter<AgentPanelEvent> for AgentPanel {}
+
+impl Focusable for AgentPanel {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match &self.title_edit {
+            Some(edit) => edit.input().focus_handle(cx),
+            None => self.composer.focus_handle(cx),
+        }
+    }
+}
+
+impl AgentPanel {
+    pub fn new(
+        tab_manager: Entity<TabManager>,
+        file_panel: Entity<FilePanel>,
+        env_panel: Entity<EnvPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let composer = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(3, 12)
+                .submit_on_enter(true)
+                .placeholder(format!(
+                    "Message {} — @ to include context,\n/ for commands",
+                    OPENCODE.name
+                ))
+        });
+        cx.subscribe_in(&composer, window, |this, _, event, window, cx| match event {
+            InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
+            InputEvent::Change => this.refresh_suggestions(cx),
+            InputEvent::Blur => this.dismiss_suggestions(cx),
+            _ => {}
+        })
+        .detach();
+        cx.observe(&tab_manager, |this, tabs, cx| {
+            let shown = tabs.read(cx).active_request_id(cx);
+            if this.target.is_some() && shown != this.target {
+                this.stop_following(cx);
+            }
+        })
+        .detach();
+        Self {
+            tab_manager,
+            file_panel,
+            env_panel,
+            composer,
+            scroll: ScrollHandle::new(),
+            pinned_to_end: true,
+            link: Link::Idle,
+            conversation: Conversation::Absent,
+            opening: None,
+            left: HashSet::new(),
+            past_threads: Vec::new(),
+            threads_notice: "Loading threads…".into(),
+            threads_revision: 0,
+            watching_threads: false,
+            deleted: HashSet::new(),
+            titles: Titles::load(shared_folder().join(TITLES_FILE)),
+            title_edit: None,
+            thread: Thread::default(),
+            queued: Vec::new(),
+            unsent: None,
+            awaiting_reply: false,
+            composer_expanded: false,
+            raw_input_open: false,
+            picker: None,
+            suggestions: None,
+            browsing_workspace: false,
+            attached: HashMap::new(),
+            attachment_count: 0,
+            copied: None,
+            copied_timer: None,
+            queue_collapsed: false,
+            zoomed: false,
+            approvals: VecDeque::new(),
+            allowed: HashSet::new(),
+            expanded: HashMap::new(),
+            follow_next: true,
+            following: false,
+            target: None,
+            sending: None,
+            turn: 0,
+            turn_started: None,
+            tasks: Vec::new(),
+            ticker: None,
+            frame: 0,
+        }
+    }
+
+    pub fn agent(&self) -> &'static AgentCommand {
+        &OPENCODE
+    }
+
+    pub fn tab_manager(&self) -> &Entity<TabManager> {
+        &self.tab_manager
+    }
+
+    pub fn file_panel(&self) -> &Entity<FilePanel> {
+        &self.file_panel
+    }
+
+    pub fn env_panel(&self) -> &Entity<EnvPanel> {
+        &self.env_panel
+    }
+
+    pub fn composer(&self) -> &Entity<TextareaState> {
+        &self.composer
+    }
+
+    pub fn scroll(&self) -> &ScrollHandle {
+        if self.pinned_to_end {
+            self.scroll.scroll_to_bottom();
+        }
+        &self.scroll
+    }
+
+    pub fn scrolled(&mut self, upwards: bool) {
+        let overflow = self.scroll.max_offset().y;
+        let hidden_below = overflow + self.scroll.offset().y;
+        let leaving = upwards && overflow > px(0.);
+        self.pinned_to_end = !leaving && hidden_below <= NEAR_BOTTOM;
+    }
+
+    pub fn thread(&self) -> &Thread {
+        &self.thread
+    }
+
+    pub fn queued(&self) -> &[Message] {
+        &self.queued
+    }
+
+    pub fn frame(&self) -> usize {
+        self.frame
+    }
+
+    pub fn picker(&self) -> Option<&OpenPicker> {
+        self.picker.as_ref()
+    }
+
+    pub fn is_composer_expanded(&self) -> bool {
+        self.composer_expanded
+    }
+
+    pub fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer_expanded = !self.composer_expanded;
+        self.focus_composer(window, cx);
+        cx.notify();
+    }
+
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed
+    }
+
+    pub fn toggle_zoom(&mut self, cx: &mut Context<Self>) {
+        self.zoomed = !self.zoomed;
+        cx.emit(AgentPanelEvent::ToggleZoom);
+        cx.notify();
+    }
+
+    pub fn is_raw_input_open(&self) -> bool {
+        self.raw_input_open
+    }
+
+    pub fn toggle_raw_input(&mut self, cx: &mut Context<Self>) {
+        self.raw_input_open = !self.raw_input_open;
+        cx.notify();
+    }
+
+    pub fn is_queue_collapsed(&self) -> bool {
+        self.queue_collapsed
+    }
+
+    pub fn toggle_queue(&mut self, cx: &mut Context<Self>) {
+        self.queue_collapsed = !self.queue_collapsed;
+        cx.notify();
+    }
+
+    pub fn was_copied(&self, entry: usize) -> bool {
+        self.copied == Some(entry)
+    }
+
+    pub fn copy_reply(&mut self, entry: usize, cx: &mut Context<Self>) {
+        let reply = self.thread.reply_text(entry);
+        cx.write_to_clipboard(ClipboardItem::new_string(reply));
+        self.copied = Some(entry);
+        self.copied_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub fn scroll_to_entry(&mut self, entry: usize, cx: &mut Context<Self>) {
+        self.pinned_to_end = false;
+        self.scroll.scroll_to_top_of_item(entry);
+        cx.notify();
+    }
+
+    pub fn scroll_to_top(&mut self, cx: &mut Context<Self>) {
+        self.pinned_to_end = false;
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    pub fn open_picker(&mut self, option: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(option) = self.thread.config.iter().find(|known| known.id == option) else {
+            return;
+        };
+        let choices = ChoiceList::new(cx.weak_entity(), option, cx);
+        let selected = choices.selected();
+        let id = option.id.clone();
+        let list = cx.new(|cx| {
+            let mut list = ListState::new(choices, window, cx).searchable(true);
+            list.set_selected_index(selected, window, cx);
+            list
+        });
+        let opened = list.clone();
+        window.on_next_frame(move |window, cx| {
+            opened.update(cx, |list, cx| list.focus(window, cx));
+        });
+        self.picker = Some(OpenPicker { option: id, list });
+        cx.notify();
+    }
+
+    pub fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.take().is_some() {
+            self.focus_composer(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub fn focus_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer
+            .update(cx, |composer, cx| composer.focus(window, cx));
+    }
+
+    pub fn approval(&self) -> Option<&Approval> {
+        self.approvals.front()
+    }
+
+    pub fn allowed(&self) -> &HashSet<Concern> {
+        &self.allowed
+    }
+
+    pub fn allow(&mut self, concerns: Vec<Concern>) {
+        self.allowed.extend(concerns);
+    }
+
+    pub fn target(&self) -> Option<usize> {
+        self.target
+    }
+
+    pub fn is_working(&self) -> bool {
+        self.thread.working
+    }
+
+    pub fn is_loading(&self) -> bool {
+        matches!(self.conversation, Conversation::Loading(_))
+    }
+
+    pub fn current_thread(&self) -> Option<&str> {
+        match &self.conversation {
+            Conversation::Open(id) | Conversation::Loading(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub fn title(&self) -> Option<String> {
+        self.current_thread()
+            .and_then(|id| self.titles.of(id))
+            .map(str::to_string)
+            .or_else(|| self.thread.title.clone())
+    }
+
+    pub fn title_edit(&self) -> Option<&TitleEdit> {
+        self.title_edit.as_ref()
+    }
+
+    pub fn edit_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(id), Some(title)) = (self.current_thread().map(str::to_string), self.title())
+        else {
+            return;
+        };
+        self.title_edit = Some(TitleEdit::begin(id, title, Self::finish_title, window, cx));
+        cx.notify();
+    }
+
+    pub fn finish_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(edit) = self.title_edit.take() else {
+            return;
+        };
+        if edit.has_focus(window, cx) {
+            self.focus_composer(window, cx);
+        }
+        if let Some(title) = edit.title(cx) {
+            self.rename_thread(edit.thread(), &title, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn abandon_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.title_edit = None;
+        self.focus_composer(window, cx);
+        cx.notify();
+    }
+
+    pub fn rename_thread(&mut self, id: &str, title: &str, cx: &mut Context<Self>) {
+        if let Err(err) = self.titles.give(id, title) {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not save the title".into(),
+                err.to_string().into(),
+            );
+        }
+        if let Some(past) = self.past_threads.iter_mut().find(|past| past.id == id) {
+            past.title = title.to_string();
+        }
+        self.notify_threads(self.threads_notice.clone(), cx);
+    }
+
+    pub fn delete_thread(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.current_thread() == Some(id.as_str()) {
+            self.set_aside_thread(cx);
+        }
+        self.deleted.insert(id.clone());
+        self.past_threads.retain(|past| past.id != id);
+        self.notify_threads("No threads yet", cx);
+        let agent = self.agent();
+        cx.spawn(async move |this, cx| {
+            let runtime = HttpClient::runtime().handle();
+            let deleted = AgentProcess::delete_thread(runtime, agent, id.clone()).await;
+            let _ = this.update(cx, |this, cx| match deleted {
+                Ok(()) => {
+                    let _ = this.titles.forget(&id);
+                }
+                Err(reason) => {
+                    this.deleted.remove(&id);
+                    this.refresh_threads(cx);
+                    ToastRoot::show_detail(
+                        cx,
+                        ToastVariant::Error,
+                        "Could not delete the thread".into(),
+                        reason.into(),
+                    );
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn past_threads(&self) -> &[PastThread] {
+        &self.past_threads
+    }
+
+    pub fn threads_notice(&self) -> SharedString {
+        self.threads_notice.clone()
+    }
+
+    pub fn threads_revision(&self) -> usize {
+        self.threads_revision
+    }
+
+    pub fn is_winding_down(&self) -> bool {
+        self.awaiting_reply && (self.unsent.is_some() || !self.is_working())
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        self.turn_started
+            .map(|started| started.elapsed())
+            .unwrap_or_default()
+    }
+
+    pub fn is_following(&self) -> bool {
+        self.following
+    }
+
+    pub fn will_follow(&self) -> bool {
+        if self.is_working() {
+            self.following
+        } else {
+            self.follow_next
+        }
+    }
+
+    pub fn is_expanded(&self, entry: usize) -> bool {
+        let streaming = self.is_working()
+            && entry + 1 == self.thread.entries.len()
+            && matches!(self.thread.entries.get(entry), Some(Entry::Thought(_)));
+        self.expanded.get(&entry).copied().unwrap_or(streaming)
+    }
+
+    pub fn toggle_expanded(&mut self, entry: usize, cx: &mut Context<Self>) {
+        self.pinned_to_end = false;
+        self.expanded.insert(entry, !self.is_expanded(entry));
+        cx.notify();
+    }
+
+    pub fn toggle_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let follow = !self.will_follow();
+        self.follow_next = follow;
+        if self.is_working() {
+            self.following = follow;
+            if let Some(target) = self.target {
+                self.aim(target, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn stop_following(&mut self, cx: &mut Context<Self>) {
+        if self.following {
+            self.following = false;
+            cx.notify();
+        }
+    }
+
+    pub fn aim(&mut self, target: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.target = Some(target);
+        if self.following && self.tab_manager.read(cx).active_request_id(cx) != Some(target) {
+            self.tab_manager.update(cx, |tabs, cx| {
+                tabs.reveal_request(target, window, cx);
+            });
+        }
+    }
+
+    pub fn ask(&mut self, approval: Approval, cx: &mut Context<Self>) {
+        self.pinned_to_end = true;
+        self.approvals.push_back(approval);
+        cx.emit(AgentPanelEvent::NeedsAnswer);
+        cx.notify();
+    }
+
+    pub fn answer(&mut self, choice: String, cx: &mut Context<Self>) {
+        if let Some(approval) = self.approvals.pop_front() {
+            approval.answer(choice);
+        }
+        self.raw_input_open = false;
+        self.pinned_to_end = true;
+        cx.notify();
+    }
+
+    pub fn decide(&mut self, kind: ChoiceKind, cx: &mut Context<Self>) {
+        let choice = self
+            .approval()
+            .and_then(|approval| approval.choice_of(kind))
+            .map(|choice| choice.id.clone());
+        if let Some(choice) = choice {
+            self.answer(choice, cx);
+        }
+    }
+
+    pub fn send(
+        &mut self,
+        playground: &Entity<RequestPlayground>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<()> {
+        self.sending = Some(playground.downgrade());
+        playground.update(cx, |playground, cx| playground.send_and_settle(window, cx))
+    }
+
+    pub fn sent(&mut self) {
+        self.sending = None;
+    }
+
+    pub fn new_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_unused = matches!(self.conversation, Conversation::Open(_))
+            && matches!(self.link, Link::Ready(_))
+            && self.thread.is_empty();
+        if !is_unused {
+            self.set_aside_thread(cx);
+            self.conversation = Conversation::Creating;
+            self.advance(window, cx);
+        }
+        self.focus_composer(window, cx);
+        cx.notify();
+    }
+
+    pub fn leave_workspace(&mut self, cx: &mut Context<Self>) {
+        self.set_aside_thread(cx);
+        self.link = Link::Idle;
+        self.tasks.clear();
+        self.awaiting_reply = false;
+        cx.notify();
+    }
+
+    fn set_aside_thread(&mut self, cx: &mut Context<Self>) {
+        self.stop(cx);
+        self.clear_marks(cx);
+        self.opening = None;
+        if let Conversation::Open(id) | Conversation::Loading(id) =
+            std::mem::replace(&mut self.conversation, Conversation::Absent)
+        {
+            self.left.insert(id);
+        }
+        self.thread = Thread::default();
+        self.title_edit = None;
+        self.queued.clear();
+        self.allowed.clear();
+        self.expanded.clear();
+        self.copied = None;
+        self.target = None;
+        self.pinned_to_end = true;
+    }
+
+    pub fn watch_threads(&mut self, watch: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.watching_threads = watch;
+        if watch && matches!(self.link, Link::Idle | Link::Failed) {
+            self.start(window, cx);
+        }
+        self.refresh_threads(cx);
+    }
+
+    fn refresh_threads(&mut self, cx: &mut Context<Self>) {
+        let (Link::Ready(running), true) = (&self.link, self.watching_threads) else {
+            return;
+        };
+        let found = running.host.clone().past_threads(shared_folder());
+        self.tasks.push(cx.spawn(async move |this, cx| {
+            let found = found.await;
+            let _ = this.update(cx, |this, cx| {
+                match found {
+                    Ok(mut threads) => {
+                        threads.retain(|thread| {
+                            workspace_exists(&thread.workspace)
+                                && !this.deleted.contains(&thread.id)
+                        });
+                        this.settle_titles(&mut threads);
+                        this.past_threads = threads;
+                        this.notify_threads("No threads yet", cx);
+                    }
+                    Err(reason) => this.notify_threads(reason, cx),
+                }
+            });
+        }));
+    }
+
+    fn settle_titles(&mut self, threads: &mut [PastThread]) {
+        let current = self.current_thread().map(str::to_string);
+        for thread in threads {
+            let is_current = current.as_ref() == Some(&thread.id);
+            if let Some(title) = self.titles.of(&thread.id) {
+                thread.title = title.to_string();
+            } else if is_current && thread.title == UNTITLED {
+                thread.title = self.title().unwrap_or_else(|| UNTITLED.into());
+            } else if is_current {
+                self.thread.title = Some(thread.title.clone());
+            }
+        }
+    }
+
+    fn notify_threads(&mut self, notice: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.threads_notice = notice.into();
+        self.threads_revision += 1;
+        cx.notify();
+    }
+
+    fn list_current_thread(&mut self, cx: &mut Context<Self>) {
+        let (Some(id), Some(title), Some((workspace, _))) = (
+            self.current_thread().map(str::to_string),
+            self.title(),
+            fs::workspace::read(),
+        ) else {
+            return;
+        };
+        let updated = Some(Utc::now());
+        match self.past_threads.iter_mut().find(|past| past.id == id) {
+            Some(past) => past.updated = updated,
+            None => self.past_threads.push(PastThread {
+                id,
+                title,
+                workspace,
+                updated,
+            }),
+        }
+        newest_first(&mut self.past_threads);
+        self.notify_threads(self.threads_notice.clone(), cx);
+    }
+
+    pub fn reopen(&mut self, past: PastThread, window: &mut Window, cx: &mut Context<Self>) {
+        if self.current_thread() != Some(past.id.as_str()) {
+            self.set_aside_thread(cx);
+            self.left.remove(&past.id);
+            self.thread = Thread::named(past.title);
+            self.conversation = Conversation::Loading(past.id);
+            self.advance(window, cx);
+        }
+        self.focus_composer(window, cx);
+        cx.notify();
+    }
+
+    pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_loading() {
+            return;
+        }
+        let message = self.take_draft(window, cx);
+        if message.is_empty() {
+            if !self.queued.is_empty() {
+                self.send_queued_now(0, window, cx);
+            }
+            return;
+        }
+        self.composer_expanded = false;
+        if self.is_working() {
+            self.queued.push(message);
+            cx.notify();
+        } else {
+            self.begin(message, window, cx);
+        }
+    }
+
+    pub fn send_queued_now(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix < self.queued.len() {
+            let message = self.queued.remove(ix);
+            self.stop(cx);
+            self.begin(message, window, cx);
+        }
+    }
+
+    pub fn edit_queued(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix < self.queued.len() {
+            let queued = self.queued.remove(ix);
+            self.give_back(queued, window, cx);
+            self.focus_composer(window, cx);
+        }
+    }
+
+    pub fn remove_queued(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix < self.queued.len() {
+            self.queued.remove(ix);
+            cx.notify();
+        }
+    }
+
+    pub fn clear_queued(&mut self, cx: &mut Context<Self>) {
+        self.queued.clear();
+        cx.notify();
+    }
+
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.approvals.clear();
+        if let Some(sending) = self.sending.take().and_then(|sending| sending.upgrade()) {
+            sending.update(cx, |playground, cx| {
+                playground.cancel_pending();
+                cx.notify();
+            });
+        }
+        if self.is_working() {
+            let was_sent = self.unsent.take().is_none();
+            if let (Some((host, session)), true) = (self.open_session(), was_sent) {
+                host.cancel(session);
+            }
+            self.finish_turn(Ok(()), cx);
+        }
+        cx.notify();
+    }
+
+    fn open_session(&self) -> Option<(&Host, &str)> {
+        match (&self.link, &self.conversation) {
+            (Link::Ready(running), Conversation::Open(id)) => Some((&running.host, id)),
+            _ => None,
+        }
+    }
+
+    pub fn choose(&mut self, option: String, value: String, cx: &mut Context<Self>) {
+        let Some((host, session)) = self.open_session() else {
+            return;
+        };
+        let session = session.to_string();
+        let chosen = session::choose(host.connection.clone(), session.clone(), option, value);
+        self.tasks.push(cx.spawn(async move |this, cx| {
+            let chosen = chosen.await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.shows(&session) {
+                    return;
+                }
+                match chosen {
+                    Ok(config) => this.thread.apply(Update::Config(config)),
+                    Err(reason) => this.thread.note_failure(reason),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn shows(&self, session: &str) -> bool {
+        match &self.conversation {
+            Conversation::Open(id) | Conversation::Loading(id) => id == session,
+            Conversation::Creating => !self.left.contains(session),
+            Conversation::Absent => false,
+        }
+    }
+
+    fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.link = Link::Starting;
+        self.awaiting_reply = false;
+        self.tasks.clear();
+        let agent = self.agent();
+        let folder = agent_folder();
+        self.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            let started = Running::start(HttpClient::runtime().handle(), agent, &folder).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match started {
+                    Ok(started) => this.connected(started, window, cx),
+                    Err(reason) => {
+                        this.link = Link::Failed;
+                        this.could_not_open(reason, window, cx);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn connected(&mut self, started: Started, window: &mut Window, cx: &mut Context<Self>) {
+        let Started {
+            running,
+            incoming,
+            invocations,
+        } = started;
+        let connection = running.host.connection.clone();
+        self.link = Link::Ready(running);
+        self.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            listen(this, connection, incoming, cx).await;
+        }));
+        self.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            bridge::serve(this, invocations, cx).await;
+        }));
+        self.refresh_threads(cx);
+        self.advance(window, cx);
+    }
+
+    fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let host = match &self.link {
+            Link::Ready(running) => running.host.clone(),
+            Link::Starting => return,
+            Link::Idle | Link::Failed => {
+                self.start(window, cx);
+                return;
+            }
+        };
+        match &self.conversation {
+            Conversation::Creating => self.open_with(host.create(), window, cx),
+            Conversation::Loading(id) => self.open_with(host.load(id.clone()), window, cx),
+            Conversation::Absent | Conversation::Open(_) => {}
+        }
+    }
+
+    fn open_with(
+        &mut self,
+        opening: impl Future<Output = Result<Opened, String>> + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.opening = Some(cx.spawn_in(window, async move |this, cx| {
+            let opened = opening.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match opened {
+                    Ok(opened) => this.opened(opened, window, cx),
+                    Err(reason) => this.could_not_open(reason, window, cx),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn opened(&mut self, opened: Opened, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_loading() {
+            self.thread.end_turn();
+        } else {
+            self.thread.introduced = false;
+        }
+        self.thread.config = opened.config;
+        self.conversation = Conversation::Open(opened.session);
+        self.dispatch(window, cx);
+    }
+
+    fn could_not_open(&mut self, reason: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.notify_threads(reason.clone(), cx);
+        let wanted = std::mem::replace(&mut self.conversation, Conversation::Absent);
+        match wanted {
+            Conversation::Absent => return,
+            Conversation::Creating => self.link = Link::Failed,
+            Conversation::Loading(_) | Conversation::Open(_) => {}
+        }
+        let unsent = self.unsent.take();
+        self.finish_turn(Err(reason), cx);
+        if let Some(unsent) = unsent {
+            self.give_back(unsent, window, cx);
+        }
+    }
+
+    fn begin(&mut self, message: Message, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_marks(cx);
+        self.thread.begin_turn(message.clone());
+        self.unsent = Some(message);
+        self.turn += 1;
+        self.turn_started = Some(Instant::now());
+        self.following = self.follow_next;
+        self.target = None;
+        self.pinned_to_end = true;
+        self.ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                let ticked = this.update(cx, |this, cx| {
+                    this.frame = this.frame.wrapping_add(1);
+                    cx.notify();
+                });
+                if ticked.is_err() {
+                    return;
+                }
+            }
+        }));
+        if matches!(self.conversation, Conversation::Absent) {
+            self.conversation = Conversation::Creating;
+            self.advance(window, cx);
+        }
+        self.dispatch(window, cx);
+        cx.notify();
+    }
+
+    fn dispatch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((host, session)) = self.open_session() else {
+            return;
+        };
+        if self.awaiting_reply {
+            return;
+        }
+        let (connection, session) = (host.connection.clone(), session.to_string());
+        let Some(message) = self.unsent.take() else {
+            return;
+        };
+        let introduce = !self.thread.introduced && !message.text.starts_with('/');
+        self.thread.introduced |= introduce;
+        self.awaiting_reply = true;
+        self.list_current_thread(cx);
+        let masks = report::variable_masks();
+        let blocks =
+            cx.background_spawn(async move { message.blocks(|text| mask(text, &masks)) });
+        let turn = self.turn;
+        self.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            let blocks = blocks.await;
+            let readable = blocks.is_ok();
+            let wanted = this
+                .update(cx, |this, _| this.turn == turn && this.is_working())
+                .unwrap_or(false);
+            let reply = match blocks {
+                Ok(blocks) if wanted => {
+                    session::prompt(connection, session.clone(), blocks, introduce).await
+                }
+                Ok(_) => Ok(()),
+                Err(reason) => Err(reason),
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.awaiting_reply = false;
+                if introduce && !(readable && wanted) && this.shows(&session) {
+                    this.thread.introduced = false;
+                }
+                if this.turn == turn && this.is_working() {
+                    this.finish_turn(reply, cx);
+                    if !this.queued.is_empty() {
+                        let next = this.queued.remove(0);
+                        this.begin(next, window, cx);
+                    }
+                } else {
+                    this.dispatch(window, cx);
+                }
+            });
+        }));
+    }
+
+    fn finish_turn(&mut self, reply: Result<(), String>, cx: &mut Context<Self>) {
+        match reply {
+            Ok(()) => self.thread.end_turn(),
+            Err(reason) if reason.to_lowercase().contains("auth") => self
+                .thread
+                .fail(format!("{reason}\n{}", self.agent().login_hint)),
+            Err(reason) => self.thread.fail(reason),
+        }
+        self.approvals.clear();
+        self.raw_input_open = false;
+        self.following = false;
+        self.sending = None;
+        self.ticker = None;
+        self.refresh_threads(cx);
+        cx.notify();
+    }
+
+    fn clear_marks(&mut self, cx: &mut Context<Self>) {
+        for (_, playground) in self.tab_manager.read(cx).open_requests() {
+            playground.update(cx, |playground, cx| {
+                playground.agent_mark_mut().clear();
+                cx.notify();
+            });
+        }
+    }
+
+    fn receive(
+        &mut self,
+        incoming: Incoming,
+        connection: &Connection,
+        cx: &mut Context<Self>,
+    ) {
+        match incoming {
+            Incoming::Update { session, update } if self.shows(&session) => {
+                if self.is_loading() {
+                    let is_prompt = matches!(update, Update::Prompt { .. });
+                    self.thread.replay(update);
+                    if is_prompt {
+                        let known = self.saved_attachments(cx);
+                        self.thread.recognise_mentions(&known);
+                    }
+                } else if !(self.is_winding_down() && update.is_content()) {
+                    self.thread.apply(update);
+                }
+            }
+            Incoming::Update { .. } => return,
+            Incoming::Permission {
+                session,
+                id,
+                request,
+            } => {
+                if self.shows(&session) {
+                    self.ask_for_agent(id, request, connection.clone(), cx);
+                } else {
+                    connection.respond(id, json!({"outcome": {"outcome": "cancelled"}}));
+                }
+            }
+            Incoming::Closed => {
+                self.link = Link::Failed;
+                self.awaiting_reply = false;
+                let was_open = matches!(self.conversation, Conversation::Open(_));
+                if was_open {
+                    self.conversation = Conversation::Absent;
+                    let name = self.agent().name;
+                    let reason = format!("{name} stopped. Send a message to start it again.");
+                    self.finish_turn(Err(reason), cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn ask_for_agent(
+        &mut self,
+        id: Value,
+        request: Permission,
+        connection: Connection,
+        cx: &mut Context<Self>,
+    ) {
+        let (approval, answer) = Approval::for_agent(request);
+        self.ask(approval, cx);
+        self.tasks.push(cx.spawn(async move |_, _| {
+            let outcome = match answer.await {
+                Ok(choice) => json!({"outcome": "selected", "optionId": choice}),
+                Err(_) => json!({"outcome": "cancelled"}),
+            };
+            connection.respond(id, json!({"outcome": outcome}));
+        }));
+    }
+}
+
+fn agent_folder() -> PathBuf {
+    match fs::workspace::read() {
+        Some((workspace, _)) => shared_folder().join(workspace),
+        None => shared_folder(),
+    }
+}
+
+fn shared_folder() -> PathBuf {
+    fs::workspace::config_dir().join(AGENT_FOLDER)
+}
+
+fn workspace_exists(workspace: &str) -> bool {
+    fs::workspace::config_dir().join(workspace).is_dir()
+}
+
+async fn listen(
+    panel: WeakEntity<AgentPanel>,
+    connection: Connection,
+    mut incoming: mpsc::UnboundedReceiver<Incoming>,
+    cx: &mut AsyncWindowContext,
+) {
+    while let Some(message) = incoming.recv().await {
+        let received = panel.update_in(cx, |panel, _, cx| {
+            panel.receive(message, &connection, cx);
+        });
+        if received.is_err() {
+            return;
+        }
+    }
+}

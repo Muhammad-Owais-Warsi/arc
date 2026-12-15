@@ -1,0 +1,118 @@
+#[path = "../src/agent/connection.rs"]
+mod connection;
+#[path = "../src/agent/tool_label.rs"]
+mod tool_label;
+#[path = "../src/agent/tool_server.rs"]
+mod tool_server;
+#[path = "../src/agent/tools.rs"]
+mod tools;
+#[path = "../src/agent/wire.rs"]
+mod wire;
+
+use connection::{Connection, Incoming};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::runtime::Handle;
+use tool_label::describe;
+use tool_server::{ToolOutcome, ToolServer};
+use tools::{ToolRequest, definitions, parse};
+
+#[test]
+fn every_tool_has_a_self_contained_object_schema() {
+    for tool in definitions().as_array().unwrap() {
+        let schema = &tool["inputSchema"];
+        assert_eq!(schema["type"], "object", "{tool}");
+        assert!(!schema.to_string().contains("$ref"), "{tool}");
+    }
+}
+
+#[test]
+fn every_advertised_tool_is_understood() {
+    for tool in definitions().as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let outcome = parse(name, json!({}));
+        assert!(!matches!(&outcome, Err(reason) if reason.contains("no tool called")), "{name}");
+    }
+}
+
+#[test]
+fn a_misspelled_field_is_refused_instead_of_dropped() {
+    assert!(parse("edit_request", json!({"headerz": []})).is_err());
+    assert!(matches!(
+        parse("edit_request", json!({"method": "POST", "headers": [{"key": "a", "value": "b"}]})),
+        Ok(ToolRequest::EditRequest(edit)) if edit.headers.as_ref().unwrap()[0].active
+    ));
+}
+
+#[test]
+fn labels_read_like_sentences() {
+    let label = |title: &str, input: Value| describe(title, Some(&input)).1;
+    assert_eq!(label("arc_edit_request", json!({"path": "Users/List"})), "Edit Users/List");
+    assert_eq!(label("arc_send_request", json!({})), "Send request");
+    assert_eq!(label("arc_list_requests", json!({})), "Look through requests");
+    assert_eq!(label("arc_switch_environment", json!({"name": "Prod"})), "Switch to Prod");
+    assert_eq!(label("arc_create_folder", json!({"name": "Open"})), "Create folder Open");
+    assert_eq!(label("arc_delete_request", json!({"path": "Users/List"})), "Delete Users/List");
+    assert_eq!(label("webfetch", json!({})), "webfetch");
+}
+
+async fn post(server: &ToolServer, token: &str, body: Value) -> (u16, String) {
+    let response = reqwest::Client::new()
+        .post(&server.url)
+        .bearer_auth(token)
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.text().await.unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_session_token_opens_the_tool_server() {
+    let (server, _calls) = ToolServer::start(&Handle::current(), json!([]), "").unwrap();
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    assert_eq!(post(&server, "wrong", list.clone()).await.0, 401);
+    assert_eq!(post(&server, &server.token, list).await.0, 200);
+    let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    assert_eq!(post(&server, &server.token, note).await.0, 202);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_call_reaches_the_app_and_answers() {
+    let (server, mut calls) = ToolServer::start(&Handle::current(), json!([]), "").unwrap();
+    tokio::spawn(async move {
+        let call = calls.recv().await.unwrap();
+        assert_eq!(call.name, "send_request");
+        call.reply.send(ToolOutcome::failed("no")).unwrap();
+    });
+    let request = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+        "params": {"name": "send_request", "arguments": {}}});
+    let (_, text) = post(&server, &server.token, request).await;
+    let message: Value = serde_json::from_str(text.split("data: ").nth(1).unwrap().trim()).unwrap();
+    assert_eq!(message["id"], 7);
+    assert_eq!(message["result"]["isError"], true);
+    assert_eq!(message["result"]["content"][0]["text"], "no");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_agent_connection_answers_fails_and_closes() {
+    let (ours, theirs) = tokio::io::duplex(4096);
+    let (reader, writer) = tokio::io::split(ours);
+    let (connection, mut incoming) = Connection::open(&Handle::current(), reader, writer);
+    tokio::spawn(async move {
+        let (reader, mut writer) = tokio::io::split(theirs);
+        let mut lines = BufReader::new(reader).lines();
+        lines.next_line().await.unwrap();
+        writer.write_all(b"not json\n{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"ok\":true}}\n").await.unwrap();
+        lines.next_line().await.unwrap();
+        writer.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":1,\"message\":\"nope\"}}\n").await.unwrap();
+        writer.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":\"q\",\"method\":\"fs/read_text_file\",\"params\":{}}\n").await.unwrap();
+        let refused: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(refused["error"]["code"], -32601);
+        lines.next_line().await.unwrap();
+    });
+    assert_eq!(connection.request("a", json!({})).await, Ok(json!({"ok": true})));
+    assert_eq!(connection.request("b", json!({})).await, Err("nope".into()));
+    assert!(connection.request("c", json!({})).await.is_err());
+    assert!(matches!(incoming.recv().await, Some(Incoming::Closed)));
+}

@@ -245,27 +245,72 @@ impl TabManager {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(meta) = self.request_tabs.get(&node_id) {
-            if self.panel_alive(meta.panel, cx) {
-                let panel = meta.panel;
-                self.nav_push(panel);
-                self.activate_dock_panel(panel, window, cx);
-                return;
-            }
+        if self.request_tab(node_id, cx).is_some() {
+            self.reveal_request(node_id, window, cx);
+            return;
         }
+        if let Err(err) = self.mount_request_file(node_id, name.clone(), path, method, window, cx) {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                format!("Could not open {name}").into(),
+                err.to_string().into(),
+            );
+            return;
+        }
+        self.reveal_request(node_id, window, cx);
+        if let Some(playground) = self.request_tab(node_id, cx) {
+            playground.update(cx, |pg, cx| pg.focus_url(window, cx));
+        }
+    }
 
-        let request = match fs::request::read(Path::new(&path)) {
-            Ok(request) => request,
-            Err(err) => {
-                ToastRoot::show_detail(
-                    cx,
-                    ToastVariant::Error,
-                    format!("Could not open {name}").into(),
-                    err.to_string().into(),
-                );
-                return;
-            }
-        };
+    pub fn request_tab(&self, node_id: usize, cx: &App) -> Option<Entity<RequestPlayground>> {
+        self.request_tabs
+            .get(&node_id)
+            .filter(|meta| self.panel_alive(meta.panel, cx))
+            .map(|meta| meta.view.clone())
+    }
+
+    pub fn open_requests(&self) -> Vec<(usize, Entity<RequestPlayground>)> {
+        self.request_tabs
+            .iter()
+            .map(|(id, meta)| (*id, meta.view.clone()))
+            .collect()
+    }
+
+    pub fn has_unsaved_changes(&self, cx: &App) -> bool {
+        self.request_tabs
+            .values()
+            .any(|meta| meta.view.read(cx).is_dirty())
+            || self.env_tabs.iter().any(|meta| meta.view.read(cx).is_dirty())
+    }
+
+    pub fn active_request_id(&self, cx: &App) -> Option<usize> {
+        let panel = self.active_center_panel(cx)?;
+        self.request_tabs
+            .iter()
+            .find(|(_, meta)| meta.panel == panel)
+            .map(|(id, _)| *id)
+    }
+
+    pub fn reveal_request(&mut self, node_id: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(panel) = self.request_tabs.get(&node_id).map(|meta| meta.panel) {
+            self.nav_push(panel);
+            self.activate_dock_panel(panel, window, cx);
+        }
+    }
+
+    pub fn mount_request_file(
+        &mut self,
+        node_id: usize,
+        name: String,
+        path: String,
+        method: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<()> {
+        let request = fs::request::read(Path::new(&path))?;
+        let shown = self.active_center_panel(cx);
 
         let playground = cx.new(|cx| RequestPlayground::new(window, cx));
         if method != "GET" {
@@ -304,9 +349,10 @@ impl TabManager {
         )
         .detach();
 
-        self.nav_push(pid);
-        self.activate_dock_panel(pid, window, cx);
-        playground.update(cx, |pg, cx| pg.focus_url(window, cx));
+        if let Some(shown) = shown {
+            self.activate_dock_panel(shown, window, cx);
+        }
+        Ok(())
     }
 
     pub fn open_untitled_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> usize {

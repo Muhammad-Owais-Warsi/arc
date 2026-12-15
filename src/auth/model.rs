@@ -175,5 +175,8 @@ impl Auth {
             .update(cx, |s, cx| s.set_value(password, window, cx));
         self.token
             .update(cx, |s, cx| s.set_value(token, window, cx));
+        for input in [&self.username, &self.password, &self.token] {
+            crate::fs::env_tokens::sync_tokens(input, window, cx);
+        }
     }
 }

@@ -10,6 +10,8 @@ pub mod arc {
             DockSidebarRight,
             DockEnvPanelLeft,
             DockEnvPanelRight,
+            DockAgentPanelLeft,
+            DockAgentPanelRight,
             OpenSettings,
             OpenSettingsFile,
             QuitArc,
@@ -18,8 +20,16 @@ pub mod arc {
             ToggleFilePanel,
             ToggleEnvPanel,
             ToggleResponse,
+            ToggleAgentPanel,
+            ToggleThreads,
         ]
     );
+}
+
+pub mod agent {
+    use gpui_kit::actions;
+
+    actions!(agent, [NewThread, ToggleThreadHistory, DeleteThread, AllowOnce, AllowAlways, Reject]);
 }
 
 pub mod env {

@@ -63,7 +63,13 @@ fn send(request: &HttpRequest) -> anyhow::Result<()> {
     })
 }
 
+static SAMPLE_PNG: std::sync::LazyLock<std::path::PathBuf> = std::sync::LazyLock::new(write_sample_png);
+
 fn sample_png() -> std::path::PathBuf {
+    SAMPLE_PNG.clone()
+}
+
+fn write_sample_png() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join("arc_send_scenarios");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("pixel.png");

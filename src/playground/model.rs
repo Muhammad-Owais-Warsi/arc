@@ -1,11 +1,13 @@
 use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::{
-    IndexPath,
+    ActiveTheme, Icon, IndexPath, Sizable, h_flex,
     input::{InputEvent, InputState},
     select::{SelectEvent, SelectState},
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::agent_mark::AgentMark;
 use super::actions::{CancelRequest, CopyURL, FocusUrl, SaveRequest, SendRequest};
 use crate::actions::arc::CopyAsCode;
 use crate::auth::{Auth, AuthEvent};
@@ -19,7 +21,7 @@ use crate::query_params::{QueryParams, QueryParamsEvent};
 use crate::response::ResponsePanel;
 use crate::settings::AppSettings;
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::method_tag;
+use crate::ui::{IconName, method_tag};
 
 pub struct RequestPlayground {
     path: Option<String>,
@@ -36,6 +38,8 @@ pub struct RequestPlayground {
     response_panel: Entity<ResponsePanel>,
     snapshot: RequestFileContent,
     focus: FocusHandle,
+    settled: Vec<tokio::sync::oneshot::Sender<()>>,
+    agent_mark: AgentMark,
 }
 
 pub enum RequestPlaygroundEvent {
@@ -74,10 +78,22 @@ impl Playground for RequestPlayground {
     }
 
     fn tab_suffix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.is_dirty() {
+        if !self.is_dirty() && !self.agent_mark.is_visible() {
             return None;
         }
-        Some(crate::ui::dirty_dot(cx).into_any_element())
+        Some(
+            h_flex()
+                .gap_1()
+                .when(self.agent_mark.is_visible(), |this| {
+                    this.child(
+                        Icon::new(IconName::Sparkle)
+                            .xsmall()
+                            .text_color(cx.theme().primary),
+                    )
+                })
+                .when(self.is_dirty(), |this| this.child(crate::ui::dirty_dot(cx)))
+                .into_any_element(),
+        )
     }
 }
 
@@ -129,6 +145,8 @@ impl RequestPlayground {
             path: None,
             tab_name: "Untitled".to_string(),
             focus: cx.focus_handle(),
+            settled: Vec::new(),
+            agent_mark: AgentMark::default(),
         };
         this.snapshot = this.current_content(cx);
 
@@ -426,6 +444,32 @@ impl RequestPlayground {
         cx: &mut Context<Self>,
         content: &serde_json::Value,
     ) {
+        self.fill(window, cx, content);
+        self.snapshot = self.current_content(cx);
+        self.dirty = false;
+    }
+
+    pub fn apply_edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        content: &serde_json::Value,
+    ) {
+        let method = self.method(cx);
+        self.fill(window, cx, content);
+        if self.method(cx) != method {
+            cx.emit(RequestPlaygroundEvent::MethodChanged(self.method(cx)));
+        }
+        self.evaluate_dirty(cx);
+        cx.notify();
+    }
+
+    fn fill(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        content: &serde_json::Value,
+    ) {
         if let Some(url) = content.get("url").and_then(|v| v.as_str()) {
             let tokenized = fs::env_tokens::tokenize(url);
             self.url
@@ -442,8 +486,36 @@ impl RequestPlayground {
             .update(cx, |a, cx| a.load_from_json(content, window, cx));
         self.body
             .update(cx, |b, cx| b.load_from_json(content, window, cx));
-        self.snapshot = self.current_content(cx);
-        self.dirty = false;
+    }
+
+    pub fn saved_url(&self) -> &str {
+        &self.snapshot.url
+    }
+
+    pub fn agent_mark(&self) -> &AgentMark {
+        &self.agent_mark
+    }
+
+    pub fn agent_mark_mut(&mut self) -> &mut AgentMark {
+        &mut self.agent_mark
+    }
+
+    pub fn send_and_settle(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> tokio::sync::oneshot::Receiver<()> {
+        let (settled, receiver) = tokio::sync::oneshot::channel();
+        self.settled.push(settled);
+        self.send_request(window, cx);
+        cx.notify();
+        receiver
+    }
+
+    pub(super) fn settle(&mut self) {
+        for waiting in self.settled.drain(..) {
+            let _ = waiting.send(());
+        }
     }
 
     pub fn handle_copy_url(&mut self, _: &CopyURL, _window: &mut Window, cx: &mut Context<Self>) {

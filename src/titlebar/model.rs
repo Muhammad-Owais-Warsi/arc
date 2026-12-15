@@ -76,6 +76,17 @@ impl TitleBarView {
         cx.notify();
     }
 
+    pub fn switch_workspace_named(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(ix) = self.workspaces.iter().position(|(known, _)| known == name) {
+            self.switch_workspace_to(ix, window, cx);
+        }
+    }
+
     pub fn add_workspace(
         &mut self,
         name: String,

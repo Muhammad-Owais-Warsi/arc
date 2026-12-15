@@ -50,6 +50,7 @@ impl OverlayRoot {
         };
         let entity = global.0.clone();
         let focus = cx.focus_handle();
+        let dialog_focus = focus.clone();
         let prev_focus = window.focused(cx);
         let autofocus = request.autofocus.clone();
         entity.update(cx, |this, cx| {
@@ -60,11 +61,10 @@ impl OverlayRoot {
             });
             cx.notify();
         });
-        if let Some(autofocus) = autofocus {
-            window.defer(cx, move |window, cx| {
-                autofocus(window, cx);
-            });
-        }
+        window.defer(cx, move |window, cx| match autofocus {
+            Some(autofocus) => autofocus(window, cx),
+            None => window.focus(&dialog_focus, cx),
+        });
     }
 
     pub fn hide(cx: &mut App, window: &mut Window, cancelled: bool) {

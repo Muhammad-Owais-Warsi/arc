@@ -49,6 +49,11 @@
       "ctrl-b": "arc::ToggleFilePanel",
       "ctrl-alt-b": "arc::ToggleEnvPanel",
       "ctrl-j": "arc::ToggleResponse",
+      "ctrl-shift-/": "arc::ToggleAgentPanel",
+      "ctrl-alt-j": "arc::ToggleThreads",
+      "alt-shift-a": "agent::AllowOnce",
+      "alt-shift-q": "agent::AllowAlways",
+      "alt-shift-x": "agent::Reject",
       "ctrl-k": "arc::ThemeChange"
     }
   },
@@ -60,6 +65,28 @@
       "ctrl-enter": "request::SendRequest",
       "ctrl-.": "request::CancelRequest",
       "ctrl-l": "request::FocusUrl"
+    }
+  },
+  {
+    "context": "AgentPanel",
+    "use_key_equivalents": true,
+    "bindings": {
+      "ctrl-n": "agent::NewThread"
+    }
+  },
+  {
+    "context": "ThreadsSidebar",
+    "use_key_equivalents": true,
+    "bindings": {
+      "ctrl-g": "agent::ToggleThreadHistory",
+      "shift-backspace": "agent::DeleteThread"
+    }
+  },
+  {
+    "context": "ThreadsSidebar > Input",
+    "use_key_equivalents": true,
+    "bindings": {
+      "shift-backspace": "agent::DeleteThread"
     }
   },
   {

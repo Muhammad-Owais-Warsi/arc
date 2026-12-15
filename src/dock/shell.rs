@@ -1,8 +1,9 @@
+use crate::ui::GhostButton;
 use std::rc::Rc;
 
 use crate::dock::skin::{AddTabAction, BarSlotFn, CleanSkin, SkinOptions};
 use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget, Panel, PanelId};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::resizable::{
     ResizablePanel, ResizablePanelEvent, ResizableState, h_resizable, resizable_panel, v_resizable,
 };
@@ -137,6 +138,7 @@ impl Default for ShellOptions {
 #[derive(Clone, Copy)]
 pub enum DockShellEvent {
     Changed,
+    CenterTouched,
 }
 
 /// A snapshot of the shell's panel/aux visibility, gathered in one read so
@@ -164,6 +166,7 @@ pub struct DockShell {
     active_left: Option<SharedString>,
     active_right: Option<SharedString>,
     aux: Option<AuxSlot>,
+    zoomed: Option<SharedString>,
 }
 
 impl DockShell {
@@ -234,6 +237,7 @@ impl DockShell {
             active_left: None,
             active_right: None,
             aux: None,
+            zoomed: None,
         }
     }
 
@@ -500,6 +504,42 @@ impl DockShell {
     /// Footer-toggle behavior: hide the panel when it is the side's shown
     /// one, otherwise show it (closing its side-mates). Closing the last
     /// open panel collapses the slot entirely — nothing lingers.
+    pub fn widen_panel(
+        &mut self,
+        id: &str,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let slot = match self.side_of(id) {
+            Some(Side::Left) => 0,
+            Some(Side::Right) => 2,
+            None => return,
+        };
+        self.shell_state.update(cx, |state, cx| {
+            if state.sizes().get(slot).is_some_and(|size| *size < width) {
+                state.resize_panel(slot, width, window, cx);
+            }
+        });
+    }
+
+    pub fn toggle_zoom(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.zoomed = match self.zoomed.take() {
+            Some(_) => None,
+            None => Some(id.to_string().into()),
+        };
+        cx.notify();
+    }
+
+    fn zoomed_view(&self) -> Option<AnyView> {
+        let id = self.zoomed.as_ref()?;
+        self.left
+            .iter()
+            .chain(&self.right)
+            .find(|panel| &panel.id == id && panel.open)
+            .map(|panel| panel.view.clone())
+    }
+
     pub fn toggle_panel(&mut self, id: &str, cx: &mut Context<Self>) {
         let side = self.side_of(id);
         let shown = side.and_then(|s| self.active_panel_id(s)).as_deref() == Some(id)
@@ -722,6 +762,9 @@ impl Render for DockShell {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let o = self.shell_options.clone();
         let key = SharedString::from(format!("{}-shell", o.group_prefix));
+        if let Some(view) = self.zoomed_view() {
+            return div().size_full().child(view).into_any_element();
+        }
         h_resizable(key)
             .with_state(&self.shell_state)
             .child(self.render_slot(Side::Left, px(o.left_width), cx))
@@ -729,9 +772,20 @@ impl Render for DockShell {
                 resizable_panel()
                     .flex_1()
                     .h_full()
-                    .child(self.render_center()),
+                    .child(
+                        div()
+                            .size_full()
+                            .capture_any_mouse_down(cx.listener(|_, _, _, cx| {
+                                cx.emit(DockShellEvent::CenterTouched);
+                            }))
+                            .capture_key_down(cx.listener(|_, _, _, cx| {
+                                cx.emit(DockShellEvent::CenterTouched);
+                            }))
+                            .child(self.render_center()),
+                    ),
             )
             .child(self.render_slot(Side::Right, px(o.right_width), cx))
+            .into_any_element()
     }
 }
 
@@ -751,7 +805,7 @@ pub fn dock_toggles(shell: &Entity<DockShell>, cx: &mut App) -> AnyElement {
             let id = info.id.clone();
             row = row.child(
                 Button::new(SharedString::from(format!("toggle-panel:{id}")))
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .xsmall()
                     .label(info.label.clone())
                     .toggled(info.open)
@@ -765,7 +819,7 @@ pub fn dock_toggles(shell: &Entity<DockShell>, cx: &mut App) -> AnyElement {
             let move_id = info.id.clone();
             row = row.child(
                 Button::new(SharedString::from(format!("panel-side:{move_id}")))
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .xsmall()
                     .label(side.short())
                     .tooltip("Move to other side")
@@ -782,7 +836,7 @@ pub fn dock_toggles(shell: &Entity<DockShell>, cx: &mut App) -> AnyElement {
     let aux = shell.read(cx).aux_info();
     row = row.child(
         Button::new("swap-sides")
-            .ghost()
+            .ghost_on_panel(cx)
             .xsmall()
             .label("Swap")
             .tooltip("Swap left/right panels")
@@ -795,7 +849,7 @@ pub fn dock_toggles(shell: &Entity<DockShell>, cx: &mut App) -> AnyElement {
     if let Some((aux_id, aux_label, aux_visible)) = aux {
         row = row.child(
             Button::new(SharedString::from(format!("toggle-aux:{aux_id}")))
-                .ghost()
+                .ghost_on_panel(cx)
                 .xsmall()
                 .label(aux_label)
                 .toggled(aux_visible)

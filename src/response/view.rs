@@ -1,4 +1,5 @@
-use gpui_kit::component::button::{Button, ButtonVariants};
+use crate::ui::GhostButton;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement;
@@ -36,7 +37,7 @@ impl ResponsePanel {
         )
     }
 
-    fn render_size(data: &Response) -> impl IntoElement {
+    fn render_size(data: &Response, cx: &App) -> impl IntoElement {
         let req_hdr = Self::format_size(data.request.header_size);
         let req_body = Self::format_size(data.request.body_size);
         let req_total = Self::format_size(data.request.size);
@@ -50,7 +51,7 @@ impl ResponsePanel {
             .trigger(
                 Button::new("response-size")
                     .label(res_total.clone())
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .xsmall(),
             )
             .content(move |_, _window, cx| {
@@ -116,12 +117,12 @@ impl ResponsePanel {
             })
     }
 
-    fn render_duration(data: &Response) -> impl IntoElement {
+    fn render_duration(data: &Response, cx: &App) -> impl IntoElement {
         let ms = data.duration.as_secs_f64() * 1000.0;
 
         Button::new("time-duration")
             .label(format!("{:.2} ms", ms))
-            .ghost()
+            .ghost_on_panel(cx)
             .xsmall()
     }
 
@@ -356,7 +357,7 @@ impl ResponsePanel {
                     .child(
                         Button::new("response-hex-open")
                             .small()
-                            .ghost()
+                            .ghost_on_panel(cx)
                             .label("View as hex")
                             .on_click(cx.listener(|this, _, _window, cx| this.toggle_hex(cx))),
                     ),
@@ -382,7 +383,7 @@ impl ResponsePanel {
                     .child(
                         Button::new("response-html-source")
                             .xsmall()
-                            .ghost()
+                            .ghost_on_panel(cx)
                             .selected(!preview)
                             .label("Source")
                             .on_click(cx.listener(|this, _, _window, cx| {
@@ -394,7 +395,7 @@ impl ResponsePanel {
                     .child(
                         Button::new("response-html-preview")
                             .xsmall()
-                            .ghost()
+                            .ghost_on_panel(cx)
                             .selected(preview)
                             .label("Preview")
                             .on_click(cx.listener(|this, _, _window, cx| {
@@ -460,14 +461,14 @@ impl ResponsePanel {
             .child(
                 Button::new("response-save-bar")
                     .xsmall()
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .label("Save as…")
                     .on_click(cx.listener(|this, _, _window, cx| this.save_body(cx))),
             )
             .child(
                 Button::new("response-hex-close")
                     .xsmall()
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .label("Hide hex")
                     .on_click(cx.listener(|this, _, _window, cx| this.toggle_hex(cx))),
             )
@@ -504,8 +505,8 @@ impl Render for ResponsePanel {
                                 .gap(px(12.))
                                 .items_center()
                                 .child(Self::render_status_tag(data))
-                                .child(Self::render_duration(data))
-                                .child(Self::render_size(data))
+                                .child(Self::render_duration(data, cx))
+                                .child(Self::render_size(data, cx))
                                 .into_any_element()
                         },
                     )),

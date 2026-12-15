@@ -52,8 +52,8 @@ impl Default for FontSettings {
         Self {
             family: crate::theme::MONO_FONT.into(),
             buffer_family: crate::theme::MONO_FONT.into(),
-            size: 16.0,
-            buffer_size: 15.0,
+            size: 18.0,
+            buffer_size: 16.0,
         }
     }
 }
@@ -88,6 +88,20 @@ impl Default for EnvPanelSettings {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
+pub struct AgentPanelSettings {
+    pub sidebar_dock: SidebarDock,
+}
+
+impl Default for AgentPanelSettings {
+    fn default() -> Self {
+        Self {
+            sidebar_dock: SidebarDock::Right,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RequestPlaygroundSettings {
     pub save_on_close: bool,
 }
@@ -106,6 +120,7 @@ pub struct PanelSettings {
     #[serde(alias = "project_panel")]
     pub file_panel: FilePanelSettings,
     pub env_panel: EnvPanelSettings,
+    pub agent_panel: AgentPanelSettings,
 }
 
 impl Default for PanelSettings {
@@ -113,6 +128,7 @@ impl Default for PanelSettings {
         Self {
             file_panel: FilePanelSettings::default(),
             env_panel: EnvPanelSettings::default(),
+            agent_panel: AgentPanelSettings::default(),
         }
     }
 }
@@ -131,6 +147,12 @@ impl Default for PlaygroundSettings {
     }
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentSettings {
+    pub favorite_models: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -138,6 +160,7 @@ pub struct AppSettings {
     pub font: FontSettings,
     pub panel: PanelSettings,
     pub playground: PlaygroundSettings,
+    pub agent: AgentSettings,
 }
 
 impl Default for AppSettings {
@@ -147,6 +170,7 @@ impl Default for AppSettings {
             font: FontSettings::default(),
             panel: PanelSettings::default(),
             playground: PlaygroundSettings::default(),
+            agent: AgentSettings::default(),
         }
     }
 }

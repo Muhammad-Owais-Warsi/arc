@@ -1,3 +1,4 @@
+use crate::ui::GhostButton;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use gpui_kit::base::dock::{
     TabGroupRenderer,
 };
 use gpui_kit::component::Selectable as _;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
 use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
 use gpui_kit::*;
@@ -375,7 +376,7 @@ impl TabGroupRenderer for CleanSkin {
                 let skin = self.clone();
                 let panel = (*panel).clone();
                 let button = Button::new(("dock-close", ix))
-                        .ghost()
+                        .ghost_on_panel(cx)
                         .xsmall()
                         .tooltip("Close Tab")
                         .icon(IconName::Close)
@@ -521,7 +522,7 @@ impl TabGroupRenderer for CleanSkin {
             let skin = self.clone();
             bar = bar.suffix(
                 Button::new(("dock-add-tab", node.as_u64()))
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .small()
                     .icon(IconName::Plus)
                     .tooltip("Add Tab")

@@ -1,5 +1,6 @@
+use crate::ui::GhostButton;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::select::Select;
@@ -38,7 +39,7 @@ impl FormFields {
     ) -> AnyElement {
         if path.is_empty() {
             return Button::new(("form-pick", ix))
-                .ghost()
+                .ghost_on_panel(cx)
                 .small()
                 .icon(IconName::Folder)
                 .label("Choose file")
@@ -57,7 +58,7 @@ impl FormFields {
         let fields = cx.entity().downgrade();
 
         let mut label = Button::new(("form-badge", ix))
-            .ghost()
+            .ghost_on_panel(cx)
             .xsmall()
             .icon(IconName::File)
             .label(name);
@@ -113,7 +114,7 @@ impl FormFields {
             })
             .child(
                 Button::new(("form-clear", ix))
-                    .ghost()
+                    .ghost_on_panel(cx)
                     .xsmall()
                     .icon(IconName::Close)
                     .tooltip("Remove file")
@@ -144,7 +145,7 @@ impl Render for FormFields {
                         .label("Add Field")
                         .icon(IconName::Plus)
                         .tooltip("Add Field")
-                        .ghost()
+                        .ghost_on_panel(cx)
                         .on_click(cx.listener(|this: &mut Self, _, window, cx| {
                             this.add_row(window, cx);
                         })),
@@ -257,7 +258,7 @@ impl Render for FormFields {
                                                 .justify_end()
                                                 .child(
                                                     Button::new(format!("del-form-{i}"))
-                                                        .ghost()
+                                                        .ghost_on_panel(cx)
                                                         .small()
                                                         .tooltip("Delete")
                                                         .icon(IconName::Trash)
