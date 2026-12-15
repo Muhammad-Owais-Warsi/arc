@@ -7,6 +7,7 @@ use gpui_kit::component::input::{RangeDecoration, RangeDecorationCollection, Ran
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
+use super::completion::VariableCompletions;
 use super::form::{FormFields, FormFieldsEvent};
 use super::json_format::format_json;
 use crate::fs::request::FormField;
@@ -103,6 +104,10 @@ impl Body {
                     hard_tabs: false,
                 })
                 .language(&initial_language)
+        });
+
+        body.update(cx, |editor, _| {
+            editor.lsp_mut().completion_provider = Some(VariableCompletions::new());
         });
 
         cx.subscribe_in(

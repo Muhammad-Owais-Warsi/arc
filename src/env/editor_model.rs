@@ -3,6 +3,7 @@ use crate::fs;
 use crate::fs::request::KeyValue;
 
 use super::environment::Environment;
+use super::save_report;
 use crate::ui::method_tag;
 use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -126,8 +127,11 @@ impl EnvPlayground {
     pub fn commit_name(&mut self, cx: &mut Context<Self>) {
         let new_name = self.name.read(cx).value().to_string();
         if new_name != self.initial_name {
+            let result = fs::env::rename(&self.initial_name, &new_name);
+            if !save_report::saved(result, cx) {
+                return;
+            }
             let old_name = std::mem::replace(&mut self.initial_name, new_name.clone());
-            fs::env::rename(&old_name, &new_name);
             cx.emit(EnvPlaygroundEvent::Renamed {
                 old_name,
                 new_name,
@@ -144,12 +148,6 @@ impl EnvPlayground {
             .find(|e| e.name == name)
             .map(|e| e.variables)
             .unwrap_or_default()
-    }
-
-    fn write_all_envs_to_disk(envs: &[Environment]) {
-        if let Ok(json) = serde_json::to_string_pretty(envs) {
-            fs::env::write_environments(&json);
-        }
     }
 
     fn watch_all_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -214,25 +212,12 @@ impl EnvPlayground {
 
     pub fn save(&mut self, cx: &mut Context<Self>) {
         let variables = self.current_content(cx);
-
-        let mut envs: Vec<Environment> =
-            serde_json::from_str(&fs::env::read_environments()).unwrap_or_default();
-
-        if let Some(env) = envs.iter_mut().find(|e| e.name == self.initial_name) {
-            env.variables = variables;
+        let result = fs::env::set_variables(&self.initial_name, variables.clone());
+        if !save_report::saved(result, cx) {
+            return;
         }
 
-        Self::write_all_envs_to_disk(&envs);
-
-        self.initial = self
-            .rows
-            .iter()
-            .map(|row| KeyValue {
-                key: row.key.read(cx).value().to_string(),
-                value: row.value.read(cx).value().to_string(),
-                active: row.active,
-            })
-            .collect();
+        self.initial = variables;
         self.dirty = false;
         cx.emit(EnvPlaygroundEvent::Saved);
         cx.notify();

@@ -1,4 +1,8 @@
-use gpui_kit::component::{ActiveTheme, StyledExt, input::Editor, select::Select};
+use gpui_kit::component::{
+    ActiveTheme, StyledExt,
+    input::{Editor, Enter, IndentInline},
+    select::Select,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -46,6 +50,7 @@ impl Render for Body {
                     .border_color(cx.theme().border)
                     .rounded_sm()
                     .overflow_hidden()
+                    .capture_action(cx.listener(Self::accept_suggestion_on_tab))
                     .child(
                         Editor::new(&self.body_editor())
                             .size_full()
@@ -55,5 +60,26 @@ impl Render for Body {
                     .into_any_element()
             })
             .into_any_element()
+    }
+}
+
+impl Body {
+    fn accept_suggestion_on_tab(
+        &mut self,
+        _: &IndentInline,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.body_editor().read(cx).completion_menu_state().open {
+            return;
+        }
+        cx.stop_propagation();
+        window.dispatch_action(
+            Box::new(Enter {
+                secondary: false,
+                shift: false,
+            }),
+            cx,
+        );
     }
 }

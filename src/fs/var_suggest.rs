@@ -23,9 +23,21 @@ pub fn suggest(text: &str, caret: usize, names: &[String]) -> Option<Suggestion>
         return None;
     }
     Some(Suggestion {
-        span: open..caret,
+        span: open..closed_end(text, caret),
         matches,
     })
+}
+
+fn closed_end(text: &str, caret: usize) -> usize {
+    let rest = &text[caret..];
+    match rest.find("}}") {
+        Some(close) if rest[..close].chars().all(is_name_char) => caret + close + 2,
+        _ => caret,
+    }
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
 }
 
 fn open_brace_before(text: &str, caret: usize) -> Option<usize> {

@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
 use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ThemeChange};
-use crate::env::Environment;
+use crate::env::{Environment, save_report};
 use crate::fs;
 use crate::ui::IconName;
 
@@ -234,7 +234,7 @@ impl Render for TitleBarView {
                                                             if name.is_empty() {
                                                                 return;
                                                             }
-                                                            let mut envs: Vec<Environment> =
+                                                            let envs: Vec<Environment> =
                                                                 serde_json::from_str(
                                                                     &fs::env::read_environments(),
                                                                 )
@@ -242,15 +242,9 @@ impl Render for TitleBarView {
                                                             if envs.iter().any(|e| e.name == name) {
                                                                 return;
                                                             }
-                                                            envs.push(Environment {
-                                                                name: name.clone(),
-                                                                variables: Vec::new(),
-                                                            });
-                                                            let content =
-                                                                serde_json::to_string_pretty(&envs)
-                                                                    .unwrap_or_default();
-                                                            let _ = fs::env::write_environments(
-                                                                &content,
+                                                            save_report::saved(
+                                                                fs::env::add(&name),
+                                                                cx,
                                                             );
                                                             ep.update(cx, |panel, cx| {
                                                                 panel.refresh(cx)
@@ -268,7 +262,10 @@ impl Render for TitleBarView {
                                                 let envs = ep.read(cx).env_names(cx);
                                                 if let Some(name) = envs.get(index.row) {
                                                     let name = name.clone();
-                                                    fs::env::save_active(&name);
+                                                    save_report::saved(
+                                                        fs::env::save_active(&name),
+                                                        cx,
+                                                    );
                                                     ep.update(cx, |panel, cx| panel.refresh(cx));
                                                     this.update(cx, |t, cx| {
                                                         t.close_env_picker(cx);

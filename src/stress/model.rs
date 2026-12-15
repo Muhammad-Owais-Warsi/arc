@@ -90,7 +90,10 @@ impl StressTesting {
         if let Some(src) = self.request_playground.as_ref().and_then(|w| w.upgrade()) {
             src.read(cx).current_content(cx)
         } else {
-            serde_json::from_value(fs::request::read(Path::new(&self.path))).unwrap_or_default()
+            serde_json::from_value(
+                fs::request::read(Path::new(&self.path)).unwrap_or_default(),
+            )
+            .unwrap_or_default()
         }
     }
 

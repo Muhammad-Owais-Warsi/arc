@@ -19,6 +19,7 @@ use crate::file_panel::FilePanel;
 use crate::response::ResponsePanel;
 use crate::settings::AppSettings;
 use crate::stress::StressTesting;
+use crate::toast::{ToastRoot, ToastVariant};
 use crate::welcome::welcome::WelcomeScreen;
 
 // ---------------------------------------------------------------------------
@@ -253,6 +254,19 @@ impl TabManager {
             }
         }
 
+        let request = match fs::request::read(Path::new(&path)) {
+            Ok(request) => request,
+            Err(err) => {
+                ToastRoot::show_detail(
+                    cx,
+                    ToastVariant::Error,
+                    format!("Could not open {name}").into(),
+                    err.to_string().into(),
+                );
+                return;
+            }
+        };
+
         let playground = cx.new(|cx| RequestPlayground::new(window, cx));
         if method != "GET" {
             playground.update(cx, |pg, cx| {
@@ -261,7 +275,6 @@ impl TabManager {
         }
         playground.update(cx, |pg, cx| pg.set_tab_name(name, cx));
         self.watch_response(&playground, cx);
-        let request = fs::request::read(Path::new(&path));
         playground.update(cx, |pg, cx| pg.load(window, cx, &request));
         playground.update(cx, |pg, _| pg.set_path(path.clone()));
 
@@ -363,7 +376,7 @@ impl TabManager {
         {
             let content = meta.view.read(cx).current_content(cx);
             if let Some(path) = meta.view.read(cx).path() {
-                fs::request::write(Path::new(&path), &content).ok();
+                save_closing_request(Path::new(&path), &content, cx);
             }
         }
         let method = meta.view.read(cx).stored_method(cx);
@@ -771,7 +784,7 @@ impl TabManager {
                 {
                     let content = meta.view.read(cx).current_content(cx);
                     if let Some(path) = meta.view.read(cx).path() {
-                        fs::request::write(Path::new(&path), &content).ok();
+                        save_closing_request(Path::new(&path), &content, cx);
                     }
                 }
                 self.push_closed_tab(
@@ -900,7 +913,7 @@ impl TabManager {
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCurl { path } => {
                     let content: RequestFileContent =
-                        serde_json::from_value(fs::request::read(Path::new(path)))
+                        serde_json::from_value(fs::request::read(Path::new(path)).unwrap_or_default())
                             .unwrap_or_default();
                     let snippet = crate::code_gen::CodeScreen::to_curl(
                         &HttpRequest::from_file_content(&content),
@@ -914,7 +927,7 @@ impl TabManager {
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCode { node_id, path } => {
                     let content: RequestFileContent =
-                        serde_json::from_value(fs::request::read(Path::new(path)))
+                        serde_json::from_value(fs::request::read(Path::new(path)).unwrap_or_default())
                             .unwrap_or_default();
                     let req = HttpRequest::from_file_content(&content);
                     this.open_code_tab_with_request(*node_id, req, window, cx);
@@ -950,5 +963,19 @@ impl TabManager {
         self.shell.clone().update(cx, |shell, cx| {
             shell.set_center(DockLayout::tabs().panel(empty).active_index(0), window, cx);
         });
+    }
+}
+
+fn save_closing_request(path: &Path, content: &RequestFileContent, cx: &mut App) {
+    if !path.exists() {
+        return;
+    }
+    if let Err(err) = fs::request::write(path, content) {
+        ToastRoot::show_detail(
+            cx,
+            ToastVariant::Error,
+            "Could not save request on close".into(),
+            err.to_string().into(),
+        );
     }
 }

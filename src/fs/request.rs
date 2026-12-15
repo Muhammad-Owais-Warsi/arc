@@ -6,6 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use super::atomic;
 use crate::auth::AuthType;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
@@ -51,14 +52,12 @@ pub struct RequestFileContent {
     pub body: Body,
 }
 
-pub fn read(path: &Path) -> serde_json::Value {
-    let Ok(content) = read_to_string(path) else {
-        return serde_json::json!({});
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) else {
-        return serde_json::json!({});
-    };
-    value
+pub fn read(path: &Path) -> io::Result<serde_json::Value> {
+    let content = read_to_string(path)?;
+    if content.trim().is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+    Ok(serde_json::from_str(&content)?)
 }
 
 #[derive(Deserialize)]
@@ -77,13 +76,8 @@ pub fn read_method(path: &Path) -> String {
 }
 
 pub fn write(path: &Path, content: &RequestFileContent) -> io::Result<()> {
-    let file = OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .create(true)
-        .open(path)?;
-    serde_json::to_writer_pretty(file, content).map_err(io::Error::other)?;
-    Ok(())
+    let content = serde_json::to_vec_pretty(content).map_err(io::Error::other)?;
+    atomic::write(path, content)
 }
 
 pub fn delete(path: &Path) -> io::Result<()> {

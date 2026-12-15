@@ -3,6 +3,7 @@ use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
 
 use crate::fs;
+use crate::toast::{ToastRoot, ToastVariant};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -176,9 +177,20 @@ impl AppSettings {
         }
     }
 
-    pub fn save(&self) {
-        if let Ok(content) = serde_json::to_string_pretty(self) {
-            let _ = fs::settings::write(&content);
+    pub fn save(cx: &mut App) {
+        let content = serde_json::to_string_pretty(Self::global(cx)).unwrap_or_default();
+        let result = fs::atomic::load_or_preserve(&fs::settings::path(), |existing| {
+            (existing.trim().is_empty() || serde_json::from_str::<Self>(existing).is_ok())
+                .then_some(())
+        })
+        .and_then(|_| fs::settings::write(&content));
+        if let Err(err) = result {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not save settings".into(),
+                err.to_string().into(),
+            );
         }
     }
 }

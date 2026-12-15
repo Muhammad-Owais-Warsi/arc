@@ -1,3 +1,4 @@
+pub mod atomic;
 pub mod env;
 pub mod env_tokens;
 pub mod request;

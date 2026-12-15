@@ -11,6 +11,8 @@ mod env {
 }
 
 mod fs {
+    #[path = "../../src/fs/atomic.rs"]
+    pub mod atomic;
     #[path = "../../src/fs/env.rs"]
     pub mod env;
     #[path = "../../src/fs/request.rs"]
@@ -452,7 +454,7 @@ fn a_multipart_request_with_a_file_survives_save_and_reload() {
 
     fs::request::write(&path, &saved).unwrap();
     let reloaded: RequestFileContent =
-        serde_json::from_value(fs::request::read(&path)).unwrap();
+        serde_json::from_value(fs::request::read(&path).unwrap()).unwrap();
 
     assert_eq!(reloaded.body.body_type, "Multipart");
     assert_eq!(reloaded.body.form.len(), 3);
@@ -466,4 +468,13 @@ fn a_multipart_request_with_a_file_survives_save_and_reload() {
     let sent = HttpRequest::from_file_content(&reloaded);
     assert_eq!(sent.form.len(), 2, "inactive rows must not be sent");
     assert!(sent.form.iter().any(|f| f.file && f.key == "photo"));
+}
+
+#[test]
+fn a_damaged_request_file_is_an_error_not_a_blank_request() {
+    let path = std::env::temp_dir().join(format!("arc-damaged-{}.json", std::process::id()));
+    std::fs::write(&path, "{ \"url\": \"https://exa").unwrap();
+    let result = fs::request::read(&path);
+    std::fs::remove_file(&path).unwrap();
+    assert!(result.is_err());
 }

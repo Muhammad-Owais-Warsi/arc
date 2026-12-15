@@ -333,7 +333,7 @@ impl ApiClient {
 
     fn set_file_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
         AppSettings::global_mut(cx).panel.file_panel.sidebar_dock = dock;
-        AppSettings::global_mut(cx).save();
+        AppSettings::save(cx);
         self.footer
             .update(cx, |f, cx| f.set_file_panel_dock(dock, cx));
         self.shell.update(cx, |shell, cx| {
@@ -351,7 +351,7 @@ impl ApiClient {
 
     fn set_env_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
         AppSettings::global_mut(cx).panel.env_panel.sidebar_dock = dock;
-        AppSettings::global_mut(cx).save();
+        AppSettings::save(cx);
         self.footer
             .update(cx, |f, cx| f.set_env_panel_dock(dock, cx));
         self.shell.update(cx, |shell, cx| {

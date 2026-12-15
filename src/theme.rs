@@ -101,6 +101,6 @@ pub fn apply_theme(name: &str, cx: &mut App) {
 
     AppSettings::global_mut(cx).theme.name = name.to_string();
     AppSettings::global_mut(cx).theme.mode = mode.name().to_string();
-    AppSettings::global_mut(cx).save();
+    AppSettings::save(cx);
     cx.refresh_windows();
 }

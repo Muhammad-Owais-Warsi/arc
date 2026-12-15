@@ -2,6 +2,8 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
+use super::atomic;
+
 fn config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -22,7 +24,7 @@ pub fn ensure_exists(default_content: &str) -> io::Result<PathBuf> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(&path, default_content)?;
+        atomic::write(&path, default_content)?;
     }
     Ok(path)
 }
@@ -32,5 +34,5 @@ pub fn read() -> String {
 }
 
 pub fn write(content: &str) -> io::Result<()> {
-    fs::write(settings_path(), content)
+    atomic::write(&settings_path(), content)
 }

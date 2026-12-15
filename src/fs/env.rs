@@ -1,9 +1,50 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
+use serde::{Deserialize, Serialize};
+
+use super::atomic;
+use super::request::KeyValue;
 use crate::env::Environment;
+
+#[derive(Default, Serialize, Deserialize)]
+struct Document {
+    #[serde(default)]
+    active_environment: String,
+    #[serde(default)]
+    environments: Vec<Environment>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Document {
+    fn starter() -> Self {
+        Self {
+            active_environment: "local".into(),
+            environments: ["local", "production"].map(Environment::named).into(),
+            extra: Default::default(),
+        }
+    }
+
+    fn parse(content: &str) -> Option<Self> {
+        serde_json::from_str(content).ok()
+    }
+
+    fn find_or_add(&mut self, name: &str) -> &mut Environment {
+        let index = self
+            .environments
+            .iter()
+            .position(|env| env.name == name)
+            .unwrap_or_else(|| {
+                self.environments.push(Environment::named(name));
+                self.environments.len() - 1
+            });
+        &mut self.environments[index]
+    }
+}
 
 fn workspace_path() -> PathBuf {
     dirs::config_dir()
@@ -25,61 +66,47 @@ fn env_file_path() -> Option<PathBuf> {
     Some(PathBuf::from(path).join(".arc").join("environments.json"))
 }
 
-fn default_data() -> serde_json::Value {
-    serde_json::json!({
-        "active_environment": "local",
-        "environments": [
-            {"name": "local", "variables": []},
-            {"name": "production", "variables": []}
-        ]
-    })
-}
-
-fn empty_data() -> serde_json::Value {
-    serde_json::json!({
-        "active_environment": "",
-        "environments": []
-    })
-}
-
-fn read_data() -> serde_json::Value {
+fn read_document() -> Document {
     let Some(path) = env_file_path() else {
-        return empty_data();
+        return Document::default();
     };
     fs::read_to_string(path)
         .ok()
-        .and_then(|content| serde_json::from_str(&content).ok())
-        .unwrap_or_else(default_data)
+        .and_then(|content| Document::parse(&content))
+        .unwrap_or_else(Document::starter)
 }
 
-fn write_data(data: &serde_json::Value) {
-    let Some(path) = env_file_path() else { return };
+fn write_document(path: &std::path::Path, document: &Document) -> io::Result<()> {
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        fs::create_dir_all(parent)?;
     }
-    if let Ok(content) = serde_json::to_string_pretty(data) {
-        let _ = fs::write(path, content);
-    }
-    invalidate();
+    let content = serde_json::to_vec_pretty(document).map_err(io::Error::other)?;
+    atomic::write(path, content)
 }
 
-fn environments_from(data: &serde_json::Value) -> Vec<Environment> {
-    data.get("environments")
-        .and_then(|e| serde_json::from_value(e.clone()).ok())
-        .unwrap_or_default()
+fn update(change: impl FnOnce(&mut Document)) -> io::Result<Option<PathBuf>> {
+    let path = env_file_path()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no workspace is open"))?;
+    let loaded = atomic::load_or_preserve(&path, Document::parse)?;
+    let mut document = loaded.value.unwrap_or_else(Document::starter);
+    change(&mut document);
+    let result = write_document(&path, &document);
+    invalidate();
+    result.map(|()| loaded.preserved)
 }
 
 pub fn read_environments() -> String {
-    serde_json::to_string_pretty(&environments_from(&read_data())).unwrap_or_else(|_| "[]".into())
+    serde_json::to_string_pretty(&read_document().environments).unwrap_or_else(|_| "[]".into())
 }
 
-pub fn write_environments(json_str: &str) {
-    let Ok(envs) = serde_json::from_str::<serde_json::Value>(json_str) else {
-        return;
-    };
-    let mut data = read_data();
-    data["environments"] = envs;
-    write_data(&data);
+pub fn add(name: &str) -> io::Result<Option<PathBuf>> {
+    update(|document| {
+        document.find_or_add(name);
+    })
+}
+
+pub fn set_variables(name: &str, variables: Vec<KeyValue>) -> io::Result<Option<PathBuf>> {
+    update(|document| document.find_or_add(name).variables = variables)
 }
 
 pub fn read_active() -> String {
@@ -88,65 +115,55 @@ pub fn read_active() -> String {
             return name.clone();
         }
     }
-    let name = read_data()
-        .get("active_environment")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
+    let name = read_document().active_environment;
     if let Ok(mut guard) = active_cache().write() {
         *guard = Some(name.clone());
     }
     name
 }
 
-pub fn save_active(name: &str) {
-    let mut data = read_data();
-    data["active_environment"] = serde_json::json!(name);
-    write_data(&data);
+pub fn save_active(name: &str) -> io::Result<Option<PathBuf>> {
+    update(|document| document.active_environment = name.to_string())
 }
 
-pub fn delete(name: &str) {
-    let mut data = read_data();
-    let mut envs = environments_from(&data);
-    envs.retain(|e| e.name != name);
-    data["environments"] = serde_json::to_value(&envs).unwrap_or_default();
-    write_data(&data);
-
-    if read_active() == name {
-        let new_active = envs.first().map(|e| e.name.clone()).unwrap_or_default();
-        save_active(&new_active);
-    }
+pub fn delete(name: &str) -> io::Result<Option<PathBuf>> {
+    update(|document| {
+        document.environments.retain(|env| env.name != name);
+        if document.active_environment == name {
+            document.active_environment = document
+                .environments
+                .first()
+                .map(|env| env.name.clone())
+                .unwrap_or_default();
+        }
+    })
 }
 
-pub fn rename(old_name: &str, new_name: &str) {
-    let mut data = read_data();
-    let mut envs = environments_from(&data);
-    if let Some(env) = envs.iter_mut().find(|e| e.name == old_name) {
-        env.name = new_name.to_string();
-    }
-    data["environments"] = serde_json::to_value(&envs).unwrap_or_default();
-    write_data(&data);
-
-    if read_active() == old_name {
-        save_active(new_name);
-    }
+pub fn rename(old_name: &str, new_name: &str) -> io::Result<Option<PathBuf>> {
+    update(|document| {
+        if let Some(env) = document
+            .environments
+            .iter_mut()
+            .find(|env| env.name == old_name)
+        {
+            env.name = new_name.to_string();
+        }
+        if document.active_environment == old_name {
+            document.active_environment = new_name.to_string();
+        }
+    })
 }
 
-pub fn init_workspace(path: &str) {
+pub fn init_workspace(path: &str) -> io::Result<()> {
     if path.is_empty() {
-        return;
+        return Ok(());
     }
     let env_path = PathBuf::from(path).join(".arc").join("environments.json");
     if !env_path.exists() {
-        if let Some(parent) = env_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let _ = fs::write(
-            &env_path,
-            serde_json::to_string_pretty(&default_data()).unwrap_or_default(),
-        );
+        write_document(&env_path, &Document::starter())?;
     }
     invalidate();
+    Ok(())
 }
 
 static VARS_CACHE: OnceLock<RwLock<Option<HashMap<String, String>>>> = OnceLock::new();
@@ -170,19 +187,16 @@ pub fn invalidate() {
 }
 
 fn load_active_vars() -> HashMap<String, String> {
-    let data = read_data();
-    let active = data
-        .get("active_environment")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    environments_from(&data)
+    let document = read_document();
+    document
+        .environments
         .into_iter()
-        .find(|e| e.name == active)
-        .map(|e| {
-            e.variables
-                .iter()
-                .filter(|v| v.active)
-                .map(|v| (v.key.clone(), v.value.clone()))
+        .find(|env| env.name == document.active_environment)
+        .map(|env| {
+            env.variables
+                .into_iter()
+                .filter(|variable| variable.active)
+                .map(|variable| (variable.key, variable.value))
                 .collect()
         })
         .unwrap_or_default()

@@ -122,7 +122,7 @@ impl SettingsPanel {
                 if let ComboboxEvent::Confirm(selected) = event {
                     if let Some(val) = selected.first() {
                         apply(val.clone(), cx);
-                        AppSettings::global_mut(cx).save();
+                        AppSettings::save(cx);
                     }
                 }
             },
@@ -244,7 +244,7 @@ impl SettingsPanel {
                         |val: f64, cx: &mut App| {
                             Theme::update(cx, |theme| theme.font_size = px(val as f32));
                             AppSettings::global_mut(cx).font.size = val as f32;
-                            AppSettings::global_mut(cx).save();
+                            AppSettings::save(cx);
                         },
                     )
                     .default_value(16.0),
@@ -263,7 +263,7 @@ impl SettingsPanel {
                         |val: f64, cx: &mut App| {
                             Theme::update(cx, |theme| theme.mono_font_size = px(val as f32));
                             AppSettings::global_mut(cx).font.buffer_size = val as f32;
-                            AppSettings::global_mut(cx).save();
+                            AppSettings::save(cx);
                         },
                     )
                     .default_value(15.0),
@@ -310,7 +310,7 @@ impl SettingsPanel {
                                     None => {
                                         AppSettings::global_mut(cx).panel.file_panel.sidebar_dock =
                                             dock;
-                                        AppSettings::global_mut(cx).save();
+                                        AppSettings::save(cx);
                                     }
                                 }
                             },
@@ -348,7 +348,7 @@ impl SettingsPanel {
                                     None => {
                                         AppSettings::global_mut(cx).panel.env_panel.sidebar_dock =
                                             dock;
-                                        AppSettings::global_mut(cx).save();
+                                        AppSettings::save(cx);
                                     }
                                 }
                             },
@@ -380,7 +380,7 @@ impl SettingsPanel {
                                     .playground
                                     .request_playground
                                     .save_on_close = val;
-                                AppSettings::global_mut(cx).save();
+                                AppSettings::save(cx);
                                 cx.refresh_windows();
                             },
                         )

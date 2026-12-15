@@ -5,6 +5,7 @@ use gpui_kit::*;
 use crate::env::EnvPanel;
 use crate::file_panel::FilePanel;
 use crate::fs;
+use crate::toast::{ToastRoot, ToastVariant};
 
 pub enum TitleBarEvent {
     WorkspaceSwitched { name: String, path: String },
@@ -58,8 +59,16 @@ impl TitleBarView {
         let Some((name, path)) = self.workspaces.get(ix).cloned() else {
             return;
         };
+        if let Err(err) = fs::workspace::save(&name, &path) {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not switch workspace".into(),
+                err.to_string().into(),
+            );
+            return;
+        }
         self.selected_workspace = Some(ix);
-        fs::workspace::save(&name, &path);
         self.workspace_palette.update(cx, |state, cx| {
             state.set_selected_index(Some(IndexPath::new(ix)), window, cx);
         });

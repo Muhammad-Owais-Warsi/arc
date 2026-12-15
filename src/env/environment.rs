@@ -6,3 +6,12 @@ pub struct Environment {
     #[serde(default)]
     pub variables: Vec<KeyValue>,
 }
+
+impl Environment {
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            variables: Vec::new(),
+        }
+    }
+}

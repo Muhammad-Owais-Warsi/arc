@@ -11,6 +11,8 @@ mod env {
 }
 
 mod fs {
+    #[path = "../../src/fs/atomic.rs"]
+    pub mod atomic;
     #[path = "../../src/fs/env.rs"]
     pub mod env;
     #[path = "../../src/fs/request.rs"]

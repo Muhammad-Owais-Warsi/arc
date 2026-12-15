@@ -1,3 +1,4 @@
+pub mod completion;
 pub mod form;
 pub mod form_view;
 pub mod json_format;

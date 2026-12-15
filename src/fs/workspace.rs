@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
+use crate::fs::atomic;
 use crate::fs::env;
 use crate::fs::settings;
 
@@ -23,7 +24,7 @@ pub fn init() -> io::Result<()> {
         if path.exists() {
             return Ok(());
         }
-        fs::write(path, content)
+        atomic::write(path, content)
     }
 
     write_if_missing(
@@ -55,18 +56,19 @@ pub fn read() -> Option<(String, String)> {
     }
 }
 
-pub fn save(name: &str, path: &str) {
-    let json = serde_json::to_string_pretty(&serde_json::json!({
+pub fn save(name: &str, path: &str) -> io::Result<()> {
+    let content = serde_json::to_vec_pretty(&serde_json::json!({
         "active_workspace": { "name": name, "path": path }
     }))
-    .unwrap_or_default();
-    let _ = fs::write(workspace_path(), &json);
+    .map_err(io::Error::other)?;
+    let result = atomic::write(&workspace_path(), content);
     env::invalidate();
+    result
 }
 
 pub fn create(name: &str) -> io::Result<String> {
     let path = config_dir().join(name);
     fs::create_dir(&path)?;
-    env::init_workspace(&path.to_string_lossy());
+    env::init_workspace(&path.to_string_lossy())?;
     Ok(path.to_string_lossy().to_string())
 }

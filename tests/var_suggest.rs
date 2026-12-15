@@ -74,7 +74,7 @@ fn the_caret_position_decides_the_span() {
     let text = "{{json}}/path";
     assert_eq!(suggest(text, text.len(), &names()), None);
     let found = suggest(text, 6, &names()).expect("suggestions");
-    assert_eq!(found.span, 0..6);
+    assert_eq!(found.span, 0..8);
     assert_eq!(found.matches, vec!["json_url"]);
 }
 
@@ -83,4 +83,33 @@ fn a_second_brace_pair_wins_over_an_earlier_one() {
     let text = "{{base_url}}/x/{{js";
     let found = suggest(text, text.len(), &names()).expect("suggestions");
     assert_eq!(&text[found.span.clone()], "{{js");
+}
+
+#[test]
+fn an_auto_closed_pair_is_replaced_rather_than_doubled() {
+    let text = "{\"a\": {{ba}}}";
+    let caret = text.find("ba").unwrap() + 2;
+    let found = suggest(text, caret, &names()).expect("suggestions");
+    assert_eq!(&text[found.span], "{{ba}}");
+}
+
+#[test]
+fn completing_inside_a_name_replaces_the_whole_name() {
+    let text = "{{base_old}}/users";
+    let found = suggest(text, "{{base".len(), &names()).expect("suggestions");
+    assert_eq!(&text[found.span], "{{base_old}}");
+}
+
+#[test]
+fn a_later_variable_is_never_swallowed() {
+    let text = "{{ba {{token}}";
+    let found = suggest(text, "{{ba".len(), &names()).expect("suggestions");
+    assert_eq!(&text[found.span], "{{ba");
+}
+
+#[test]
+fn the_objects_own_brace_is_kept() {
+    let text = "{\"a\": {{ba}";
+    let found = suggest(text, text.len() - 1, &names()).expect("suggestions");
+    assert_eq!(&text[found.span], "{{ba");
 }

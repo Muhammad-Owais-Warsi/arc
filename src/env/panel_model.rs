@@ -119,8 +119,9 @@ impl EnvPanel {
 
     pub fn handle_delete_env(&mut self, _: &DeleteEnv, _window: &mut Window, cx: &mut Context<Self>) {
         if let Some(name) = self.context_target.take() {
-            fs::env::delete(&name);
-            cx.emit(EnvPanelEvent::EnvDeleted { name: name.clone() });
+            if super::save_report::saved(fs::env::delete(&name), cx) {
+                cx.emit(EnvPanelEvent::EnvDeleted { name: name.clone() });
+            }
             self.refresh(cx);
         }
     }

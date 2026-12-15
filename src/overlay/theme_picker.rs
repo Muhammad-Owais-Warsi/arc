@@ -94,7 +94,7 @@ pub fn open(state: Entity<CommandState>, window: &mut Window, cx: &mut App) {
                         AppSettings::global_mut(cx).theme.mode =
                             theme_config.mode.name().to_string();
                     }
-                    AppSettings::global_mut(cx).save();
+                    AppSettings::save(cx);
                 }
                 OverlayRoot::hide(cx, window, false);
             })
