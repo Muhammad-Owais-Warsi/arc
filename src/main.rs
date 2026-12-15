@@ -32,7 +32,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CopySettings, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, ShowWelcome, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
+    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -464,16 +464,6 @@ impl ApiClient {
             .update(cx, |titlebar, cx| titlebar.set_workspace_picker_open(true, cx));
     }
 
-    fn handle_show_welcome(
-        &mut self,
-        _: &ShowWelcome,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.tab_manager
-            .update(cx, |tabs, cx| tabs.open_welcome_tab(window, cx));
-    }
-
     fn handle_switch_workspace(
         &mut self,
         action: &SwitchWorkspace,
@@ -898,7 +888,6 @@ impl ApiClient {
         global!(OpenSettings, handle_open_settings);
         global!(OpenWorkspace, handle_open_workspace);
         global!(SwitchWorkspace, handle_switch_workspace);
-        global!(ShowWelcome, handle_show_welcome);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
         global!(DockSidebarLeft, handle_dock_sidebar_left);
@@ -997,7 +986,6 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_open_settings))
             .on_action(cx.listener(Self::handle_open_workspace))
             .on_action(cx.listener(Self::handle_switch_workspace))
-            .on_action(cx.listener(Self::handle_show_welcome))
             .on_action(cx.listener(Self::handle_open_settings_file))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
             .on_action(cx.listener(Self::handle_dock_sidebar_right))

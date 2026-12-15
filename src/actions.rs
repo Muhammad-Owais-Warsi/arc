@@ -18,7 +18,6 @@ pub mod arc {
             OpenWorkspace,
             OpenSettingsFile,
             QuitArc,
-            ShowWelcome,
             CopySettings,
             ThemeChange,
             ToggleFilePanel,
