@@ -759,6 +759,7 @@ impl TabManager {
     }
 
     pub fn open_welcome_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.welcome.update(cx, |welcome, cx| welcome.refresh(cx));
         if let Some(pid) = self.welcome_panel {
             if self.panel_alive(pid, cx) {
                 self.nav_push(pid);

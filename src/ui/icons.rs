@@ -59,6 +59,7 @@ pub enum IconName {
     SlidersHorizontal,
     Sparkle,
     Opencode,
+    Arc,
     Crosshair,
     CheckCheck,
     Lightbulb,

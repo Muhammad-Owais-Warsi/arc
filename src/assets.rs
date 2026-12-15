@@ -9,7 +9,6 @@ use std::borrow::Cow;
 #[folder = "./assets"]
 #[include = "icons/**/*.svg"]
 #[include = "keymaps/**/*.json"]
-#[include = "logo/*.svg"]
 #[include = "themes/**/*.json"]
 #[include = "fonts/**/*.ttf"]
 #[include = "fonts/**/*.txt"]

@@ -1,69 +1,230 @@
-use crate::dock::tabs::Playground;
-use crate::theme::{apply_theme, get_active_theme, get_theme_config, theme_families};
-use crate::ui::method_tag;
-use crate::ui::theme_preview::theme_preview_tile;
 use gpui_kit::base::dock::{Panel, PanelEvent};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
-use gpui_kit::img;
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::*;
+
+use crate::actions::arc::{
+    OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
+    ToggleThreads,
+};
+use crate::dock::tabs::Playground;
+use crate::file_panel::FilePanel;
+use crate::tab_manager::actions::NewRequestTab;
+use crate::theme::UI_FONT;
+use crate::ui::{GhostButton, IconName};
+
+const COLUMN_WIDTH: Rems = rems(32.);
+const LOGO_SIZE: Rems = rems(3.25);
+const ROW_HEIGHT: Rems = rems(1.75);
+const WORKSPACE_LIMIT: usize = 5;
+const AGENT_PITCH: &str = "Connect OpenCode and watch it open, edit and send requests in your \
+                           own tabs. It asks before saving, deleting, or sending anything that can \
+                           change data.";
+
+struct Entry {
+    icon: IconName,
+    label: SharedString,
+    action: Box<dyn Action>,
+}
+
+impl Entry {
+    fn new(icon: IconName, label: impl Into<SharedString>, action: impl Action) -> Self {
+        Self {
+            icon,
+            label: label.into(),
+            action: Box::new(action),
+        }
+    }
+}
 
 pub struct WelcomeScreen {
     focus: FocusHandle,
+    workspaces: Vec<String>,
 }
 
 impl WelcomeScreen {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),
+            workspaces: Vec::new(),
         }
     }
 
-    /// One card per theme family (One / Ayu / Gruvbox), showing the variant
-    /// that matches the current mode. Picking one applies and persists it.
-    fn render_theme_families(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let active = get_active_theme(cx);
-        let cards: Vec<AnyElement> = theme_families(cx)
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.workspaces = FilePanel::list_workspace_dirs()
             .into_iter()
-            .filter_map(|(family, theme_name)| {
-                let config = get_theme_config(cx, &theme_name)?;
-                let selected = theme_name == active;
-                let id = theme_name.to_string();
-                Some(
-                    v_flex()
-                        .id(SharedString::from(format!("welcome-theme-{id}")))
-                        .gap(px(6.))
-                        .flex_none()
-                        .items_center()
-                        .cursor_pointer()
-                        .child(theme_preview_tile(theme_name.clone(), config, selected, cx))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(family),
-                        )
-                        .on_click(cx.listener(move |_this, _, _, cx| {
-                            apply_theme(theme_name.as_ref(), cx);
-                        }))
-                        .into_any_element(),
-                )
-            })
+            .map(|(name, _)| name)
+            .take(WORKSPACE_LIMIT)
             .collect();
-
-        v_flex()
-            .gap(px(10.))
-            .items_start()
-            .child(
-                div()
-                    .text_sm()
-                    .font_semibold()
-                    .text_color(cx.theme().foreground)
-                    .child("Theme"),
-            )
-            .child(h_flex().gap(px(16.)).items_start().children(cards))
-            .into_any_element()
+        cx.notify();
     }
+
+    fn step_focus(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "down" => window.focus_next(cx),
+            "up" => window.focus_prev(cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    fn render_title(cx: &App) -> impl IntoElement {
+        h_flex()
+            .w_full()
+            .justify_center()
+            .mb_4()
+            .gap_4()
+            .child(
+                Icon::new(IconName::Arc)
+                    .size(LOGO_SIZE)
+                    .flex_none()
+                    .text_color(cx.theme().foreground),
+            )
+            .child(
+                v_flex()
+                    .child(div().text_2xl().font_medium().child("Welcome to Arc"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .italic()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("The API client your agent can drive"),
+                    ),
+            )
+    }
+
+    fn render_second_section(&self, window: &Window, cx: &App) -> impl IntoElement {
+        if self.workspaces.is_empty() {
+            let entries = vec![
+                Entry::new(IconName::Settings, "Open Settings", OpenSettings),
+                Entry::new(IconName::SlidersHorizontal, "Choose Theme", ThemeChange),
+                Entry::new(IconName::Code, "Edit Settings File", OpenSettingsFile),
+            ];
+            return render_section("Configure", entries, window, cx);
+        }
+        let entries = self
+            .workspaces
+            .iter()
+            .map(|name| Entry::new(IconName::Folder, name.clone(), SwitchWorkspace(name.clone())))
+            .collect();
+        render_section("Workspaces", entries, window, cx)
+    }
+}
+
+fn render_section(title: &str, entries: Vec<Entry>, window: &Window, cx: &App) -> Div {
+    v_flex()
+        .w_full()
+        .child(
+            h_flex()
+                .px_1()
+                .mb_2()
+                .gap_2()
+                .child(
+                    div()
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(title.to_uppercase()),
+                )
+                .child(div().flex_1().h_px().bg(cx.theme().border)),
+        )
+        .children(
+            entries
+                .into_iter()
+                .map(|entry| render_entry(entry, window, cx)),
+        )
+}
+
+fn render_entry(entry: Entry, window: &Window, cx: &App) -> impl IntoElement {
+    let Entry {
+        icon,
+        label,
+        action,
+    } = entry;
+    Button::new(label.clone())
+        .ghost_on_panel(cx)
+        .small()
+        .w_full()
+        .h(ROW_HEIGHT)
+        .px_1()
+        .child(
+            h_flex()
+                .w_full()
+                .min_w_0()
+                .gap_2()
+                .text_sm()
+                .child(
+                    Icon::new(icon)
+                        .small()
+                        .text_color(cx.theme().muted_foreground),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .children(shortcut_for(action.as_ref(), window, cx)),
+        )
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+fn render_agent_card(window: &Window, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    v_flex()
+        .w_full()
+        .p_2()
+        .gap_1()
+        .rounded_md()
+        .border_1()
+        .border_color(theme.border)
+        .bg(linear_gradient(
+            0.,
+            linear_color_stop(theme.sidebar, 1.),
+            linear_color_stop(theme.background, 0.45),
+        ))
+        .child(
+            h_flex()
+                .gap_1p5()
+                .text_sm()
+                .child(
+                    Icon::new(IconName::Sparkle)
+                        .small()
+                        .text_color(theme.muted_foreground),
+                )
+                .child("Work with an Agent"),
+        )
+        .child(
+            div()
+                .mb_2()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(AGENT_PITCH),
+        )
+        .child(
+            Button::new("welcome-agent")
+                .outline()
+                .small()
+                .w_full()
+                .h(ROW_HEIGHT)
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .text_sm()
+                        .child("Open Agent Panel")
+                        .children(shortcut_for(&ToggleAgentPanel, window, cx)),
+                )
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleAgentPanel), cx)),
+        )
+}
+
+fn shortcut_for(action: &dyn Action, window: &Window, cx: &App) -> Option<Div> {
+    let shortcut = Kbd::global_binding_for_action(action, window)?;
+    Some(
+        div()
+            .flex_none()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(shortcut.appearance(false)),
+    )
 }
 
 impl Panel for WelcomeScreen {
@@ -89,54 +250,38 @@ impl Playground for WelcomeScreen {
         "Welcome".into()
     }
 
-    fn tab_prefix(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
-        Some(method_tag("WELCOME").into_any_element())
+    fn tab_prefix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let logo = Icon::new(IconName::Arc).small();
+        Some(logo.text_color(cx.theme().muted_foreground).into_any_element())
     }
 }
 
 impl Render for WelcomeScreen {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let starters = vec![
+            Entry::new(IconName::Plus, "New Request", NewRequestTab),
+            Entry::new(IconName::FolderOpen, "Open Workspace", OpenWorkspace),
+            Entry::new(IconName::Clock, "Browse Threads", ToggleThreads),
+        ];
         div()
             .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::step_focus))
+            .font_family(UI_FONT)
+            .text_color(cx.theme().foreground)
             .overflow_y_scrollbar()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(32.))
-            .px(px(24.))
-            .py(px(32.))
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_4()
-                    .child(img("logo/arc.svg").size(px(64.)).rounded(px(12.)))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_0()
-                            .child(
-                                div()
-                                    .text_2xl()
-                                    .font_semibold()
-                                    .text_center()
-                                    .text_color(cx.theme().foreground)
-                                    .child("Welcome to Arc"),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .italic()
-                                    .text_center()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("API client built for speed"),
-                            ),
-                    ),
+                h_flex().min_h_full().justify_center().child(
+                    v_flex()
+                        .w_full()
+                        .max_w(COLUMN_WIDTH)
+                        .p_8()
+                        .gap_6()
+                        .child(Self::render_title(cx))
+                        .child(render_section("Get Started", starters, window, cx))
+                        .child(self.render_second_section(window, cx))
+                        .child(render_agent_card(window, cx)),
+                ),
             )
-            .child(self.render_theme_families(cx))
     }
 }

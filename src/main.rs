@@ -32,7 +32,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CopySettings, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, QuitArc, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
+    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, ShowWelcome, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -218,6 +218,10 @@ impl ApiClient {
     }
 
     fn init(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.on_focus_lost(window, |this, window, cx| {
+            window.focus(&this.focus_handle, cx);
+        })
+        .detach();
         self.tab_manager.update(cx, |tabs, cx| {
             tabs.seed_empty_center(window, cx);
             tabs.install_close_hook(cx);
@@ -448,6 +452,37 @@ impl ApiClient {
             });
         }
         cx.notify();
+    }
+
+    fn handle_open_workspace(
+        &mut self,
+        _: &OpenWorkspace,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.titlebar
+            .update(cx, |titlebar, cx| titlebar.set_workspace_picker_open(true, cx));
+    }
+
+    fn handle_show_welcome(
+        &mut self,
+        _: &ShowWelcome,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.open_welcome_tab(window, cx));
+    }
+
+    fn handle_switch_workspace(
+        &mut self,
+        action: &SwitchWorkspace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.titlebar.update(cx, |titlebar, cx| {
+            titlebar.switch_workspace_named(&action.0, window, cx);
+        });
     }
 
     fn handle_toggle_threads(
@@ -825,20 +860,21 @@ impl ApiClient {
             .update(cx, |tabs, cx| tabs.sync_response_aux(cx));
     }
 
-    fn register_global_actions(view: &Entity<Self>, cx: &mut App) {
+    fn register_global_actions(view: &Entity<Self>, window: &Window, cx: &mut App) {
+        let main_window = window.window_handle();
         macro_rules! global {
             ($action:ty, $method:ident) => {{
                 let handle = view.downgrade();
                 cx.on_action(move |action: &$action, cx: &mut App| {
-                    let Some(view) = handle.upgrade() else {
+                    if cx.active_window() != Some(main_window) {
                         return;
-                    };
-                    let Some(window) = cx.active_window() else {
-                        return;
-                    };
+                    }
+                    let handle = handle.clone();
                     let action = action.clone();
-                    let _ = window.update(cx, |_, window, cx| {
-                        view.update(cx, |this, cx| this.$method(&action, window, cx));
+                    cx.defer(move |cx| {
+                        let _ = main_window.update(cx, |_, window, cx| {
+                            handle.update(cx, |this, cx| this.$method(&action, window, cx))
+                        });
                     });
                 });
             }};
@@ -860,6 +896,9 @@ impl ApiClient {
         global!(AllowAlways, handle_allow_always);
         global!(Reject, handle_reject);
         global!(OpenSettings, handle_open_settings);
+        global!(OpenWorkspace, handle_open_workspace);
+        global!(SwitchWorkspace, handle_switch_workspace);
+        global!(ShowWelcome, handle_show_welcome);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
         global!(DockSidebarLeft, handle_dock_sidebar_left);
@@ -956,6 +995,9 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_copy_settings))
             .on_action(cx.listener(Self::handle_quit_arc))
             .on_action(cx.listener(Self::handle_open_settings))
+            .on_action(cx.listener(Self::handle_open_workspace))
+            .on_action(cx.listener(Self::handle_switch_workspace))
+            .on_action(cx.listener(Self::handle_show_welcome))
             .on_action(cx.listener(Self::handle_open_settings_file))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
             .on_action(cx.listener(Self::handle_dock_sidebar_right))
@@ -1097,7 +1139,7 @@ fn main() {
                     });
 
                     view.update(cx, |client, cx| client.install_add_tab(cx));
-                    ApiClient::register_global_actions(&view, cx);
+                    ApiClient::register_global_actions(&view, window, cx);
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

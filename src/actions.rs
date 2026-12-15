@@ -1,5 +1,7 @@
 pub mod arc {
-    use gpui_kit::actions;
+    use gpui_kit::{Action, actions};
+    use schemars::JsonSchema;
+    use serde::Deserialize;
 
     actions!(
         arc,
@@ -13,8 +15,10 @@ pub mod arc {
             DockAgentPanelLeft,
             DockAgentPanelRight,
             OpenSettings,
+            OpenWorkspace,
             OpenSettingsFile,
             QuitArc,
+            ShowWelcome,
             CopySettings,
             ThemeChange,
             ToggleFilePanel,
@@ -24,6 +28,10 @@ pub mod arc {
             ToggleThreads,
         ]
     );
+
+    #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
+    #[action(namespace = arc)]
+    pub struct SwitchWorkspace(pub String);
 }
 
 pub mod agent {

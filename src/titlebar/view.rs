@@ -8,7 +8,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
-use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ThemeChange};
+use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ShowWelcome, ThemeChange};
 use crate::env::{Environment, save_report};
 use crate::fs;
 use crate::ui::IconName;
@@ -55,6 +55,7 @@ impl Render for TitleBarView {
                                         "About Arc",
                                         "https://github.com/Muhammad-Owais-Warsi/arc",
                                     )
+                                    .menu("Show Welcome", Box::new(ShowWelcome))
                                     .separator()
                                     .menu("Open Settings", Box::new(OpenSettings))
                                     .menu("Open Settings File", Box::new(OpenSettingsFile))
