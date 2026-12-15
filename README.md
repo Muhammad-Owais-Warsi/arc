@@ -1,5 +1,7 @@
 # Arc
-Welcome to Arc, a minimal and GPU rendered API client built for speed.
+**The API client your agent can drive.**
+
+Minimal, GPU rendered, and built for speed.
 
 
 ## Run from source
