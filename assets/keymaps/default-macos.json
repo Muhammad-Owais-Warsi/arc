@@ -123,5 +123,12 @@
       "cmd-backspace": "file_panel::TrashItem",
       "cmd-alt-c": "file_panel::CopyPath"
     }
+  },
+  {
+    "context": "Setup",
+    "use_key_equivalents": true,
+    "bindings": {
+      "cmd-enter": "arc::FinishSetup"
+    }
   }
 ]

@@ -7,6 +7,8 @@ use super::PANEL_CONTEXT;
 use super::parts::icon_button;
 use crate::actions::agent::{NewThread, OpenAgentRegistry};
 use crate::agent::panel_model::AgentPanel;
+use crate::agent::setup::Errand;
+use crate::agent::store::{Setup, default_agent};
 use crate::ui::{IconName, MenuButton, MenuItem};
 use crate::ui::metrics::{button, tab};
 use crate::ui::tokens::Tokens;
@@ -19,7 +21,10 @@ impl AgentPanel {
         let title = self.title();
         let untitled = title.is_none();
         let can_rename = !untitled && self.current_thread().is_some() && self.title_edit().is_none();
-        let title = title.unwrap_or_else(|| format!("New {} Thread", self.agent().name));
+        let title = title.unwrap_or_else(|| match self.setup() {
+            Setup::Unchosen => self.agent().name.to_string(),
+            _ => format!("New {} Thread", self.agent().name),
+        });
         let zoomed = self.is_zoomed();
         h_flex()
             .group(HEADER)
@@ -96,14 +101,21 @@ impl AgentPanel {
             Anchor::TopRight,
             move |menu, _, cx| {
                 let agents = store.read(cx).added(cx);
+                let default = default_agent(cx);
+                let next = default.clone().unwrap_or_else(|| current.to_string());
+                let has_agents = !agents.is_empty();
+                let add_label = if has_agents { "Add More Agents" } else { "Add Agent" };
                 let menu = menu
                     .returning_to(focus.clone())
                     .shortcuts_in(PANEL_CONTEXT)
-                    .when(!agents.is_empty(), |menu| menu.heading("External Agents"));
+                    .when(has_agents, |menu| menu.heading("Agents"));
                 agents
                     .into_iter()
                     .fold(menu, |menu, agent| {
-                        let item = if agent.id == current {
+                        let is_default = default.as_deref() == Some(agent.id.as_ref());
+                        let starred = agent.id.to_string();
+                        let starring = panel.clone();
+                        let item = if agent.id.as_ref() == next {
                             MenuItem::action(agent.name, Box::new(NewThread))
                         } else {
                             let panel = panel.clone();
@@ -113,11 +125,16 @@ impl AgentPanel {
                                 });
                             })
                         };
-                        menu.item(item.icon(agent.icon))
+                        menu.item(item.icon(agent.icon).star(is_default, move |is_starred, window, cx| {
+                            let default = is_starred.then(|| starred.clone());
+                            let _ = starring.update(cx, |panel, cx| {
+                                panel.set_default_agent(default, window, cx);
+                            });
+                        }))
                     })
-                    .separator()
+                    .when(has_agents, |menu| menu.separator())
                     .item(
-                        MenuItem::action("Add More Agents", Box::new(OpenAgentRegistry))
+                        MenuItem::action(add_label, Box::new(OpenAgentRegistry))
                             .icon(IconName::Plus),
                     )
             },
@@ -127,13 +144,19 @@ impl AgentPanel {
     fn render_thread_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = cx.weak_entity();
         let blank = self.thread().is_empty();
-        let has_options = !self.thread().config.is_empty();
+        let sign_ins = self.sign_ins(cx);
+        let disconnects = self.disconnects(cx);
+        let can_sign_in = self.can_sign_in();
+        let can_sign_out = self.can_sign_out();
+        let account = self.account().map(|account| account.lines.clone()).unwrap_or_default();
+        let has_account = !account.is_empty() || can_sign_out || !sign_ins.is_empty() || !disconnects.is_empty();
+        let agent = self.agent().name.clone();
         MenuButton::new(
             "agent-thread-options",
             icon_button("agent-thread-menu", IconName::Ellipsis, "Thread Options", cx),
             Anchor::TopRight,
             move |menu, _, _| {
-                let (copy, scroll, defaults) = (panel.clone(), panel.clone(), panel.clone());
+                let (copy, scroll) = (panel.clone(), panel.clone());
                 let copy = MenuItem::new("Copy Thread as Markdown", move |_, cx| {
                     let Some(panel) = copy.upgrade() else {
                         return;
@@ -144,14 +167,43 @@ impl AgentPanel {
                 let scroll = MenuItem::new("Scroll to Top", move |_, cx| {
                     let _ = scroll.update(cx, |panel, cx| panel.scroll_to_top(cx));
                 });
-                let defaults = MenuItem::new("Save as Default", move |_, cx| {
-                    let _ = defaults.update(cx, |panel, cx| panel.save_as_default(cx));
-                });
-                menu.item(copy.disabled(blank))
+                let menu = menu
+                    .item(copy.disabled(blank))
                     .item(scroll.disabled(blank))
-                    .separator()
-                    .item(defaults.disabled(!has_options))
+                    .when(has_account, |menu| menu.separator());
+                let menu = account.iter().cloned().fold(menu, |menu, line| menu.heading(line));
+                let errands = sign_ins
+                    .iter()
+                    .map(|login| (Errand::SignIn, login))
+                    .chain(disconnects.iter().map(|login| (Errand::Disconnect, login)));
+                let menu = errands.fold(menu, |menu, (errand, login)| {
+                    let (panel, chosen) = (panel.clone(), login.clone());
+                    let item = MenuItem::new(login.name.clone(), move |window, cx| {
+                        let _ = panel.update(cx, |panel, cx| panel.run_errand(errand, &chosen, window, cx));
+                    });
+                    menu.item(item.disabled(!can_sign_in))
+                });
+                let (leaving, name) = (panel.clone(), agent.clone());
+                menu.when(can_sign_out, |menu| {
+                    let item = MenuItem::new(format!("Sign Out of {agent}"), move |window, cx| {
+                        confirm_sign_out(leaving.clone(), &name, window, cx);
+                    });
+                    menu.item(item.disabled(!can_sign_in))
+                })
             },
         )
     }
+}
+
+fn confirm_sign_out(panel: WeakEntity<AgentPanel>, agent: &str, window: &mut Window, cx: &mut App) {
+    crate::ui::confirm(
+        window,
+        cx,
+        format!("Sign out of {agent}?"),
+        format!("This signs you out of {agent} on this computer, not only in Arc."),
+        "Sign Out",
+        move |_, cx| {
+            let _ = panel.update(cx, |panel, cx| panel.sign_out(cx));
+        },
+    );
 }

@@ -25,7 +25,7 @@ impl Render for AgentPanel {
             .size_full()
             .key_context(PANEL_CONTEXT)
             .on_action(cx.listener(|this, _: &NewThread, window, cx| {
-                this.new_thread(window, cx);
+                this.new_default_thread(window, cx);
             }))
             .bg(tokens.surface_background)
             .text_color(tokens.text)

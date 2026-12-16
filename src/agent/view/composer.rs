@@ -164,7 +164,8 @@ impl AgentPanel {
             .map(|usage| render_usage(usage, cx));
         h_flex()
             .flex_none()
-            .justify_between()
+            .items_end()
+            .gap_1()
             .child(
                 h_flex()
                     .flex_none()
@@ -176,12 +177,13 @@ impl AgentPanel {
                 h_flex()
                     .flex_1()
                     .min_w_0()
+                    .flex_wrap()
                     .gap_1()
                     .justify_end()
                     .children(usage.map(|usage| div().flex_none().child(usage)))
-                    .children(pickers)
-                    .child(div().flex_none().child(self.render_send(cx))),
+                    .children(pickers),
             )
+            .child(div().flex_none().child(self.render_send(cx)))
     }
 
     fn render_context_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {

@@ -1,7 +1,8 @@
 use std::io;
 use std::path::PathBuf;
 
-use super::history::{PastThread, newest_first};
+use super::history::{PastThread, UNTITLED, newest_first};
+use super::tools::is_instructions;
 use crate::fs::atomic;
 
 pub struct ThreadIndex {
@@ -10,17 +11,28 @@ pub struct ThreadIndex {
 }
 
 impl ThreadIndex {
-    pub fn load(path: PathBuf, is_kept: impl Fn(&str) -> bool) -> Self {
+    pub fn load(path: PathBuf, workspace_exists: impl Fn(&str) -> bool) -> Self {
         let mut threads: Vec<PastThread> = atomic::load_or_preserve(&path, |text| serde_json::from_str(text).ok())
             .ok()
             .and_then(|loaded| loaded.value)
             .unwrap_or_default();
-        threads.retain(|thread| is_kept(&thread.workspace));
+        for thread in threads.iter_mut().filter(|thread| is_instructions(&thread.title)) {
+            thread.title = UNTITLED.into();
+        }
+        threads.retain(|thread| thread.workspace.as_deref().is_none_or(&workspace_exists));
         Self { path, threads }
     }
 
     pub fn threads(&self) -> &[PastThread] {
         &self.threads
+    }
+
+    pub fn title_of(&self, id: &str) -> Option<&str> {
+        self.threads
+            .iter()
+            .find(|thread| thread.id == id)
+            .map(|thread| thread.title.as_str())
+            .filter(|title| *title != UNTITLED)
     }
 
     pub fn absorb(

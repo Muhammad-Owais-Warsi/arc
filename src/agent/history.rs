@@ -4,6 +4,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::tools::is_instructions;
+
 pub const UNTITLED: &str = "Untitled Thread";
 const UNNAMED: &str = "New session - ";
 const MINUTE: i64 = 60;
@@ -18,7 +20,7 @@ pub struct PastThread {
     pub id: String,
     pub agent: String,
     pub title: String,
-    pub workspace: String,
+    pub workspace: Option<String>,
     pub updated: Option<DateTime<Utc>>,
 }
 
@@ -90,7 +92,7 @@ fn parse_thread(session: &Value, agent_folder: &Path, agent: &str) -> Option<Pas
     if was_never_used(created, updated) {
         return None;
     }
-    let is_named = !title.is_empty() && !title.starts_with(UNNAMED);
+    let is_named = !title.is_empty() && !title.starts_with(UNNAMED) && !is_instructions(title);
     Some(PastThread {
         id: field("sessionId")?.to_string(),
         agent: agent.to_string(),
@@ -100,10 +102,11 @@ fn parse_thread(session: &Value, agent_folder: &Path, agent: &str) -> Option<Pas
     })
 }
 
-fn workspace_of(folder: &Path, agent_folder: &Path) -> Option<String> {
+fn workspace_of(folder: &Path, agent_folder: &Path) -> Option<Option<String>> {
     let mut inside = folder.strip_prefix(agent_folder).ok()?.components();
     match (inside.next(), inside.next()) {
-        (Some(Component::Normal(workspace)), None) => workspace.to_str().map(str::to_string),
+        (None, _) => Some(None),
+        (Some(Component::Normal(workspace)), None) => Some(Some(workspace.to_str()?.to_string())),
         _ => None,
     }
 }

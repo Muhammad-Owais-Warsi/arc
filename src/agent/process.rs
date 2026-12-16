@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use tokio::runtime::Handle;
 use super::launch::{Launch, search_path};
 
 const KEPT_LOG_LINES: usize = 12;
-const DELETE_LIMIT: Duration = Duration::from_secs(30);
+const ANSWER_LIMIT: Duration = Duration::from_secs(30);
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -79,12 +79,7 @@ impl AgentProcess {
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
             .kill_on_drop(true);
-        let finished = runtime
-            .spawn(async move { tokio::time::timeout(DELETE_LIMIT, command.output()).await })
-            .await
-            .map_err(|err| err.to_string())?
-            .map_err(|_| "The agent did not answer in time".to_string())?
-            .map_err(|err| err.to_string())?;
+        let finished = finish(runtime, command).await?;
         if finished.status.success() {
             Ok(())
         } else {
@@ -93,10 +88,29 @@ impl AgentProcess {
         }
     }
 
+    pub async fn read(runtime: &Handle, launch: Launch) -> Option<String> {
+        let mut command = command(&launch);
+        command.stdin(Stdio::null()).kill_on_drop(true);
+        let finished = finish(runtime, command).await.ok()?;
+        finished
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&finished.stdout).into_owned())
+    }
+
     pub fn recent_log(&self) -> String {
         let log = self.log.lock().unwrap_or_else(|err| err.into_inner());
         log.iter().cloned().collect::<Vec<_>>().join("\n")
     }
+}
+
+async fn finish(runtime: &Handle, mut command: Command) -> Result<Output, String> {
+    runtime
+        .spawn(async move { tokio::time::timeout(ANSWER_LIMIT, command.output()).await })
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|_| "The agent did not answer in time".to_string())?
+        .map_err(|err| err.to_string())
 }
 
 fn command(launch: &Launch) -> Command {

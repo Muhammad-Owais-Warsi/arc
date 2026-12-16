@@ -29,7 +29,9 @@ use super::process::AgentProcess;
 use super::thread::{Entry, Thread};
 use super::thread_index::ThreadIndex;
 use super::title_edit::TitleEdit;
+use super::account::Account;
 use super::titles::Titles;
+use super::hidden::HiddenThreads;
 use super::tools;
 use super::wire::{ChoiceKind, Permission, Update};
 use crate::env::EnvPanel;
@@ -43,6 +45,7 @@ use crate::toast::{ToastRoot, ToastVariant};
 
 const AGENT_FOLDER: &str = ".agent";
 const TITLES_FILE: &str = "titles.json";
+const HIDDEN_FILE: &str = "hidden.json";
 const THREADS_FILE: &str = "threads.json";
 const NO_THREADS: &str = "No threads yet";
 const NEAR_BOTTOM: Pixels = px(48.);
@@ -80,6 +83,7 @@ pub struct AgentPanel {
     pub(super) was_added: bool,
     pub(super) trouble: Option<Trouble>,
     pub(super) logins: Vec<Login>,
+    pub(super) account: Option<Account>,
     pub(super) logging_in: Option<Task<()>>,
     pub(super) keeps_threads: bool,
     pub(super) tab_manager: Entity<TabManager>,
@@ -97,6 +101,7 @@ pub struct AgentPanel {
     threads_revision: usize,
     watching_threads: bool,
     deleted: HashSet<String>,
+    hidden: HiddenThreads,
     titles: Titles,
     title_edit: Option<TitleEdit>,
     pub(super) thread: Thread,
@@ -182,6 +187,7 @@ impl AgentPanel {
             setup,
             trouble: None,
             logins: Vec::new(),
+            account: None,
             logging_in: None,
             keeps_threads: false,
             tab_manager,
@@ -199,6 +205,7 @@ impl AgentPanel {
             threads_revision: 0,
             watching_threads: false,
             deleted: HashSet::new(),
+            hidden: HiddenThreads::load(shared_folder().join(HIDDEN_FILE)),
             titles: Titles::load(shared_folder().join(TITLES_FILE)),
             title_edit: None,
             thread: Thread::default(),
@@ -465,9 +472,7 @@ impl AgentPanel {
     }
 
     pub fn delete_thread(&mut self, thread: PastThread, cx: &mut Context<Self>) {
-        let Some(launch) = store::deleting_launch(&thread.agent, cx) else {
-            return;
-        };
+        let launch = store::deleting_launch(&thread.agent, cx);
         let id = thread.id.clone();
         if self.current_thread() == Some(id.as_str()) {
             self.set_aside_thread(cx);
@@ -475,6 +480,10 @@ impl AgentPanel {
         self.deleted.insert(id.clone());
         let _ = self.index.remove(&id);
         self.notify_threads(NO_THREADS, cx);
+        let Some(launch) = launch else {
+            self.hide_thread(&id, cx);
+            return;
+        };
         cx.spawn(async move |this, cx| {
             let runtime = HttpClient::runtime().handle();
             let deleted = AgentProcess::delete_thread(runtime, launch, id.clone()).await;
@@ -496,6 +505,18 @@ impl AgentPanel {
             });
         })
         .detach();
+    }
+
+    fn hide_thread(&mut self, id: &str, cx: &mut Context<Self>) {
+        let _ = self.titles.forget(id);
+        if let Err(err) = self.hidden.hide(id) {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not remember the removed thread".into(),
+                err.to_string().into(),
+            );
+        }
     }
 
     pub fn past_threads(&self) -> &[PastThread] {
@@ -687,8 +708,9 @@ impl AgentPanel {
                 match found {
                     Ok(mut threads) => {
                         threads.retain(|thread| {
-                            workspace_exists(&thread.workspace)
+                            thread.workspace.as_deref().is_none_or(workspace_exists)
                                 && !this.deleted.contains(&thread.id)
+                                && !this.hidden.contains(&thread.id)
                         });
                         this.settle_titles(&mut threads);
                         let open = this.current_thread().map(str::to_string);
@@ -709,6 +731,8 @@ impl AgentPanel {
                 thread.title = title.to_string();
             } else if is_current && thread.title == UNTITLED {
                 thread.title = self.title().unwrap_or_else(|| UNTITLED.into());
+            } else if let Some(title) = self.index.title_of(&thread.id).filter(|_| thread.title == UNTITLED) {
+                thread.title = title.to_string();
             } else if is_current {
                 self.thread.title = Some(thread.title.clone());
             }
@@ -722,18 +746,16 @@ impl AgentPanel {
     }
 
     fn list_current_thread(&mut self, cx: &mut Context<Self>) {
-        let (Some(id), Some(title), Some((workspace, _))) = (
-            self.current_thread().map(str::to_string),
-            self.title(),
-            fs::workspace::read(),
-        ) else {
+        let (Some(id), Some(title)) =
+            (self.current_thread().map(str::to_string), self.title())
+        else {
             return;
         };
         let thread = PastThread {
             id,
             agent: self.agent.id.to_string(),
             title,
-            workspace,
+            workspace: fs::workspace::read().map(|(name, _)| name),
             updated: Some(Utc::now()),
         };
         let _ = self.index.touch(thread, self.keeps_threads);
@@ -841,7 +863,10 @@ impl AgentPanel {
                     return;
                 }
                 match chosen {
-                    Ok(config) => this.thread.apply(Update::Config(config)),
+                    Ok(config) => {
+                        this.thread.apply(Update::Config(config));
+                        this.remember_options(cx);
+                    }
                     Err(fault) => this.thread.note_failure(fault.reason().to_string()),
                 }
                 cx.notify();
@@ -893,7 +918,7 @@ impl AgentPanel {
             invocations,
         } = started;
         let connection = running.host.connection.clone();
-        self.logins = running.logins.clone();
+        self.logins = store::logins(&self.agent.id, &running.logins, cx);
         self.keeps_threads = running.host.keeps_threads;
         self.link = Link::Ready(running);
         self.tasks.push(cx.spawn_in(window, async move |this, cx| {
@@ -903,6 +928,7 @@ impl AgentPanel {
             bridge::serve(this, invocations, cx).await;
         }));
         self.refresh_threads(cx);
+        self.refresh_account(cx);
         self.advance(window, cx);
     }
 
@@ -1133,6 +1159,7 @@ impl AgentPanel {
                     connection.respond(id, json!({"outcome": {"outcome": "cancelled"}}));
                 }
             }
+            Incoming::Account(account) => self.account = account,
             Incoming::Closed => {
                 self.link = Link::Failed;
                 self.awaiting_reply = false;

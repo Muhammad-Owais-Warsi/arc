@@ -1,3 +1,5 @@
+mod account;
+mod agent_installs;
 mod approval;
 mod ask;
 mod attachment;
@@ -6,6 +8,7 @@ mod bridge;
 mod catalog;
 mod composing;
 mod connection;
+mod hidden;
 mod history;
 mod install;
 mod launch;
@@ -17,12 +20,14 @@ mod picker;
 mod process;
 #[cfg(windows)]
 mod process_tree;
+mod providers;
 mod redact;
 mod registry;
 mod registry_page;
 mod report;
 mod session;
 mod setup;
+mod signed_in;
 mod store;
 mod terminal;
 mod thread;

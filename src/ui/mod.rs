@@ -15,6 +15,7 @@ pub mod menu;
 pub mod dirty_dot;
 pub mod method_tag;
 pub mod name_prompt;
+pub mod segmented;
 pub mod var_token;
 pub mod var_input;
 
@@ -33,4 +34,5 @@ pub use name_prompt::{NameQuestion, ask_name};
 pub use picker_panel::{
     PICKER_WIDTH, picker_add_button, picker_footer, picker_panel, picker_rows, prepare_picker,
 };
+pub use segmented::segmented;
 pub use tree_row::{panel_title, tree_row};

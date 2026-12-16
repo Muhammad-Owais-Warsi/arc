@@ -55,6 +55,19 @@ impl Listing {
             .into_iter()
             .any(|field| field.to_lowercase().contains(&needle))
     }
+
+    pub fn summary(&self, standing: &str) -> String {
+        let Self { id, name, description, .. } = self;
+        format!("{id} ({name}, {standing}): {description}")
+    }
+
+    pub fn origin(&self) -> String {
+        match &self.source {
+            Source::Download(download) => format!("Downloads {}", download.archive),
+            Source::Package(package) => format!("Installs {} from npm", package.name),
+            Source::Unavailable(reason) => reason.to_string(),
+        }
+    }
 }
 
 #[derive(Deserialize)]

@@ -182,6 +182,7 @@ impl Thread {
             Update::Config(config) => self.config = config,
             Update::Usage(usage) => self.usage = Some(usage),
             Update::Commands(commands) => self.commands = commands,
+            Update::Title(title) if tools::is_instructions(&title) => {}
             Update::Title(title) => self.title = Some(title),
             Update::Prompt { .. } | Update::Ignored => {}
         }

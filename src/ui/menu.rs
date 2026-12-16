@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, ThemeStyled, h_flex, v_fle
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::GhostButton;
 use super::icons::IconName;
 use super::tokens::Tokens;
 
@@ -15,8 +16,10 @@ const KEY_CONTEXT: &str = "PopupMenu";
 const MIN_WIDTH: Rems = rems(11.25);
 const ROW_HEIGHT: Rems = rems(1.4375);
 const HEADING_HEIGHT: Rems = rems(1.5);
+const HEADING_WIDTH: Rems = rems(20.);
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+type StarHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type Builder = Rc<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
 
 enum Entry {
@@ -31,8 +34,14 @@ pub struct MenuItem {
     checked: Option<bool>,
     opens_link: bool,
     shortcut: Option<Box<dyn Action>>,
+    star: Option<Star>,
     is_disabled: bool,
     handler: Handler,
+}
+
+struct Star {
+    is_on: bool,
+    handler: StarHandler,
 }
 
 impl MenuItem {
@@ -46,6 +55,7 @@ impl MenuItem {
             checked: None,
             opens_link: false,
             shortcut: None,
+            star: None,
             is_disabled: false,
             handler: Rc::new(handler),
         }
@@ -73,6 +83,14 @@ impl MenuItem {
 
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    pub fn star(mut self, is_on: bool, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.star = Some(Star {
+            is_on,
+            handler: Rc::new(handler),
+        });
         self
     }
 
@@ -173,6 +191,39 @@ impl Menu {
         window.defer(cx, move |window, cx| handler(window, cx));
     }
 
+    fn toggle_star(&mut self, chosen: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let mut toggled = None;
+        for (ix, entry) in self.entries.iter_mut().enumerate() {
+            if let Entry::Item(MenuItem { star: Some(star), .. }) = entry {
+                star.is_on = ix == chosen && !star.is_on;
+                if ix == chosen {
+                    toggled = Some((star.handler.clone(), star.is_on));
+                }
+            }
+        }
+        if let Some((handler, is_on)) = toggled {
+            handler(is_on, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn render_star(&self, ix: usize, star: &Star, cx: &mut Context<Self>) -> impl IntoElement {
+        let (icon, color, hint) = if star.is_on {
+            (IconName::StarFilled, cx.theme().primary, "Remove as Default")
+        } else {
+            (IconName::Star, cx.theme().muted_foreground, "Make Default")
+        };
+        Button::new(("menu-star", ix))
+            .ghost_on_panel(cx)
+            .xsmall()
+            .icon(Icon::new(icon).text_color(color))
+            .tooltip(hint)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.toggle_star(ix, window, cx);
+            }))
+    }
+
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(focus) = &self.returns_to {
             window.focus(focus, cx);
@@ -236,6 +287,7 @@ impl Menu {
                 )
             })
             .children(shortcut.map(|shortcut| div().pl_4().text_color(muted).child(shortcut)))
+            .children(item.star.as_ref().map(|star| self.render_star(ix, star, cx)))
             .into_any_element()
     }
 }
@@ -265,7 +317,7 @@ impl Render for Menu {
                     .px_1p5()
                     .text_xs()
                     .text_color(muted)
-                    .child(label.clone())
+                    .child(div().max_w(HEADING_WIDTH).truncate().child(label.clone()))
                     .into_any_element(),
                 Entry::Item(item) => self.render_item(ix, item, window, cx),
             })

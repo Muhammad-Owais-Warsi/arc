@@ -250,6 +250,13 @@ pub fn parse_config(holder: &Value) -> Vec<ConfigOption> {
     })
 }
 
+fn without_account(name: &str) -> &str {
+    name.split_once(" / ")
+        .map(|(_, model)| model)
+        .filter(|model| model.contains('/'))
+        .unwrap_or(name)
+}
+
 fn parse_choices(options: Option<&Value>) -> Vec<ConfigChoice> {
     options
         .and_then(Value::as_array)
@@ -259,7 +266,10 @@ fn parse_choices(options: Option<&Value>) -> Vec<ConfigChoice> {
             Some(group) => parse_choices(Some(group)),
             None => text(option, "value")
                 .zip(text(option, "name"))
-                .map(|(value, name)| ConfigChoice { value, name })
+                .map(|(value, name)| ConfigChoice {
+                    value,
+                    name: without_account(&name).to_string(),
+                })
                 .into_iter()
                 .collect(),
         })

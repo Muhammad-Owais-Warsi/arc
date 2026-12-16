@@ -5,7 +5,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::list::Scope;
-use super::model::{ThreadsEvent, ThreadsSidebar};
+use super::model::{NO_WORKSPACE, ThreadsEvent, ThreadsSidebar};
 use crate::actions::agent::{DeleteThread, ToggleThreadHistory};
 use crate::agent::{icon_button, tinted};
 use crate::ui::metrics::tab;
@@ -42,7 +42,7 @@ impl ThreadsSidebar {
         let heading = match self.scope() {
             Scope::Workspace => div()
                 .text_sm()
-                .child(self.workspace().unwrap_or("No workspace").to_string()),
+                .child(self.workspace().unwrap_or(NO_WORKSPACE).to_string()),
             Scope::Everywhere => {
                 let count = self.list().read(cx).delegate().count();
                 let noun = if count == 1 { "thread" } else { "threads" };

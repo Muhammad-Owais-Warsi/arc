@@ -4,6 +4,7 @@ use gpui_kit::*;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
+use super::agent_installs;
 use super::approval::{Outgoing, concerns, host_from_variable, host_of};
 use super::ask::{Approval, Decision};
 use super::panel_model::AgentPanel;
@@ -25,7 +26,7 @@ const AUTH_TAB: usize = 1;
 const HEADERS_TAB: usize = 2;
 const BODY_TAB: usize = 3;
 
-type Reply = Result<String, String>;
+pub(super) type Reply = Result<String, String>;
 
 struct Change {
     tab: Option<usize>,
@@ -72,6 +73,7 @@ async fn run(
             let playground = panel.bring_up(Some(&open.path), window, cx)?;
             Ok(describe(&playground, cx))
         }),
+        ToolRequest::NewTab => on_panel(panel, cx, |panel, window, cx| panel.open_new_tab(window, cx)),
         ToolRequest::CreateRequest(create) => on_panel(panel, cx, |panel, window, cx| {
             panel.create(create, window, cx)
         }),
@@ -89,10 +91,14 @@ async fn run(
         ToolRequest::SwitchEnvironment(switch) => on_panel(panel, cx, |panel, window, cx| {
             panel.switch_environment(&switch.name, window, cx)
         }),
+        ToolRequest::ListAgents => agent_installs::list_agents(panel, cx).await,
+        ToolRequest::InstallAgent(install) => {
+            agent_installs::install_agent(panel, &install.id, cx).await
+        }
     }
 }
 
-fn on_panel<R>(
+pub(super) fn on_panel<R>(
     panel: &WeakEntity<AgentPanel>,
     cx: &mut AsyncWindowContext,
     act: impl FnOnce(&mut AgentPanel, &mut Window, &mut Context<AgentPanel>) -> Result<R, String>,
@@ -216,7 +222,7 @@ fn credentials(mut auth: AuthEdit, current: &RequestFileContent) -> Value {
     })
 }
 
-async fn confirm(
+pub(super) async fn confirm(
     panel: &WeakEntity<AgentPanel>,
     title: String,
     detail: String,
@@ -404,7 +410,7 @@ fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
 }
 
 impl AgentPanel {
-    fn check_working(&self) -> Result<(), String> {
+    pub(super) fn check_working(&self) -> Result<(), String> {
         (self.is_working() && !self.is_winding_down())
             .then_some(())
             .ok_or_else(|| "The user stopped this turn".into())
@@ -524,6 +530,19 @@ impl AgentPanel {
             cx.notify();
         });
         Ok(playground)
+    }
+
+    fn open_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Reply {
+        let focused = window.focused(cx);
+        let id = self
+            .tab_manager()
+            .clone()
+            .update(cx, |tabs, cx| tabs.open_untitled_request(window, cx));
+        self.show_request(id, window, cx)?;
+        if let Some(focused) = focused {
+            focused.focus(window, cx);
+        }
+        Ok(json!({"path": format!("{UNTITLED}{id}"), "saved": false}).to_string())
     }
 
     fn create(

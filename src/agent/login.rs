@@ -46,9 +46,25 @@ impl Login {
             .collect()
     }
 
+    pub fn by_command(program: &str, name: &str, args: &[&str]) -> Self {
+        Self {
+            id: args.join("-"),
+            name: name.to_string(),
+            description: None,
+            means: Means::Terminal {
+                program: Some(program.to_string()),
+                args: args.iter().map(|arg| arg.to_string()).collect(),
+                env: Variables::new(),
+            },
+        }
+    }
+
     fn parse(method: &Value) -> Option<Self> {
         let field = |key: &str| method.get(key).and_then(Value::as_str);
         let id = field("id")?.to_string();
+        if needs_missing_key(method) {
+            return None;
+        }
         let legacy = method.pointer("/_meta/terminal-auth");
         let means = match (field("type"), legacy) {
             (Some("terminal"), _) => terminal(method, None)?,
@@ -83,6 +99,19 @@ impl Login {
         }
         Some(launch)
     }
+}
+
+fn needs_missing_key(method: &Value) -> bool {
+    method
+        .pointer("/_meta/api-key")
+        .is_some_and(|details| !has_key(details.get("provider").and_then(Value::as_str)))
+}
+
+fn has_key(provider: Option<&str>) -> bool {
+    provider.is_some_and(|provider| {
+        let variable = format!("{}_API_KEY", provider.to_ascii_uppercase());
+        std::env::var(variable).is_ok_and(|key| !key.is_empty())
+    })
 }
 
 fn terminal(holder: &Value, program: Option<String>) -> Option<Means> {

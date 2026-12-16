@@ -14,7 +14,7 @@ use crate::dock::tabs::Playground;
 use crate::settings::{AgentServer, AppSettings};
 use crate::ui::metrics::button;
 use crate::ui::tokens::{Tokens, alpha};
-use crate::ui::{GhostButton, IconName};
+use crate::ui::{GhostButton, IconName, segmented};
 
 const TITLE: &str = "ACP Registry";
 const LEARN_MORE: &str = "https://agentclientprotocol.com/get-started/registry";
@@ -100,34 +100,23 @@ impl RegistryPage {
     }
 
     fn render_filters(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let (border, primary) = (cx.theme().border, cx.theme().primary);
-        let hovered = cx.theme().list_hover;
-        h_flex()
-            .flex_none()
-            .items_stretch()
-            .rounded_md()
-            .border_1()
-            .border_color(border)
-            .overflow_hidden()
-            .children(Filter::ALL.into_iter().enumerate().map(|(ix, filter)| {
-                let is_chosen = self.filter == filter;
-                h_flex()
-                    .id(("registry-filter", ix))
-                    .px_3()
-                    .py_1()
-                    .text_sm()
-                    .cursor_pointer()
-                    .when(ix > 0, |this| this.border_l_1().border_color(border))
-                    .map(|this| match is_chosen {
-                        true => this.bg(alpha(primary, TINT)).text_color(primary),
-                        false => this.hover(|this| this.bg(hovered)),
-                    })
-                    .child(filter.label())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.filter = filter;
-                        cx.notify();
-                    }))
-            }))
+        let chosen = Filter::ALL
+            .iter()
+            .position(|filter| *filter == self.filter)
+            .unwrap_or_default();
+        let page = cx.entity().downgrade();
+        segmented(
+            "registry-filter",
+            Filter::ALL.map(Filter::label),
+            chosen,
+            move |ix, _, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    page.filter = Filter::ALL[ix];
+                    cx.notify();
+                });
+            },
+            cx,
+        )
     }
 
     fn shown(&self, cx: &App) -> Vec<Listing> {
@@ -289,7 +278,7 @@ impl RegistryPage {
                     });
                 return h_flex().gap_2().child(again).child(remove).into_any_element();
             }
-            None | Some(Setup::Missing) => button
+            None | Some(Setup::Missing | Setup::Unchosen) => button
                 .custom(install_look(cx))
                 .bg(alpha(cx.theme().primary, TINT))
                 .icon(Icon::new(IconName::Download).xsmall())

@@ -154,6 +154,8 @@ impl Default for PlaygroundSettings {
 pub struct AgentSettings {
     pub favorite_models: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used: Option<String>,
 }
 
@@ -226,7 +228,7 @@ impl Default for AppSettings {
             panel: PanelSettings::default(),
             playground: PlaygroundSettings::default(),
             agent: AgentSettings::default(),
-            agent_servers: BTreeMap::from([("opencode".to_string(), AgentServer::default())]),
+            agent_servers: BTreeMap::new(),
         }
     }
 }

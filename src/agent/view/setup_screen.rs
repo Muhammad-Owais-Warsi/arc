@@ -24,6 +24,20 @@ impl AgentPanel {
         let name = self.agent().name.clone();
         let content = match self.setup() {
             Setup::Ready => return Empty.into_any_element(),
+            Setup::Unchosen => v_flex()
+                .items_center()
+                .gap_3()
+                .child(self.agent().icon.clone().size(LOGO_SIZE).text_color(muted))
+                .child(div().text_sm().child("No agent installed"))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_center()
+                        .text_color(muted)
+                        .child("Install one to build, send and debug requests by chatting."),
+                )
+                .child(browse_button().primary())
+                .into_any_element(),
             Setup::Installing(version) => div()
                 .text_sm()
                 .text_color(muted)
@@ -45,7 +59,7 @@ impl AgentPanel {
                                 .label("Install")
                                 .on_click(cx.listener(|this, _, _, cx| this.install_agent(cx))),
                         )
-                        .child(browse_button()),
+                        .child(browse_button().outline()),
                 )
                 .into_any_element(),
             Setup::Failed(reason) => v_flex()
@@ -92,10 +106,10 @@ impl AgentPanel {
         let danger = cx.theme().danger;
         let primary = cx.theme().primary;
         match &trouble.problem {
-            Problem::LoggingIn => callout(
+            Problem::Waiting(errand) => callout(
                 IconName::Info,
                 primary,
-                format!("Logging in to {name}…"),
+                errand.title(&name),
                 cx,
             )
             .child(
@@ -120,7 +134,7 @@ impl AgentPanel {
                     .enumerate()
                     .map(|(ix, login)| self.render_login(ix, login, cx))
                     .collect();
-                callout(IconName::Info, primary, format!("Log in to {name}"), cx)
+                callout(IconName::Info, primary, format!("Sign in to {name}"), cx)
                     .child(reason_text(reason, cx))
                     .child(
                         h_flex()
@@ -207,9 +221,8 @@ impl AgentPanel {
     }
 }
 
-fn browse_button() -> impl IntoElement {
+fn browse_button() -> Button {
     Button::new("agent-browse")
-        .outline()
         .small()
         .label("Browse Agents")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenAgentRegistry), cx))

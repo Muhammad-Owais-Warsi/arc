@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 
-use super::catalog::{Agent, DEFAULT_AGENT, Habits, LOCAL_AGENTS};
+use super::catalog::{Agent, Habits, LOCAL_AGENTS, NO_AGENT, SavedAccount};
 use super::install;
+use super::login::Login;
 use super::launch::{Installed, Launch, find_program, search_path};
 use super::registry::{self, Listing, REGISTRY_URL};
 use crate::fs;
@@ -30,6 +31,7 @@ pub enum Catalogue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Setup {
+    Unchosen,
     Ready,
     Missing,
     Installing(String),
@@ -114,6 +116,9 @@ impl AgentStore {
     }
 
     pub fn agent(&self, id: &str, cx: &App) -> Agent {
+        if id == NO_AGENT {
+            return Agent::nobody();
+        }
         let habits = Habits::of(id);
         let name = match AppSettings::global(cx).agent_servers.get(id) {
             Some(AgentServer::Custom { .. }) => id.to_string(),
@@ -150,6 +155,9 @@ impl AgentStore {
     }
 
     pub fn setup(&self, id: &str, cx: &App) -> Setup {
+        if id == NO_AGENT {
+            return Setup::Unchosen;
+        }
         if let Some(version) = self.installing.get(id) {
             return Setup::Installing(version.clone());
         }
@@ -267,7 +275,9 @@ impl AgentStore {
             return;
         }
         self.failures.remove(id);
-        AppSettings::global_mut(cx).agent_servers.remove(id);
+        let settings = AppSettings::global_mut(cx);
+        settings.agent_servers.remove(id);
+        settings.agent.default.take_if(|default| default == id);
         AppSettings::save(cx);
         if registry::is_folder_name(id) {
             let folder = agent_folder(id);
@@ -288,11 +298,10 @@ pub fn is_added(id: &str, cx: &App) -> bool {
 pub fn remembered_agent(cx: &App) -> String {
     let settings = AppSettings::global(cx);
     let added = &settings.agent_servers;
-    settings
-        .agent
-        .last_used
-        .as_ref()
-        .filter(|id| added.contains_key(*id))
+    [&settings.agent.default, &settings.agent.last_used]
+        .into_iter()
+        .flatten()
+        .find(|id| added.contains_key(*id))
         .cloned()
         .unwrap_or_else(|| first_ready_agent(cx))
 }
@@ -300,14 +309,21 @@ pub fn remembered_agent(cx: &App) -> String {
 fn first_ready_agent(cx: &App) -> String {
     let added = &AppSettings::global(cx).agent_servers;
     added
-        .get_key_value(DEFAULT_AGENT)
-        .into_iter()
-        .chain(added)
-        .map(|(id, _)| id)
+        .keys()
         .find(|id| locate(id, cx).is_some())
         .or_else(|| added.keys().next())
         .cloned()
-        .unwrap_or_else(|| DEFAULT_AGENT.into())
+        .unwrap_or_else(|| NO_AGENT.into())
+}
+
+pub fn default_agent(cx: &App) -> Option<String> {
+    let default = AppSettings::global(cx).agent.default.clone();
+    default.filter(|id| is_added(id, cx))
+}
+
+pub fn set_default_agent(id: Option<String>, cx: &mut App) {
+    AppSettings::global_mut(cx).agent.default = id;
+    AppSettings::save(cx);
 }
 
 pub fn remember_agent(id: &str, cx: &mut App) {
@@ -338,16 +354,39 @@ pub fn can_delete(id: &str, cx: &App) -> bool {
     deleting_args(id, cx).is_some()
 }
 
-fn deleting_args(id: &str, cx: &App) -> Option<&'static [&'static str]> {
-    match AppSettings::global(cx).agent_servers.get(id)? {
+fn habits(id: &str, cx: &App) -> Option<&'static Habits> {
+    Some(match AppSettings::global(cx).agent_servers.get(id)? {
         AgentServer::Custom { command, .. } => Habits::of_program(command),
         AgentServer::Registry { .. } => Habits::of(id),
-    }
-    .delete_thread
+    })
+}
+
+fn deleting_args(id: &str, cx: &App) -> Option<&'static [&'static str]> {
+    habits(id, cx)?.delete_thread
+}
+
+pub fn logins(id: &str, offered: &[Login], cx: &App) -> Vec<Login> {
+    let known = habits(id, cx).map(Habits::logins).unwrap_or_default();
+    if known.is_empty() { offered.to_vec() } else { known }
+}
+
+pub fn logouts(id: &str, cx: &App) -> Vec<Login> {
+    habits(id, cx).map(Habits::logouts).unwrap_or_default()
 }
 
 pub fn deleting_launch(id: &str, cx: &App) -> Option<Launch> {
-    let args = deleting_args(id, cx)?;
+    launch_with(deleting_args(id, cx)?, id, cx)
+}
+
+pub fn saved_account(id: &str, cx: &App) -> Option<SavedAccount> {
+    habits(id, cx)?.saved_account
+}
+
+pub fn listing_providers(id: &str, cx: &App) -> Option<Launch> {
+    launch_with(habits(id, cx)?.list_providers?, id, cx)
+}
+
+fn launch_with(args: &[&str], id: &str, cx: &App) -> Option<Launch> {
     let mut launch = locate(id, cx)?;
     launch.args = args.iter().map(|arg| arg.to_string()).collect();
     Some(launch)

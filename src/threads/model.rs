@@ -5,6 +5,8 @@ use gpui_kit::*;
 use super::list::{Activity, Scope, ThreadList};
 use crate::agent::{AgentPanel, AgentStore, PastThread, TitleEdit, can_delete};
 
+pub const NO_WORKSPACE: &str = "No workspace";
+
 pub enum ThreadsEvent {
     OpenThread(PastThread),
     NewThread,
@@ -199,20 +201,20 @@ impl ThreadsSidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !can_delete(&thread.agent, cx) {
-            return;
-        }
         let agent = self.agent.clone();
         let store = AgentStore::global(cx);
         let keeper = store.read(cx).agent(&thread.agent, cx).name;
+        let title = &thread.title;
+        let consequence = if can_delete(&thread.agent, cx) {
+            format!("“{title}” will be permanently deleted from {keeper}. This can't be undone.")
+        } else {
+            format!("“{title}” will be removed from Arc for good. {keeper} keeps its own copy, because it has no way to delete one.")
+        };
         crate::ui::confirm(
             window,
             cx,
             "Delete this thread?",
-            format!(
-                "“{}” will be permanently deleted from {keeper}. This can't be undone.",
-                thread.title
-            ),
+            consequence,
             "Delete Thread",
             move |_, cx| {
                 agent.update(cx, |agent, cx| agent.delete_thread(thread.clone(), cx));
@@ -259,7 +261,7 @@ impl ThreadsSidebar {
             .iter()
             .filter(|thread| {
                 self.scope == Scope::Everywhere
-                    || Some(thread.workspace.as_str()) == self.workspace()
+                    || thread.workspace.as_deref() == self.workspace()
             })
             .collect();
         let notice = if in_scope.is_empty() {

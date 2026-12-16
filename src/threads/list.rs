@@ -5,10 +5,10 @@ use gpui_kit::component::{ActiveTheme, Sizable, IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::model::ThreadsSidebar;
+use super::model::{NO_WORKSPACE, ThreadsSidebar};
 use crate::actions::agent::DeleteThread;
 use crate::agent::{
-    AgentStore, PastThread, Period, can_delete, icon_button, icon_button_with, title_field,
+    AgentStore, PastThread, Period, icon_button, icon_button_with, title_field,
     working_dots,
 };
 use crate::ui::IconName;
@@ -207,29 +207,30 @@ impl ThreadList {
                         });
                     }),
             )
-            .when(can_delete(&thread.agent, cx), |this| {
-                this.child(
-                    icon_button_with(
-                        "thread-delete",
-                        IconName::Trash,
-                        "Delete Thread",
-                        |hint| hint.action(&DeleteThread, Some("ThreadsSidebar")),
-                        cx,
-                    )
-                    .ghost_on_row(cx)
-                    .on_click(move |_, window, cx| {
-                        cx.stop_propagation();
-                        let _ = delete.update(cx, |sidebar, cx| {
-                            sidebar.confirm_delete(deleted.clone(), window, cx);
-                        });
-                    }),
+            .child(
+                icon_button_with(
+                    "thread-delete",
+                    IconName::Trash,
+                    "Delete Thread",
+                    |hint| hint.action(&DeleteThread, Some("ThreadsSidebar")),
+                    cx,
                 )
-            })
+                .ghost_on_row(cx)
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    let _ = delete.update(cx, |sidebar, cx| {
+                        sidebar.confirm_delete(deleted.clone(), window, cx);
+                    });
+                }),
+            )
     }
 
     fn details(&self, thread: &PastThread, cx: &App) -> Div {
         let age = thread.age(Utc::now());
-        let place = (self.scope == Scope::Everywhere).then(|| thread.workspace.clone());
+        let place = (self.scope == Scope::Everywhere).then(|| {
+            let workspace = thread.workspace.as_deref().unwrap_or(NO_WORKSPACE);
+            workspace.to_string()
+        });
         h_flex()
             .gap_2()
             .text_xs()

@@ -23,6 +23,7 @@ mod settings;
 mod stress;
 mod tab_manager;
 mod theme;
+mod theme_choice;
 mod threads;
 mod titlebar;
 mod toast;
@@ -226,6 +227,9 @@ impl ApiClient {
             window.focus(&this.focus_handle, cx);
         })
         .detach();
+        theme_choice::follow_system(cx);
+        cx.observe_window_appearance(window, |_, _, cx| theme_choice::follow_system(cx))
+            .detach();
         self.tab_manager.update(cx, |tabs, cx| {
             tabs.seed_empty_center(window, cx);
             tabs.install_close_hook(cx);
@@ -310,7 +314,7 @@ impl ApiClient {
                 ThreadsEvent::NewThread => {
                     this.show_agent_panel(window, cx);
                     this.agent_panel
-                        .update(cx, |agent, cx| agent.new_thread(window, cx));
+                        .update(cx, |agent, cx| agent.new_default_thread(window, cx));
                 }
                 ThreadsEvent::ChooseWorkspace => this
                     .titlebar
@@ -363,7 +367,7 @@ impl ApiClient {
         if let Some(thread) = self
             .pending_thread
             .take()
-            .filter(|thread| thread.workspace == name)
+            .filter(|thread| thread.workspace.as_ref() == Some(&name))
         {
             self.reopen_thread(thread, window, cx);
         }
@@ -400,7 +404,10 @@ impl ApiClient {
         }
 
         self.tab_manager
-            .update(cx, |tabs, cx| tabs.open_welcome_tab(window, cx));
+            .update(cx, |tabs, cx| {
+                tabs.open_welcome_tab(window, cx);
+                tabs.focus_active_tab(window, cx);
+            });
     }
 
     fn footer_event_handler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -504,25 +511,27 @@ impl ApiClient {
     }
 
     fn open_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
-        if self.threads.read(cx).workspace() == Some(thread.workspace.as_str()) {
+        let current = self.threads.read(cx).workspace();
+        let elsewhere = thread
+            .workspace
+            .clone()
+            .filter(|workspace| current != Some(workspace.as_str()));
+        let Some(workspace) = elsewhere else {
             self.reopen_thread(thread, window, cx);
-        } else {
-            let workspace = thread.workspace.clone();
-            self.leave_for(
-                &workspace,
-                move |client, window, cx| client.follow_thread(thread.clone(), window, cx),
-                window,
-                cx,
-            );
-        }
-    }
-
-    fn follow_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
-        let workspace = thread.workspace.clone();
-        self.pending_thread = Some(thread);
-        self.titlebar.update(cx, |titlebar, cx| {
-            titlebar.switch_workspace_named(&workspace, window, cx);
-        });
+            return;
+        };
+        let destination = workspace.clone();
+        self.leave_for(
+            &workspace,
+            move |client, window, cx| {
+                client.pending_thread = Some(thread.clone());
+                client.titlebar.update(cx, |titlebar, cx| {
+                    titlebar.switch_workspace_named(&destination, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
     }
 
     fn reopen_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
@@ -559,7 +568,7 @@ impl ApiClient {
 
     pub fn reapply_settings(&mut self, cx: &mut Context<Self>) {
         let settings = AppSettings::global(cx).clone();
-        crate::theme::apply_theme(&settings.theme.name, cx);
+        theme_choice::reapply(cx);
         Theme::update(cx, |theme| {
             theme.font_family = settings.font.family.clone().into();
             theme.mono_font_family = settings.font.buffer_family.clone().into();

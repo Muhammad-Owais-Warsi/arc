@@ -38,7 +38,7 @@ impl ToastRoot {
     fn anchor_for(variant: ToastVariant) -> Anchor {
         match variant {
             ToastVariant::Error => Anchor::BottomRight,
-            ToastVariant::Success => Anchor::BottomCenter,
+            ToastVariant::Success | ToastVariant::Info => Anchor::BottomCenter,
         }
     }
 
@@ -170,6 +170,7 @@ impl ToastRoot {
                     .when_some(Some(data), |el, data| {
                         let toast = match data.variant {
                             ToastVariant::Success => Toast::success(data.message.clone()),
+                            ToastVariant::Info => Toast::info(data.message.clone()),
                             ToastVariant::Error => Toast::error(data.message.clone()),
                         }
                         .detail(data.detail.clone())

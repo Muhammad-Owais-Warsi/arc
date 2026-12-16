@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
+use super::account::Account;
 use super::connection::{Connection, Fault, Incoming};
 use super::history::{PastThread, newest_first, parse_threads};
 use super::launch::Launch;
@@ -39,6 +40,8 @@ pub struct Identity {
 pub struct Running {
     pub host: Host,
     pub logins: Vec<Login>,
+    pub can_log_out: bool,
+    pub reports_account: bool,
     _process: AgentProcess,
     _server: ToolServer,
 }
@@ -94,6 +97,8 @@ impl Running {
             running: Self {
                 host,
                 logins: Login::parse_all(&abilities),
+                can_log_out: is_declared(&abilities, "/agentCapabilities/auth/logout"),
+                reports_account: is_declared(&abilities, "/agentCapabilities/auth/status"),
                 _process: process,
                 _server: server,
             },
@@ -176,6 +181,15 @@ impl Host {
             .map(|_| ())
     }
 
+    pub async fn log_out(self) -> Result<(), Fault> {
+        self.ask("logout", json!({})).await.map(|_| ())
+    }
+
+    pub async fn account(self) -> Option<Account> {
+        let status = self.ask("auth/status", json!({})).await.ok()?;
+        Account::from_status(&status)
+    }
+
     async fn greet(&self) -> Result<Value, Fault> {
         self.ask(
             "initialize",
@@ -223,6 +237,10 @@ fn offers(abilities: &Value, path: &str) -> bool {
     abilities
         .pointer(path)
         .is_some_and(|ability| !ability.is_null() && ability != false)
+}
+
+fn is_declared(abilities: &Value, path: &str) -> bool {
+    abilities.pointer(path).is_some_and(Value::is_object)
 }
 
 pub async fn prompt(

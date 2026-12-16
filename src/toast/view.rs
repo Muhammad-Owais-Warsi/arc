@@ -9,6 +9,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy)]
 pub enum ToastVariant {
     Success,
+    Info,
     Error,
 }
 
@@ -53,6 +54,18 @@ impl Toast {
             on_close: None,
         }
     }
+
+    pub fn info(msg: impl Into<SharedString>) -> Self {
+        Self {
+            variant: ToastVariant::Info,
+            message: msg.into(),
+            detail: None,
+            action: None,
+            on_action: None,
+            on_close: None,
+        }
+    }
+
     pub fn error(msg: impl Into<SharedString>) -> Self {
         Self {
             variant: ToastVariant::Error,
@@ -92,6 +105,7 @@ impl RenderOnce for Toast {
         let hover_fill = theme.accent;
         let (icon, icon_color) = match self.variant {
             ToastVariant::Success => (IconName::CircleCheck, theme.success),
+            ToastVariant::Info => (IconName::Info, theme.primary),
             ToastVariant::Error => (IconName::CircleX, theme.danger),
         };
         let on_close = self.on_close.clone();

@@ -12,19 +12,21 @@ pub enum ToolKind {
     Delete,
     Send,
     Switch,
+    Install,
     Other,
 }
 
 fn kind_of(name: &str) -> ToolKind {
     match name {
-        "list_requests" | "read_response" => ToolKind::Look,
-        "open_request" => ToolKind::Open,
+        "list_requests" | "read_response" | "list_agents" => ToolKind::Look,
+        "open_request" | "new_tab" => ToolKind::Open,
         "create_request" | "create_folder" => ToolKind::Create,
         "save_request" => ToolKind::Save,
         "delete_request" => ToolKind::Delete,
         "edit_request" => ToolKind::Edit,
         "send_request" => ToolKind::Send,
         "switch_environment" => ToolKind::Switch,
+        "install_agent" => ToolKind::Install,
         _ => ToolKind::Other,
     }
 }
@@ -34,18 +36,25 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
     let kind = kind_of(name);
     let verb = match name {
         "list_requests" => "Look through requests".to_string(),
+        "list_agents" => "Look through agents".to_string(),
         "read_response" => "Read response".to_string(),
         "switch_environment" => "Switch to".to_string(),
         "create_folder" => "Create folder".to_string(),
+        "new_tab" => "Open a new tab".to_string(),
         _ if kind == ToolKind::Other => title.to_string(),
         _ => name.split('_').next().map(capitalized).unwrap_or_default(),
     };
+    let subject_keys: &[&str] = match kind {
+        ToolKind::Install => &["id"],
+        _ => &["path", "name"],
+    };
     let subject = input
-        .and_then(|input| input.get("path").or_else(|| input.get("name")))
+        .and_then(|input| subject_keys.iter().find_map(|key| input.get(key)))
         .and_then(Value::as_str)
         .unwrap_or(match kind {
             ToolKind::Look | ToolKind::Switch | ToolKind::Other => "",
-            _ if name == "create_folder" => "",
+            ToolKind::Install => "agent",
+            _ if matches!(name, "create_folder" | "new_tab") => "",
             _ => "request",
         });
     (kind, format!("{verb} {subject}").trim().to_string())

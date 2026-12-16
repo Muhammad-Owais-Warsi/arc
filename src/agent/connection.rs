@@ -7,6 +7,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 
+use super::account::Account;
 use super::wire::{Permission, Update, parse_permission, parse_update};
 
 const METHOD_NOT_FOUND: i64 = -32601;
@@ -76,6 +77,7 @@ pub enum Incoming {
         id: Value,
         request: Permission,
     },
+    Account(Option<Account>),
     Closed,
 }
 
@@ -187,6 +189,9 @@ fn dispatch(
         (Some("session/update"), _) => {
             let update = parse_update(params.get("update").unwrap_or(&Value::Null));
             let _ = events.send(Incoming::Update { session, update });
+        }
+        (Some("auth/status_update"), None) => {
+            let _ = events.send(Incoming::Account(Account::from_status(&params)));
         }
         (Some("session/request_permission"), Some(id)) => {
             let request = parse_permission(&params);

@@ -235,3 +235,17 @@ fn the_users_own_words_are_not_repeated_while_a_turn_is_live() {
     thread.apply(replayed("a", words("hello")));
     assert_eq!(thread.entries.len(), 1);
 }
+
+#[test]
+fn model_names_leave_out_the_account_they_belong_to() {
+    let config = parse_config(&json!({"configOptions": [{
+        "id": "model", "name": "Model", "currentValue": "a",
+        "options": [
+            {"value": "a", "name": "me@example.com / OpenCode/Big Pickle"},
+            {"value": "b", "name": "OpenCode/Big Pickle"},
+            {"value": "c", "name": "Fast / Cheap"},
+        ]
+    }]}));
+    let names: Vec<&str> = config[0].choices.iter().map(|choice| choice.name.as_str()).collect();
+    assert_eq!(names, ["OpenCode/Big Pickle", "OpenCode/Big Pickle", "Fast / Cheap"]);
+}

@@ -15,6 +15,7 @@ pub mod arc {
             DockEnvPanelRight,
             DockAgentPanelLeft,
             DockAgentPanelRight,
+            FinishSetup,
             OpenSettings,
             OpenWorkspace,
             OpenSettingsFile,

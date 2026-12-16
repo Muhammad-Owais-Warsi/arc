@@ -1,3 +1,5 @@
+#[path = "../src/agent/account.rs"]
+mod account;
 #[path = "../src/agent/connection.rs"]
 mod connection;
 #[path = "../src/agent/tool_label.rs"]
@@ -53,6 +55,8 @@ fn labels_read_like_sentences() {
     assert_eq!(label("arc_switch_environment", json!({"name": "Prod"})), "Switch to Prod");
     assert_eq!(label("arc_create_folder", json!({"name": "Open"})), "Create folder Open");
     assert_eq!(label("arc_delete_request", json!({"path": "Users/List"})), "Delete Users/List");
+    assert_eq!(label("arc_list_agents", json!({})), "Look through agents");
+    assert_eq!(label("arc_install_agent", json!({"id": "codex-acp"})), "Install codex-acp");
     assert_eq!(label("webfetch", json!({})), "webfetch");
 }
 
@@ -115,4 +119,10 @@ async fn the_agent_connection_answers_fails_and_closes() {
     assert_eq!(connection.request("b", json!({})).await, Err("nope".into()));
     assert!(connection.request("c", json!({})).await.is_err());
     assert!(matches!(incoming.recv().await, Some(Incoming::Closed)));
+}
+
+#[test]
+fn a_new_tab_needs_no_name_or_folder() {
+    assert_eq!(parse("new_tab", json!({})), Ok(ToolRequest::NewTab));
+    assert_eq!(describe("arc_new_tab", None).1, "Open a new tab");
 }

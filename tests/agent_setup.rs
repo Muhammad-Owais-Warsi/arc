@@ -7,13 +7,16 @@ mod fs {
 
 #[path = "../src/agent"]
 mod agent {
+    pub mod account;
     pub mod autonomy;
     pub mod history;
     pub mod install;
     pub mod launch;
+    pub mod providers;
     pub mod login;
     pub mod registry;
     pub mod thread_index;
+    pub mod tools;
     pub mod wire;
 }
 
@@ -22,6 +25,8 @@ use std::path::{Path, PathBuf};
 use agent::autonomy::unattended;
 use agent::history::PastThread;
 use agent::install::{entry_script, install};
+use agent::account::Account;
+use agent::providers;
 use agent::launch::{Installed, Launch, find_program};
 use agent::login::{Login, Means, as_text};
 use agent::registry::{Download, Listing, Source, Variables, parse};
@@ -99,6 +104,17 @@ fn links_that_are_not_web_pages_are_dropped() {
 }
 
 #[test]
+fn an_install_says_where_the_software_comes_from() {
+    let found = registry(vec![
+        agent("a", binary("https://a.test/a.zip", "a.exe")),
+        agent("b", json!({"npx": {"package": "@b/b@1.0.0"}})),
+    ]);
+    assert_eq!(found[0].origin(), "Downloads https://a.test/a.zip");
+    assert_eq!(found[1].origin(), "Installs @b/b@1.0.0 from npm");
+    assert_eq!(found[0].summary("installed"), "a (a, installed): ");
+}
+
+#[test]
 fn search_looks_at_the_name_id_and_description() {
     let mut entry = agent("kilo", json!({}));
     entry["description"] = json!("Open source coding");
@@ -132,6 +148,57 @@ fn login_commands_run_the_same_program_arc_connects_to() {
     assert_eq!(new.env.get("LOGIN").map(String::as_str), Some("1"));
     assert_eq!(logins[2].means, Means::Protocol);
     assert_eq!(logins[2].launch(&launch()), None);
+}
+
+#[test]
+fn a_known_sign_in_runs_its_own_command_instead_of_the_chat() {
+    let login = Login::by_command("opencode", "Sign in", &["console", "login"]);
+    let sign_in = login.launch(&launch()).unwrap();
+    assert_eq!(sign_in.program, Path::new("C:/tools/opencode.exe"));
+    assert_eq!(as_text(&sign_in), "opencode console login");
+}
+
+#[test]
+fn a_login_that_only_works_with_a_missing_key_is_left_out() {
+    let logins = Login::parse_all(&json!({"authMethods": [
+        {"id": "api-key", "name": "API Key", "_meta": {"api-key": {"provider": "nobody"}}},
+        {"id": "chat-gpt", "name": "ChatGPT"},
+    ]}));
+    let names: Vec<&str> = logins.iter().map(|login| login.name.as_str()).collect();
+    assert_eq!(names, ["ChatGPT"]);
+}
+
+#[test]
+fn the_provider_that_was_disconnected_is_named() {
+    let before = providers::parse(
+        "\u{1b}[90m┌\u{1b}[39m  Credentials\n\u{1b}[34m●\u{1b}[39m  GitHub Copilot \u{1b}[90moauth\u{1b}[0m\n\u{1b}[34m●\u{1b}[39m  OpenAI \u{1b}[90mapi\n└  2 credentials",
+    );
+    assert_eq!(before, ["GitHub Copilot", "OpenAI"]);
+    let after = providers::parse("●  OpenAI api\n└  1 credentials");
+    let change = providers::Change::between(&before, &after);
+    assert_eq!(change.disconnected, ["GitHub Copilot"]);
+    assert!(change.connected.is_empty());
+}
+
+#[test]
+fn the_account_is_described_in_plain_words() {
+    let lines = |status: Value| Account::from_status(&status).map(|account| account.lines);
+    assert_eq!(
+        lines(json!({"state": "authenticated", "accounts": [
+            {"label": "Old"}, {"label": "ChatGPT Plus", "active": true, "email": "me@example.com"},
+        ]})),
+        Some(vec!["Signed in as me@example.com".into(), "ChatGPT Plus".into()])
+    );
+    assert_eq!(
+        lines(json!({"state": "authenticated", "accounts": [{"label": "ChatGPT Plus"}]})),
+        Some(vec!["Signed in with ChatGPT Plus".into()])
+    );
+    assert_eq!(lines(json!({"state": "unauthenticated"})), Some(vec!["Not signed in".into()]));
+    assert_eq!(lines(json!({"state": "unknown"})), None);
+    let saved = "// managed\n{\"lastLoggedInUser\": {\"login\": \"octocat\"}}";
+    let account = Account::from_settings(saved, "/lastLoggedInUser/login").unwrap();
+    assert_eq!(account.lines, ["Signed in as octocat"]);
+    assert_eq!(Account::from_settings("{}", "/lastLoggedInUser/login"), None);
 }
 
 #[test]
@@ -173,7 +240,7 @@ fn thread(id: &str, agent: &str, minute: u32) -> PastThread {
         id: id.into(),
         agent: agent.into(),
         title: id.into(),
-        workspace: "Demo".into(),
+        workspace: Some("Demo".into()),
         updated: format!("2026-12-16T10:{minute:02}:00Z").parse().ok(),
     }
 }
@@ -205,6 +272,15 @@ fn the_open_thread_stays_listed_and_short_lived_ones_are_not_saved() {
     index.absorb("a", vec![thread("old", "a", 1)], Some("open")).unwrap();
     assert_eq!(ids(&index), ["open", "old"]);
     assert_eq!(ids(&ThreadIndex::load(path, |workspace| workspace == "Other")), Vec::<&str>::new());
+}
+
+#[test]
+fn threads_without_a_workspace_are_kept() {
+    let path = scratch("homeless").join("threads.json");
+    let mut index = ThreadIndex::load(path.clone(), |_| true);
+    index.touch(thread("demo", "a", 1), true).unwrap();
+    index.touch(PastThread { workspace: None, ..thread("first", "a", 2) }, true).unwrap();
+    assert_eq!(ids(&ThreadIndex::load(path, |_| false)), ["first"]);
 }
 
 #[test]

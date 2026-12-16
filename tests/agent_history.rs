@@ -1,5 +1,8 @@
 #[path = "../src/agent/history.rs"]
 mod history;
+#[path = "../src/agent/tools.rs"]
+#[allow(dead_code)]
+mod tools;
 
 use std::path::Path;
 
@@ -14,6 +17,14 @@ fn parse_threads(mut page: Value) -> Vec<PastThread> {
         }
     }
     history::parse_threads(&page, Path::new("/arc/.agent"), "opencode")
+}
+
+#[test]
+fn arcs_own_instructions_are_never_shown_as_a_title() {
+    let threads = parse_threads(json!({"sessions": [
+        {"sessionId": "copilot", "title": &tools::INSTRUCTIONS[..80], "updatedAt": "2026-12-15T11:09:00.000Z"},
+    ]}));
+    assert_eq!(threads[0].title, history::UNTITLED);
 }
 
 #[test]
@@ -71,15 +82,18 @@ fn ages_read_naturally() {
 }
 
 #[test]
-fn only_threads_started_from_an_arc_workspace_are_listed() {
+fn only_threads_started_from_arc_are_listed() {
     let threads = parse_threads(json!({"sessions": [
         {"sessionId": "a", "title": "ours", "cwd": "/arc/.agent/Shop API"},
-        {"sessionId": "b", "title": "before workspaces", "cwd": "/arc/.agent"},
+        {"sessionId": "b", "title": "no workspace yet", "cwd": "/arc/.agent"},
         {"sessionId": "c", "title": "deeper", "cwd": "/arc/.agent/Demo/inner"},
         {"sessionId": "d", "title": "someone else's project", "cwd": "/code/site"},
     ]}));
-    assert_eq!(threads.len(), 1);
-    assert_eq!(threads[0].workspace, "Shop API");
+    let places: Vec<(&str, Option<&str>)> = threads
+        .iter()
+        .map(|thread| (thread.id.as_str(), thread.workspace.as_deref()))
+        .collect();
+    assert_eq!(places, [("a", Some("Shop API")), ("b", None)]);
 }
 
 #[test]

@@ -3,15 +3,19 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::actions::arc::{
-    CreateWorkspace, OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
+    CreateWorkspace, FinishSetup, OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
     ToggleThreads,
 };
+use super::setup::{SETUP_CONTEXT, SetupPage};
 use crate::dock::tabs::Playground;
 use crate::file_panel::FilePanel;
+use crate::fs::first_run;
 use crate::tab_manager::actions::NewRequestTab;
+use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::{GhostButton, IconName};
 
 const COLUMN_WIDTH: Rems = rems(32.);
@@ -41,6 +45,7 @@ impl Entry {
 pub struct WelcomeScreen {
     focus: FocusHandle,
     workspaces: Vec<String>,
+    setup: Option<SetupPage>,
 }
 
 impl WelcomeScreen {
@@ -48,6 +53,7 @@ impl WelcomeScreen {
         Self {
             focus: cx.focus_handle(),
             workspaces: Vec::new(),
+            setup: None,
         }
     }
 
@@ -57,6 +63,24 @@ impl WelcomeScreen {
             .map(|(name, _)| name)
             .take(WORKSPACE_LIMIT)
             .collect();
+        let needs_setup = self.workspaces.is_empty() && !first_run::is_finished();
+        self.setup = needs_setup.then(|| SetupPage::new(cx));
+        cx.notify();
+    }
+
+    fn finish_setup(&mut self, _: &FinishSetup, window: &mut Window, cx: &mut Context<Self>) {
+        if self.setup.take().is_none() {
+            return;
+        }
+        if let Err(err) = first_run::finish() {
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Error,
+                "Could not save your setup".into(),
+                err.to_string().into(),
+            );
+        }
+        window.focus(&self.focus, cx);
         cx.notify();
     }
 
@@ -68,31 +92,6 @@ impl WelcomeScreen {
         }
         cx.stop_propagation();
         cx.notify();
-    }
-
-    fn render_title(cx: &App) -> impl IntoElement {
-        h_flex()
-            .w_full()
-            .justify_center()
-            .mb_4()
-            .gap_4()
-            .child(
-                Icon::new(IconName::Arc)
-                    .size(LOGO_SIZE)
-                    .flex_none()
-                    .text_color(cx.theme().foreground),
-            )
-            .child(
-                v_flex()
-                    .child(div().text_2xl().font_medium().child("Welcome to Arc"))
-                    .child(
-                        div()
-                            .text_xs()
-                            .italic()
-                            .text_color(cx.theme().muted_foreground)
-                            .child("The API client your agent can drive"),
-                    ),
-            )
     }
 
     fn render_second_section(&self, window: &Window, cx: &App) -> impl IntoElement {
@@ -111,6 +110,28 @@ impl WelcomeScreen {
             .collect();
         render_section("Workspaces", entries, window, cx)
     }
+}
+
+pub(super) fn render_brand(cx: &App) -> Div {
+    h_flex()
+        .gap_4()
+        .child(
+            Icon::new(IconName::Arc)
+                .size(LOGO_SIZE)
+                .flex_none()
+                .text_color(cx.theme().foreground),
+        )
+        .child(
+            v_flex()
+                .child(div().text_2xl().font_medium().child("Welcome to Arc"))
+                .child(
+                    div()
+                        .text_xs()
+                        .italic()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("The API client your agent can drive"),
+                ),
+        )
 }
 
 fn render_section(title: &str, entries: Vec<Entry>, window: &Window, cx: &App) -> Div {
@@ -255,8 +276,8 @@ impl Playground for WelcomeScreen {
     }
 }
 
-impl Render for WelcomeScreen {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl WelcomeScreen {
+    fn render_start(&self, window: &Window, cx: &App) -> Div {
         let workspace = if self.workspaces.is_empty() {
             Entry::new(IconName::FolderPlus, "Create Workspace", CreateWorkspace)
         } else {
@@ -267,24 +288,32 @@ impl Render for WelcomeScreen {
             workspace,
             Entry::new(IconName::Clock, "Browse Threads", ToggleThreads),
         ];
+        v_flex()
+            .w_full()
+            .max_w(COLUMN_WIDTH)
+            .p_8()
+            .gap_6()
+            .child(h_flex().w_full().justify_center().mb_4().child(render_brand(cx)))
+            .child(render_section("Get Started", starters, window, cx))
+            .child(self.render_second_section(window, cx))
+            .child(render_agent_card(window, cx))
+    }
+}
+
+impl Render for WelcomeScreen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = match &self.setup {
+            Some(setup) => setup.render(window, cx),
+            None => self.render_start(window, cx),
+        };
         div()
             .size_full()
+            .when(self.setup.is_some(), |this| this.key_context(SETUP_CONTEXT))
             .track_focus(&self.focus)
+            .on_action(cx.listener(Self::finish_setup))
             .on_key_down(cx.listener(Self::step_focus))
             .text_color(cx.theme().foreground)
             .overflow_y_scrollbar()
-            .child(
-                h_flex().min_h_full().justify_center().child(
-                    v_flex()
-                        .w_full()
-                        .max_w(COLUMN_WIDTH)
-                        .p_8()
-                        .gap_6()
-                        .child(Self::render_title(cx))
-                        .child(render_section("Get Started", starters, window, cx))
-                        .child(self.render_second_section(window, cx))
-                        .child(render_agent_card(window, cx)),
-                ),
-            )
+            .child(h_flex().min_h_full().justify_center().child(page))
     }
 }

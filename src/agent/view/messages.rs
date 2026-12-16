@@ -344,6 +344,7 @@ fn tool_icon(kind: ToolKind) -> IconName {
         ToolKind::Delete => IconName::Trash,
         ToolKind::Send => IconName::Send,
         ToolKind::Switch => IconName::Variable,
+        ToolKind::Install => IconName::Download,
         ToolKind::Other => IconName::Hammer,
     }
 }
