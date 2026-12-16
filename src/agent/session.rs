@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -5,9 +6,10 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
-use super::catalog::AgentCommand;
-use super::connection::{Connection, Incoming};
+use super::connection::{Connection, Fault, Incoming};
 use super::history::{PastThread, newest_first, parse_threads};
+use super::launch::Launch;
+use super::login::Login;
 use super::process::AgentProcess;
 use super::tool_server::{ToolInvocation, ToolServer};
 use super::tools;
@@ -15,20 +17,28 @@ use super::wire::{ConfigOption, parse_config};
 
 const PROTOCOL_VERSION: u64 = 1;
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+const LOGIN_LIMIT: Duration = Duration::from_secs(5 * 60);
 const HISTORY_PAGES: usize = 20;
 
 #[derive(Clone)]
 pub struct Host {
     pub connection: Connection,
     runtime: Handle,
-    name: &'static str,
+    agent: Identity,
     folder: String,
     tool_servers: Value,
-    keeps_threads: bool,
+    pub keeps_threads: bool,
+}
+
+#[derive(Clone)]
+pub struct Identity {
+    pub id: String,
+    pub name: String,
 }
 
 pub struct Running {
     pub host: Host,
+    pub logins: Vec<Login>,
     _process: AgentProcess,
     _server: ToolServer,
 }
@@ -47,18 +57,19 @@ pub struct Opened {
 impl Running {
     pub async fn start(
         runtime: &Handle,
-        agent: &'static AgentCommand,
+        agent: Identity,
+        launch: &Launch,
         folder: &Path,
-    ) -> Result<Started, String> {
+    ) -> Result<Started, Fault> {
         std::fs::create_dir_all(folder).map_err(|err| err.to_string())?;
         let (server, invocations) =
             ToolServer::start(runtime, tools::definitions(), tools::INSTRUCTIONS)?;
-        let (process, stdout, stdin) = AgentProcess::spawn(runtime, agent, folder)?;
+        let (process, stdout, stdin) = AgentProcess::spawn(runtime, launch, folder)?;
         let (connection, incoming) = Connection::open(runtime, stdout, stdin);
         let mut host = Host {
             connection,
             runtime: runtime.clone(),
-            name: agent.name,
+            agent,
             folder: folder.to_string_lossy().into_owned(),
             tool_servers: json!([{
                 "type": "http",
@@ -74,11 +85,15 @@ impl Running {
         let abilities = host
             .greet()
             .await
-            .map_err(|reason| with_log(reason, &process.recent_log()))?;
+            .map_err(|fault| fault.with_log(&process.recent_log()))?;
+        if !offers(&abilities, "/agentCapabilities/mcpCapabilities/http") {
+            return Err(format!("{} can't connect to Arc's tools yet", host.agent.name).into());
+        }
         host.keeps_threads = can_reopen(&abilities);
         Ok(Started {
             running: Self {
                 host,
+                logins: Login::parse_all(&abilities),
                 _process: process,
                 _server: server,
             },
@@ -89,7 +104,7 @@ impl Running {
 }
 
 impl Host {
-    pub async fn create(self) -> Result<Opened, String> {
+    pub async fn create(self, defaults: BTreeMap<String, String>) -> Result<Opened, Fault> {
         let created = self
             .ask(
                 "session/new",
@@ -101,13 +116,24 @@ impl Host {
             .and_then(Value::as_str)
             .ok_or("The agent did not start a session")?
             .to_string();
-        Ok(Opened {
-            session,
-            config: parse_config(&created),
-        })
+        let mut config = parse_config(&created);
+        for (option, value) in defaults {
+            let is_offered = config.iter().any(|known| {
+                known.id == option
+                    && known.current != value
+                    && known.choices.iter().any(|choice| choice.value == value)
+            });
+            if is_offered {
+                let params = json!({"sessionId": session, "configId": option, "value": value});
+                if let Ok(chosen) = self.ask("session/set_config_option", params).await {
+                    config = parse_config(&chosen);
+                }
+            }
+        }
+        Ok(Opened { session, config })
     }
 
-    pub async fn load(self, session: String) -> Result<Opened, String> {
+    pub async fn load(self, session: String) -> Result<Opened, Fault> {
         let loaded = self
             .ask(
                 "session/load",
@@ -124,15 +150,12 @@ impl Host {
         })
     }
 
-    pub async fn past_threads(self, agent_folder: PathBuf) -> Result<Vec<PastThread>, String> {
-        if !self.keeps_threads {
-            return Err(format!("{} cannot reopen old threads", self.name));
-        }
+    pub async fn past_threads(self, agent_folder: PathBuf) -> Result<Vec<PastThread>, Fault> {
         let mut threads = Vec::new();
         let mut query = json!({});
         for _ in 0..HISTORY_PAGES {
             let page = self.ask("session/list", query.clone()).await?;
-            threads.extend(parse_threads(&page, &agent_folder));
+            threads.extend(parse_threads(&page, &agent_folder, &self.agent.id));
             match page.get("nextCursor").filter(|cursor| cursor.is_string()) {
                 Some(cursor) => query["cursor"] = cursor.clone(),
                 None => break,
@@ -147,7 +170,13 @@ impl Host {
             .notify("session/cancel", json!({"sessionId": session}));
     }
 
-    async fn greet(&self) -> Result<Value, String> {
+    pub async fn log_in(self, method: String) -> Result<(), Fault> {
+        self.ask_within(LOGIN_LIMIT, "authenticate", json!({"methodId": method}))
+            .await
+            .map(|_| ())
+    }
+
+    async fn greet(&self) -> Result<Value, Fault> {
         self.ask(
             "initialize",
             json!({
@@ -155,6 +184,8 @@ impl Host {
                 "clientCapabilities": {
                     "fs": {"readTextFile": false, "writeTextFile": false},
                     "terminal": false,
+                    "auth": {"terminal": true},
+                    "_meta": {"terminal-auth": true},
                 },
                 "clientInfo": {"name": "arc", "title": "Arc", "version": env!("CARGO_PKG_VERSION")},
             }),
@@ -162,34 +193,36 @@ impl Host {
         .await
     }
 
-    async fn ask(&self, method: &'static str, params: Value) -> Result<Value, String> {
+    async fn ask(&self, method: &'static str, params: Value) -> Result<Value, Fault> {
+        self.ask_within(ANSWER_LIMIT, method, params).await
+    }
+
+    async fn ask_within(
+        &self,
+        limit: Duration,
+        method: &'static str,
+        params: Value,
+    ) -> Result<Value, Fault> {
         let connection = self.connection.clone();
         self.runtime
             .spawn(async move {
-                tokio::time::timeout(ANSWER_LIMIT, connection.request(method, params)).await
+                tokio::time::timeout(limit, connection.request(method, params)).await
             })
             .await
             .map_err(|err| err.to_string())?
-            .unwrap_or_else(|_| Err(format!("{} did not answer in time", self.name)))
+            .unwrap_or_else(|_| Err(format!("{} did not answer in time", self.agent.name).into()))
     }
 }
 
 fn can_reopen(abilities: &Value) -> bool {
-    let offered = |path: &str| {
-        abilities
-            .pointer(path)
-            .is_some_and(|ability| !ability.is_null() && ability != false)
-    };
-    offered("/agentCapabilities/loadSession")
-        && offered("/agentCapabilities/sessionCapabilities/list")
+    offers(abilities, "/agentCapabilities/loadSession")
+        && offers(abilities, "/agentCapabilities/sessionCapabilities/list")
 }
 
-fn with_log(reason: String, log: &str) -> String {
-    if log.is_empty() {
-        reason
-    } else {
-        format!("{reason}\n{log}")
-    }
+fn offers(abilities: &Value, path: &str) -> bool {
+    abilities
+        .pointer(path)
+        .is_some_and(|ability| !ability.is_null() && ability != false)
 }
 
 pub async fn prompt(
@@ -197,7 +230,7 @@ pub async fn prompt(
     session: String,
     mut blocks: Vec<Value>,
     introduce: bool,
-) -> Result<(), String> {
+) -> Result<(), Fault> {
     if introduce {
         blocks.insert(0, json!({"type": "text", "text": tools::INSTRUCTIONS}));
     }
@@ -220,7 +253,7 @@ pub async fn choose(
     session: String,
     option: String,
     value: String,
-) -> Result<Vec<ConfigOption>, String> {
+) -> Result<Vec<ConfigOption>, Fault> {
     connection
         .request(
             "session/set_config_option",

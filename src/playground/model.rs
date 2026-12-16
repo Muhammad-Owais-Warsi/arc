@@ -46,6 +46,7 @@ pub enum RequestPlaygroundEvent {
     MethodChanged(String),
     ResponsePanelOpened,
     CopyAsCode,
+    NameNeeded,
 }
 
 impl EventEmitter<RequestPlaygroundEvent> for RequestPlayground {}
@@ -249,6 +250,13 @@ impl RequestPlayground {
         self.dirty
     }
 
+    pub fn stays_open_in(&self, workspace: &std::path::Path) -> bool {
+        match &self.path {
+            Some(path) => std::path::Path::new(path).starts_with(workspace),
+            None => self.dirty || !self.snapshot.url.is_empty(),
+        }
+    }
+
     pub fn is_sending(&self) -> bool {
         self.pending.is_some()
     }
@@ -412,12 +420,7 @@ impl RequestPlayground {
         self.body.update(cx, |body, cx| body.format_on_save(window, cx));
 
         let Some(path) = self.path.clone() else {
-            ToastRoot::show_detail(
-                cx,
-                ToastVariant::Error,
-                "Cannot save request".into(),
-                "This tab has no file behind it yet.".into(),
-            );
+            cx.emit(RequestPlaygroundEvent::NameNeeded);
             return;
         };
 

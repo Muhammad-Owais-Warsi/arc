@@ -1,7 +1,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::chart::AreaChart;
 use gpui_kit::component::input::{Input, NumberInput};
-use gpui_kit::component::{ActiveTheme, StyledExt};
+use gpui_kit::component::{Sizable, ActiveTheme, StyledExt};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -38,14 +38,14 @@ impl StressTesting {
                     .gap_2()
                     .child(
                         div().flex_1().child(
-                            Input::new(&self.url_display())
+                            Input::new(&self.url_display()).small()
                                 .disabled(true)
                                 .w_full()
                                 .prefix(method_tag(&config.method)),
                         ),
                     )
                     .child(
-                        Button::new("send")
+                        Button::new("send").small()
                             .when(is_running, |this| this.danger())
                             .when(!is_running, |this| this.primary())
                             .icon(if is_running {
@@ -76,7 +76,7 @@ impl StressTesting {
                                     .text_color(cx.theme().muted_foreground)
                                     .child("RPS:"),
                             )
-                            .child(NumberInput::new(&self.rps_input()).w(px(140.))),
+                            .child(NumberInput::new(&self.rps_input()).small().w(rems(8.75))),
                     )
                     .child(
                         div()
@@ -90,7 +90,7 @@ impl StressTesting {
                                     .text_color(cx.theme().muted_foreground)
                                     .child("Duration (sec):"),
                             )
-                            .child(NumberInput::new(&self.duration_input()).w(px(120.))),
+                            .child(NumberInput::new(&self.duration_input()).small().w(rems(7.5))),
                     )
                     .child(
                         div()
@@ -225,9 +225,9 @@ impl Render for StressTesting {
             .p_4()
             .bg(cx.theme().background)
             .child(self.config_bar(window, cx))
-            .child(div().h(px(1.)).w_full().my_3().bg(cx.theme().border))
+            .child(div().h(rems(0.0625)).w_full().my_3().bg(cx.theme().border))
             .child(self.stats_panel(cx))
-            .child(div().h(px(1.)).w_full().my_3().bg(cx.theme().border))
+            .child(div().h(rems(0.0625)).w_full().my_3().bg(cx.theme().border))
             .child(self.graph_panel(cx))
     }
 }

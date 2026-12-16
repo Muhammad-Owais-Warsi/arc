@@ -6,20 +6,19 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex}
 use gpui_kit::*;
 
 use crate::actions::arc::{
-    OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
+    CreateWorkspace, OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
     ToggleThreads,
 };
 use crate::dock::tabs::Playground;
 use crate::file_panel::FilePanel;
 use crate::tab_manager::actions::NewRequestTab;
-use crate::theme::UI_FONT;
 use crate::ui::{GhostButton, IconName};
 
 const COLUMN_WIDTH: Rems = rems(32.);
 const LOGO_SIZE: Rems = rems(3.25);
 const ROW_HEIGHT: Rems = rems(1.75);
 const WORKSPACE_LIMIT: usize = 5;
-const AGENT_PITCH: &str = "Connect OpenCode and watch it open, edit and send requests in your \
+const AGENT_PITCH: &str = "Connect an agent and watch it open, edit and send requests in your \
                            own tabs. It asks before saving, deleting, or sending anything that can \
                            change data.";
 
@@ -258,16 +257,20 @@ impl Playground for WelcomeScreen {
 
 impl Render for WelcomeScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let workspace = if self.workspaces.is_empty() {
+            Entry::new(IconName::FolderPlus, "Create Workspace", CreateWorkspace)
+        } else {
+            Entry::new(IconName::FolderOpen, "Open Workspace", OpenWorkspace)
+        };
         let starters = vec![
             Entry::new(IconName::Plus, "New Request", NewRequestTab),
-            Entry::new(IconName::FolderOpen, "Open Workspace", OpenWorkspace),
+            workspace,
             Entry::new(IconName::Clock, "Browse Threads", ToggleThreads),
         ];
         div()
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::step_focus))
-            .font_family(UI_FONT)
             .text_color(cx.theme().foreground)
             .overflow_y_scrollbar()
             .child(

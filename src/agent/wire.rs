@@ -139,6 +139,7 @@ pub struct Choice {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Permission {
+    pub tool: String,
     pub title: String,
     pub detail: String,
     pub raw_input: Option<String>,
@@ -293,6 +294,7 @@ pub fn parse_permission(params: &Value) -> Permission {
         })
     });
     Permission {
+        tool: text(call, "title").unwrap_or_default(),
         title: title.into(),
         detail,
         raw_input: (!is_blank(input))

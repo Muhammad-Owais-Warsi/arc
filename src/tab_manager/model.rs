@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::base::dock::{
     DockEvent, DockLayout, DockPlacement, InsertTarget, NodeId, PanelId,
@@ -17,7 +17,7 @@ use crate::http::HttpRequest;
 use crate::playground::{RequestPlayground, RequestPlaygroundEvent};
 use crate::file_panel::FilePanel;
 use crate::response::ResponsePanel;
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, SettingsFileScreen};
 use crate::stress::StressTesting;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::welcome::welcome::WelcomeScreen;
@@ -39,12 +39,16 @@ use crate::welcome::welcome::WelcomeScreen;
 struct RequestTabMeta {
     panel: PanelId,
     view: Entity<RequestPlayground>,
-    path: Option<String>,
 }
 
 struct EnvTabMeta {
     panel: PanelId,
     view: Entity<EnvPlayground>,
+}
+
+struct SettingsFileTab {
+    panel: PanelId,
+    view: Entity<SettingsFileScreen>,
 }
 
 struct CodeTabMeta {
@@ -57,6 +61,18 @@ struct ClosedTab {
     content: RequestFileContent,
     path: Option<String>,
 }
+
+pub enum SavableTab {
+    Request(Entity<RequestPlayground>),
+    Environment(Entity<EnvPlayground>),
+    SettingsFile(Entity<SettingsFileScreen>),
+}
+
+pub enum TabManagerEvent {
+    NameNeeded(Entity<RequestPlayground>),
+}
+
+impl EventEmitter<TabManagerEvent> for TabManager {}
 
 pub struct TabManager {
     // Shared handles — one underlying object, referenced from here and ApiClient.
@@ -71,7 +87,8 @@ pub struct TabManager {
     request_tabs: HashMap<usize, RequestTabMeta>,
     env_tabs: Vec<EnvTabMeta>,
     welcome_panel: Option<PanelId>,
-    settings_file_panel: Option<PanelId>,
+    settings_file: Option<SettingsFileTab>,
+    agent_registry_panel: Option<PanelId>,
     /// Recently closed request tabs, newest last. Powers ReopenClosedTab.
     /// Request tabs only — env/code/welcome tabs rebuild from disk or state.
     closed_tabs: Vec<ClosedTab>,
@@ -98,7 +115,8 @@ impl TabManager {
             request_tabs: HashMap::new(),
             env_tabs: Vec::new(),
             welcome_panel: None,
-            settings_file_panel: None,
+            settings_file: None,
+            agent_registry_panel: None,
             closed_tabs: Vec::new(),
             tab_nav: Vec::new(),
             tab_nav_ix: 0,
@@ -278,11 +296,14 @@ impl TabManager {
             .collect()
     }
 
-    pub fn has_unsaved_changes(&self, cx: &App) -> bool {
-        self.request_tabs
-            .values()
-            .any(|meta| meta.view.read(cx).is_dirty())
-            || self.env_tabs.iter().any(|meta| meta.view.read(cx).is_dirty())
+    pub fn loses_edits_entering(&self, workspace: &Path, cx: &App) -> bool {
+        let loses_request = !saves_on_close(cx)
+            && self
+                .request_tabs
+                .values()
+                .map(|meta| meta.view.read(cx))
+                .any(|request| request.is_dirty() && !request.stays_open_in(workspace));
+        loses_request || self.env_tabs.iter().any(|meta| meta.view.read(cx).is_dirty())
     }
 
     pub fn active_request_id(&self, cx: &App) -> Option<usize> {
@@ -319,7 +340,7 @@ impl TabManager {
             });
         }
         playground.update(cx, |pg, cx| pg.set_tab_name(name, cx));
-        self.watch_response(&playground, cx);
+        self.watch_request(&playground, window, cx);
         playground.update(cx, |pg, cx| pg.load(window, cx, &request));
         playground.update(cx, |pg, _| pg.set_path(path.clone()));
 
@@ -328,26 +349,9 @@ impl TabManager {
             node_id,
             RequestTabMeta {
                 panel: pid,
-                view: playground.clone(),
-                path: Some(path),
+                view: playground,
             },
         );
-
-        let file_panel = self.file_panel.clone();
-        cx.subscribe_in(
-            &playground,
-            window,
-            move |_this: &mut Self, _, event, _window, cx| match event {
-                RequestPlaygroundEvent::MethodChanged(method) => {
-                    file_panel.update(cx, |pp, _| pp.set_node_method(node_id, method));
-                }
-                RequestPlaygroundEvent::CopyAsCode => {
-                    _this.open_code_tab(_window, node_id, cx);
-                }
-                RequestPlaygroundEvent::ResponsePanelOpened => {}
-            },
-        )
-        .detach();
 
         if let Some(shown) = shown {
             self.activate_dock_panel(shown, window, cx);
@@ -368,25 +372,13 @@ impl TabManager {
         let node_id = next_id();
         let playground = cx.new(|cx| RequestPlayground::new(window, cx));
         playground.update(cx, |pg, cx| pg.set_tab_name("Untitled".to_string(), cx));
-        self.watch_response(&playground, cx);
+        self.watch_request(&playground, window, cx);
         let pid = self.add_center_panel(playground.clone(), target, window, cx);
-        cx.subscribe_in(
-            &playground,
-            window,
-            move |this: &mut Self, _, event, _window, cx| match event {
-                RequestPlaygroundEvent::CopyAsCode => {
-                    this.open_code_tab(_window, node_id, cx);
-                }
-                _ => {}
-            },
-        )
-        .detach();
         self.request_tabs.insert(
             node_id,
             RequestTabMeta {
                 panel: pid,
                 view: playground,
-                path: None,
             },
         );
         self.nav_push(pid);
@@ -415,11 +407,7 @@ impl TabManager {
         let Some(meta) = self.request_tabs.remove(&node_id) else {
             return;
         };
-        if AppSettings::global(cx)
-            .playground
-            .request_playground
-            .save_on_close
-        {
+        if saves_on_close(cx) {
             let content = meta.view.read(cx).current_content(cx);
             if let Some(path) = meta.view.read(cx).path() {
                 save_closing_request(Path::new(&path), &content, cx);
@@ -466,6 +454,7 @@ impl TabManager {
                 pg.set_tab_name(name, cx);
             }
         });
+        self.match_files(cx);
     }
 
     /// Center tabs in strip (visual) order, tracked panels only.
@@ -704,7 +693,7 @@ impl TabManager {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(panel) = self.settings_file_panel {
+        if let Some(panel) = self.settings_file.as_ref().map(|tab| tab.panel) {
             if self.panel_alive(panel, cx) {
                 self.nav_push(panel);
                 self.activate_dock_panel(panel, window, cx);
@@ -712,12 +701,25 @@ impl TabManager {
             }
         }
 
-        let view = cx.new(|cx| crate::settings::SettingsFileScreen::new(client, window, cx));
-        let pid = self.add_center_panel(view, None, window, cx);
-        self.settings_file_panel = Some(pid);
+        let view = cx.new(|cx| SettingsFileScreen::new(client, window, cx));
+        let pid = self.add_center_panel(view.clone(), None, window, cx);
+        self.settings_file = Some(SettingsFileTab { panel: pid, view });
 
         self.nav_push(pid);
         self.activate_dock_panel(pid, window, cx);
+    }
+
+    pub fn open_agent_registry_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self
+            .agent_registry_panel
+            .filter(|panel| self.panel_alive(*panel, cx));
+        let panel = open.unwrap_or_else(|| {
+            let page = cx.new(|cx| crate::agent::RegistryPage::new(window, cx));
+            self.add_center_panel(page, None, window, cx)
+        });
+        self.agent_registry_panel = Some(panel);
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
     }
 
     pub fn close_env_tab_by_name(
@@ -750,7 +752,7 @@ impl TabManager {
         let source = self
             .request_tabs
             .values()
-            .find(|meta| meta.path.as_deref() == Some(path.as_str()))
+            .find(|meta| meta.view.read(cx).path().as_deref() == Some(path.as_str()))
             .map(|meta| meta.view.downgrade());
         let view = cx.new(|cx| StressTesting::new(source, path, node_name, window, cx));
         let pid = self.add_center_panel(view, None, window, cx);
@@ -773,18 +775,34 @@ impl TabManager {
         self.activate_dock_panel(pid, window, cx);
     }
 
-    pub fn reset_center_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn enter_workspace(
+        &mut self,
+        workspace: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Untrack first: programmatic removals must NOT fire close effects.
-        let requests: Vec<RequestTabMeta> = std::mem::take(&mut self.request_tabs)
-            .into_values()
-            .collect();
+        let (staying, leaving): (HashMap<_, _>, HashMap<_, _>) =
+            std::mem::take(&mut self.request_tabs)
+                .into_iter()
+                .partition(|(_, meta)| meta.view.read(cx).stays_open_in(workspace));
+        self.request_tabs = staying;
+        if saves_on_close(cx) {
+            for meta in leaving.values() {
+                let request = meta.view.read(cx);
+                let content = request.current_content(cx);
+                if let Some(path) = request.path().filter(|_| request.is_dirty()) {
+                    save_closing_request(Path::new(&path), &content, cx);
+                }
+            }
+        }
         let envs: Vec<EnvTabMeta> = std::mem::take(&mut self.env_tabs);
         let welcome = self.welcome_panel.take();
         self.tab_nav.clear();
         self.tab_nav_ix = 0;
         let area = self.dock_area(cx);
         area.update(cx, |area, cx| {
-            for meta in requests {
+            for meta in leaving.into_values() {
                 area.remove_panel(meta.view, window, cx);
             }
             for meta in envs {
@@ -824,11 +842,7 @@ impl TabManager {
             .map(|(id, _)| *id);
         if let Some(node_id) = found {
             if let Some(meta) = self.request_tabs.remove(&node_id) {
-                if AppSettings::global(cx)
-                    .playground
-                    .request_playground
-                    .save_on_close
-                {
+                if saves_on_close(cx) {
                     let content = meta.view.read(cx).current_content(cx);
                     if let Some(path) = meta.view.read(cx).path() {
                         save_closing_request(Path::new(&path), &content, cx);
@@ -856,6 +870,16 @@ impl TabManager {
     // Response aux slot
     // -----------------------------------------------------------------------
 
+    pub fn active_savable(&self, cx: &App) -> Option<SavableTab> {
+        let panel = self.active_center_panel(cx)?;
+        let environment = || self.env_tabs.iter().find(|meta| meta.panel == panel);
+        let settings = || self.settings_file.as_ref().filter(|tab| tab.panel == panel);
+        self.active_request(cx)
+            .map(SavableTab::Request)
+            .or_else(|| environment().map(|meta| SavableTab::Environment(meta.view.clone())))
+            .or_else(|| settings().map(|tab| SavableTab::SettingsFile(tab.view.clone())))
+    }
+
     pub fn active_request(&self, cx: &App) -> Option<Entity<RequestPlayground>> {
         let panel = self.active_center_panel(cx)?;
         self.request_tabs
@@ -870,6 +894,64 @@ impl TabManager {
             .values()
             .find(|meta| meta.panel == panel)
             .map(|meta| meta.view.read(cx).response_panel())
+    }
+
+    fn watch_request(
+        &mut self,
+        playground: &Entity<RequestPlayground>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.watch_response(playground, cx);
+        cx.subscribe_in(playground, window, |this, playground, event, window, cx| {
+            let Some(node_id) = this.request_id(playground) else {
+                return;
+            };
+            match event {
+                RequestPlaygroundEvent::MethodChanged(method) => this
+                    .file_panel
+                    .update(cx, |files, _| files.set_node_method(node_id, method)),
+                RequestPlaygroundEvent::CopyAsCode => this.open_code_tab(window, node_id, cx),
+                RequestPlaygroundEvent::NameNeeded => {
+                    cx.emit(TabManagerEvent::NameNeeded(playground.clone()));
+                }
+                RequestPlaygroundEvent::ResponsePanelOpened => {}
+            }
+        })
+        .detach();
+    }
+
+    fn request_id(&self, playground: &Entity<RequestPlayground>) -> Option<usize> {
+        self.request_tabs
+            .iter()
+            .find(|(_, meta)| meta.view == *playground)
+            .map(|(id, _)| *id)
+    }
+
+    pub fn match_files(&mut self, cx: &mut Context<Self>) {
+        let files: HashMap<PathBuf, usize> = self
+            .file_panel
+            .read(cx)
+            .snapshot()
+            .nodes
+            .values()
+            .filter(|node| node.is_file)
+            .map(|node| (PathBuf::from(&node.path), node.id))
+            .collect();
+        for (tab_id, meta) in std::mem::take(&mut self.request_tabs) {
+            let file_id = meta
+                .view
+                .read(cx)
+                .path()
+                .and_then(|path| files.get(Path::new(&path)).copied())
+                .filter(|id| !self.request_tabs.contains_key(id))
+                .unwrap_or(tab_id);
+            if let Some(code) = self.code_tabs.remove(&tab_id) {
+                self.code_tabs.insert(file_id, code);
+            }
+            self.request_tabs.insert(file_id, meta);
+        }
+        cx.notify();
     }
 
     fn watch_response(&mut self, playground: &Entity<RequestPlayground>, cx: &mut Context<Self>) {
@@ -1011,6 +1093,13 @@ impl TabManager {
             shell.set_center(DockLayout::tabs().panel(empty).active_index(0), window, cx);
         });
     }
+}
+
+fn saves_on_close(cx: &App) -> bool {
+    AppSettings::global(cx)
+        .playground
+        .request_playground
+        .save_on_close
 }
 
 fn save_closing_request(path: &Path, content: &RequestFileContent, cx: &mut App) {

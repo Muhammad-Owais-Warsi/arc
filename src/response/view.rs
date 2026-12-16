@@ -1,4 +1,6 @@
 use crate::ui::GhostButton;
+use gpui_kit::ObjectFit;
+use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::popover::Popover;
@@ -8,8 +10,6 @@ use gpui_kit::component::tab::{self, Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme, ColorName, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::ObjectFit;
-use gpui_kit::component::Selectable as _;
 use gpui_kit::*;
 
 use super::model::ResponsePanel;
@@ -25,7 +25,7 @@ impl ResponsePanel {
             _ => ColorName::Red,
         };
 
-        h_flex().gap(px(8.)).items_center().child(
+        h_flex().gap_2().items_center().child(
             Tag::color(color)
                 .child(format!(
                     "{} {}",
@@ -72,17 +72,17 @@ impl ResponsePanel {
                 };
 
                 v_flex()
-                    .p(px(10.))
-                    .gap(px(10.))
-                    .min_w(px(220.))
+                    .p_2p5()
+                    .gap_2p5()
+                    .min_w(rems(13.75))
                     // Request
                     .child(
                         v_flex()
-                            .gap(px(6.))
+                            .gap_1p5()
                             .child(
                                 h_flex()
                                     .items_center()
-                                    .gap(px(6.))
+                                    .gap_1p5()
                                     .child(
                                         Icon::new(IconName::ArrowUp)
                                             .small()
@@ -94,15 +94,15 @@ impl ResponsePanel {
                             .child(row("Body".into(), req_body.clone().into()))
                             .child(row("Total".into(), req_total.clone().into())),
                     )
-                    .child(div().h(px(1.)).w_full().bg(theme.border))
+                    .child(div().h(rems(0.0625)).w_full().bg(theme.border))
                     // Response
                     .child(
                         v_flex()
-                            .gap(px(6.))
+                            .gap_1p5()
                             .child(
                                 h_flex()
                                     .items_center()
-                                    .gap(px(6.))
+                                    .gap_1p5()
                                     .child(
                                         Icon::new(IconName::ArrowDown)
                                             .small()
@@ -146,11 +146,11 @@ impl ResponsePanel {
                         div()
                             .flex_col()
                             .w_full()
-                            .min_w(px(432.))
+                            .min_w(rems(27.))
                             .child(
                                 h_flex()
                                     .flex_none()
-                                    .h(px(32.))
+                                    .h_8()
                                     .items_center()
                                     .bg(theme.table_head)
                                     .text_color(theme.table_head_foreground)
@@ -158,9 +158,9 @@ impl ResponsePanel {
                                     .border_color(theme.table_row_border)
                                     .child(
                                         div()
-                                            .w(px(200.))
+                                            .w(rems(12.5))
                                             .flex_none()
-                                            .px(px(12.))
+                                            .px_4()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Key"),
@@ -168,8 +168,8 @@ impl ResponsePanel {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(232.))
-                                            .px(px(12.))
+                                            .min_w(rems(14.5))
+                                            .px_4()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Value"),
@@ -178,15 +178,15 @@ impl ResponsePanel {
                             .children(headers.iter().map(|(key, value)| {
                                 h_flex()
                                     .flex_none()
-                                    .h(px(32.))
+                                    .h_8()
                                     .items_center()
                                     .border_b_1()
                                     .border_color(theme.table_row_border)
                                     .child(
                                         div()
-                                            .w(px(200.))
+                                            .w(rems(12.5))
                                             .flex_none()
-                                            .px(px(12.))
+                                            .px_4()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -196,8 +196,8 @@ impl ResponsePanel {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(232.))
-                                            .px(px(12.))
+                                            .min_w(rems(14.5))
+                                            .px_4()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -229,11 +229,11 @@ impl ResponsePanel {
                         div()
                             .flex_col()
                             .w_full()
-                            .min_w(px(432.))
+                            .min_w(rems(27.))
                             .child(
                                 h_flex()
                                     .flex_none()
-                                    .h(px(32.))
+                                    .h_8()
                                     .items_center()
                                     .bg(theme.table_head)
                                     .text_color(theme.table_head_foreground)
@@ -241,9 +241,9 @@ impl ResponsePanel {
                                     .border_color(theme.table_row_border)
                                     .child(
                                         div()
-                                            .w(px(200.))
+                                            .w(rems(12.5))
                                             .flex_none()
-                                            .px(px(12.))
+                                            .px_4()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Key"),
@@ -251,8 +251,8 @@ impl ResponsePanel {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(232.))
-                                            .px(px(12.))
+                                            .min_w(rems(14.5))
+                                            .px_4()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Value"),
@@ -261,15 +261,15 @@ impl ResponsePanel {
                             .children(cookies.iter().map(|(key, value)| {
                                 h_flex()
                                     .flex_none()
-                                    .h(px(32.))
+                                    .h_8()
                                     .items_center()
                                     .border_b_1()
                                     .border_color(theme.table_row_border)
                                     .child(
                                         div()
-                                            .w(px(200.))
+                                            .w(rems(12.5))
                                             .flex_none()
-                                            .px(px(12.))
+                                            .px_4()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -279,8 +279,8 @@ impl ResponsePanel {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(232.))
-                                            .px(px(12.))
+                                            .min_w(rems(14.5))
+                                            .px_4()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -311,8 +311,8 @@ impl ResponsePanel {
                         .min_h(px(0.))
                         .w_full()
                         .overflow_scroll()
-                        .p(px(12.))
-                        .font_family("monospace")
+                        .p_3()
+                        .font_family(cx.theme().mono_font_family.clone())
                         .text_xs()
                         .text_color(cx.theme().foreground)
                         .child(self.hex_text().unwrap_or_default()),
@@ -324,10 +324,10 @@ impl ResponsePanel {
             .size_full()
             .items_center()
             .justify_center()
-            .gap(px(6.))
+            .gap_1p5()
             .child(
                 Icon::new(IconName::File)
-                    .size(px(28.))
+                    .size_7()
                     .text_color(cx.theme().muted_foreground),
             )
             .child(
@@ -345,8 +345,8 @@ impl ResponsePanel {
             )
             .child(
                 h_flex()
-                    .mt(px(10.))
-                    .gap(px(8.))
+                    .mt_2p5()
+                    .gap_2()
                     .child(
                         Button::new("response-save")
                             .small()
@@ -373,11 +373,11 @@ impl ResponsePanel {
                 h_flex()
                     .flex_none()
                     .w_full()
-                    .h(px(28.))
+                    .h_7()
                     .items_center()
                     .justify_end()
-                    .px(px(12.))
-                    .gap(px(6.))
+                    .px_4()
+                    .gap_1p5()
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .child(
@@ -412,7 +412,7 @@ impl ResponsePanel {
                     .min_h(px(0.))
                     .w_full()
                     .overflow_scroll()
-                    .p(px(16.))
+                    .p_4()
                     .text_color(cx.theme().foreground)
                     .child(gpui_kit::component::text::html(
                         self.html_source().unwrap_or_default(),
@@ -438,10 +438,10 @@ impl ResponsePanel {
         h_flex()
             .flex_none()
             .w_full()
-            .h(px(32.))
+            .h_8()
             .items_center()
-            .gap(px(8.))
-            .px(px(12.))
+            .gap_2()
+            .px_4()
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
@@ -491,7 +491,7 @@ impl Render for ResponsePanel {
                 h_flex()
                     .w_full()
                     .flex_none()
-                    .px(px(24.))
+                    .px_4()
                     .py_2()
                     .items_center()
                     .justify_between()
@@ -502,7 +502,7 @@ impl Render for ResponsePanel {
                         || div().into_any_element(),
                         |data| {
                             h_flex()
-                                .gap(px(12.))
+                                .gap_3()
                                 .items_center()
                                 .child(Self::render_status_tag(data))
                                 .child(Self::render_duration(data, cx))
@@ -515,7 +515,7 @@ impl Render for ResponsePanel {
                 TabBar::new("response-config")
                     .w_full()
                     .flex_none()
-                    .px(px(24.))
+                    .px_4()
                     .bg(cx.theme().tokens.tab_bar)
                     .with_variant(tab::TabVariant::Underline)
                     .selected_index(self.selected_tab())
@@ -560,7 +560,7 @@ impl Render for ResponsePanel {
                                     .child(if let Some(image) = self.image() {
                                         div()
                                             .size_full()
-                                            .p(px(12.))
+                                            .p_3()
                                             .flex()
                                             .items_center()
                                             .justify_center()

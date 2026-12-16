@@ -128,8 +128,7 @@ pub struct SkinOptions {
     pub show_add_tab: bool,
     /// Show the per-tab close button. Defaults to true.
     pub show_close: bool,
-    /// Tab strip height in px. Defaults to 32, matching the old bar.
-    pub tab_height: f32,
+    pub tab_height: Rems,
     /// Content message when a group holds zero real tabs.
     pub empty_text: SharedString,
     /// Drag-and-drop behavior. Defaults to same-strip reorder only.
@@ -151,7 +150,7 @@ impl Default for SkinOptions {
         Self {
             show_add_tab: true,
             show_close: true,
-            tab_height: 32.0,
+            tab_height: metrics::tab::height(),
             empty_text: "".into(),
             dnd: DndPolicy::reorder_only(),
             bar_prefix: None,
@@ -282,7 +281,7 @@ impl Render for TabDragPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let TabChrome { prefix, label, .. } = self.registry.chrome(&self.panel, window, cx);
         let mut tab = Tab::new()
-            .min_h(px(metrics::tab::HEIGHT))
+            .min_h(metrics::tab::height())
             .px_1()
             .label(label)
             .selected(true);
@@ -290,7 +289,7 @@ impl Render for TabDragPreview {
             tab = tab.prefix(div().mr_1().child(prefix));
         }
         h_flex()
-            .h(px(metrics::tab::HEIGHT))
+            .h(metrics::tab::height())
             .items_center()
             .bg(cx.theme().tab_active)
             .border_1()
@@ -353,7 +352,7 @@ impl TabGroupRenderer for CleanSkin {
 
         let mut bar = TabBar::new(SharedString::from(format!("dock-tabbar:{}", node.as_u64())))
             .with_variant(bar_variant)
-            .h(px(tab_height))
+            .h(tab_height)
             .w_full();
         if let Some(prefix) = bar_prefix.as_ref().and_then(|f| f(window, cx)) {
             bar = bar.prefix(prefix);
@@ -435,7 +434,7 @@ impl TabGroupRenderer for CleanSkin {
                 label,
                 suffix,
             } = chrome;
-            let mut tab = Tab::new().outline().min_h(px(32.)).px_1().label(label);
+            let mut tab = Tab::new().outline().min_h(tab_height).px_1().label(label);
             if let Some(p) = prefix {
                 tab = tab.prefix(div().mr_1().child(p));
             }
@@ -472,9 +471,9 @@ impl TabGroupRenderer for CleanSkin {
                     }
                 });
             let tab = match drag {
-                Some(drag) => tab.on_drag(drag, move |drag, offset, _, cx| {
+                Some(drag) => tab.on_drag(drag, move |drag, offset, window, cx| {
                     drag.set_drag_offset(offset);
-                    drag.set_preview_size(size(px(180.), px(metrics::tab::HEIGHT)));
+                    drag.set_preview_size(size(px(180.), metrics::tab::height().to_pixels(window.rem_size())));
                     cx.new(|_| TabDragPreview {
                         registry: preview_registry.clone(),
                         panel: preview_panel.clone(),

@@ -10,6 +10,60 @@ use tokio::sync::{mpsc, oneshot};
 use super::wire::{Permission, Update, parse_permission, parse_update};
 
 const METHOD_NOT_FOUND: i64 = -32601;
+const LOGIN_REQUIRED: i64 = -32000;
+const LOGIN_WORDS: &[&str] = &["authenticat", "unauthorized", "not logged in", "log in", "login"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fault {
+    LoggedOut(String),
+    Other(String),
+}
+
+impl Fault {
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::LoggedOut(reason) | Self::Other(reason) => reason,
+        }
+    }
+
+    pub fn with_log(self, log: &str) -> Self {
+        let add = |reason: String| match log {
+            "" => reason,
+            log => format!("{reason}\n{log}"),
+        };
+        match self {
+            Self::LoggedOut(reason) => Self::LoggedOut(reason),
+            Self::Other(reason) => Self::Other(add(reason)),
+        }
+    }
+
+    fn reported(error: &Value) -> Self {
+        let reason = error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("The agent reported an error")
+            .to_string();
+        let needs_login = error.get("code").and_then(Value::as_i64) == Some(LOGIN_REQUIRED);
+        let lower = reason.to_lowercase();
+        if needs_login || LOGIN_WORDS.iter().any(|word| lower.contains(word)) {
+            Self::LoggedOut(reason)
+        } else {
+            Self::Other(reason)
+        }
+    }
+}
+
+impl From<String> for Fault {
+    fn from(reason: String) -> Self {
+        Self::Other(reason)
+    }
+}
+
+impl From<&str> for Fault {
+    fn from(reason: &str) -> Self {
+        Self::Other(reason.into())
+    }
+}
 
 #[derive(Debug)]
 pub enum Incoming {
@@ -25,7 +79,8 @@ pub enum Incoming {
     Closed,
 }
 
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+type Reply = oneshot::Sender<Result<Value, Fault>>;
+type Pending = Arc<Mutex<HashMap<u64, Reply>>>;
 
 #[derive(Clone)]
 pub struct Connection {
@@ -57,7 +112,7 @@ impl Connection {
         (connection, incoming)
     }
 
-    pub async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
+    pub async fn request(&self, method: &str, params: Value) -> Result<Value, Fault> {
         let id = self.sequence.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
         self.lock_pending().insert(id, reply);
@@ -81,9 +136,7 @@ impl Connection {
         let _ = self.outgoing.send(message.to_string());
     }
 
-    fn lock_pending(
-        &self,
-    ) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<Result<Value, String>>>> {
+    fn lock_pending(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Reply>> {
         self.pending.lock().unwrap_or_else(|err| err.into_inner())
     }
 }
@@ -161,11 +214,7 @@ fn settle(message: &Value, id: &Value, pending: &Pending) {
         .remove(&id);
     let Some(reply) = waiting else { return };
     let result = match message.get("error") {
-        Some(error) => Err(error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("The agent reported an error")
-            .to_string()),
+        Some(error) => Err(Fault::reported(error)),
         None => Ok(message.get("result").cloned().unwrap_or_default()),
     };
     let _ = reply.send(result);

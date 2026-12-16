@@ -17,7 +17,8 @@ pub struct ChoiceList {
     option: String,
     current: String,
     choices: Vec<ConfigChoice>,
-    shown: Vec<usize>,
+    favorites: Vec<usize>,
+    others: Vec<usize>,
     selected: Option<IndexPath>,
     query: String,
 }
@@ -29,16 +30,13 @@ impl ChoiceList {
             option: option.id.clone(),
             current: option.current.clone(),
             choices: option.choices.clone(),
-            shown: Vec::new(),
+            favorites: Vec::new(),
+            others: Vec::new(),
             selected: None,
             query: String::new(),
         };
         list.arrange(cx);
-        list.selected = list
-            .shown
-            .iter()
-            .position(|ix| list.choices[*ix].value == list.current)
-            .map(IndexPath::new);
+        list.selected = list.position_of(&list.current);
         list
     }
 
@@ -48,12 +46,33 @@ impl ChoiceList {
 
     fn arrange(&mut self, cx: &App) {
         let needle = self.query.to_lowercase();
-        self.shown = (0..self.choices.len())
+        (self.favorites, self.others) = (0..self.choices.len())
             .filter(|ix| self.choices[*ix].name.to_lowercase().contains(&needle))
-            .collect();
-        let choices = &self.choices;
-        self.shown
-            .sort_by_key(|ix| !is_favorite(&choices[*ix].value, cx));
+            .partition(|ix| self.can_favorite() && is_favorite(&self.choices[*ix].value, cx));
+    }
+
+    fn can_favorite(&self) -> bool {
+        self.option == MODEL_OPTION
+    }
+
+    fn groups(&self) -> impl Iterator<Item = &Vec<usize>> {
+        [&self.favorites, &self.others]
+            .into_iter()
+            .filter(|group| !group.is_empty())
+    }
+
+    fn choice(&self, ix: IndexPath) -> Option<&ConfigChoice> {
+        let choice = self.groups().nth(ix.section)?.get(ix.row)?;
+        self.choices.get(*choice)
+    }
+
+    fn position_of(&self, value: &str) -> Option<IndexPath> {
+        self.groups().enumerate().find_map(|(section, group)| {
+            group
+                .iter()
+                .position(|ix| self.choices[*ix].value == value)
+                .map(|row| IndexPath::new(row).section(section))
+        })
     }
 }
 
@@ -76,27 +95,33 @@ fn toggle_favorite(value: &str, cx: &mut App) {
     AppSettings::save(cx);
 }
 
-fn star(ix: usize, value: String, group: SharedString, cx: &mut Context<ListState<ChoiceList>>) -> AnyElement {
+fn star(value: String, group: SharedString, cx: &mut Context<ListState<ChoiceList>>) -> AnyElement {
     let favorite = is_favorite(&value, cx);
     div()
         .when(!favorite, |this| {
             this.invisible().group_hover(group, |this| this.visible())
         })
         .child(
-            Button::new(("agent-favorite", ix))
+            Button::new(SharedString::from(format!("agent-favorite-{value}")))
                 .ghost_on_panel(cx)
                 .xsmall()
-                .icon(Icon::new(if favorite {
-                    IconName::StarFilled
+                .icon(if favorite {
+                    Icon::new(IconName::StarFilled).text_color(cx.theme().primary)
                 } else {
-                    IconName::Star
-                }))
+                    Icon::new(IconName::Star)
+                })
                 .tooltip(if favorite { "Unfavorite" } else { "Favorite" })
-                .on_click(cx.listener(move |list, _, _, cx| {
+                .on_click(cx.listener(move |list, _, window, cx| {
                     cx.stop_propagation();
                     toggle_favorite(&value, cx);
-                    list.delegate_mut().arrange(cx);
-                    cx.notify();
+                    let choices = list.delegate_mut();
+                    let selected = choices
+                        .selected
+                        .and_then(|ix| choices.choice(ix))
+                        .map(|choice| choice.value.clone());
+                    choices.arrange(cx);
+                    let selected = selected.and_then(|value| choices.position_of(&value));
+                    list.set_selected_index(selected, window, cx);
                 })),
         )
         .into_any_element()
@@ -113,12 +138,36 @@ impl ListDelegate for ChoiceList {
     ) -> Task<()> {
         self.query = query.to_string();
         self.arrange(cx);
-        self.selected = (!self.shown.is_empty()).then(|| IndexPath::new(0));
+        let is_empty = self.favorites.is_empty() && self.others.is_empty();
+        self.selected = (!is_empty).then(|| IndexPath::new(0));
         Task::ready(())
     }
 
-    fn items_count(&self, _: usize, _: &App) -> usize {
-        self.shown.len()
+    fn sections_count(&self, _: &App) -> usize {
+        self.groups().count().max(1)
+    }
+
+    fn items_count(&self, section: usize, _: &App) -> usize {
+        self.groups().nth(section).map_or(0, Vec::len)
+    }
+
+    fn render_section_header(
+        &mut self,
+        section: usize,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<impl IntoElement> {
+        if self.favorites.is_empty() {
+            return None;
+        }
+        let heading = h_flex().w_full().h_7().px_2();
+        Some(match section {
+            0 => heading
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child("Favorite"),
+            _ => heading.child(div().w_full().h_px().bg(cx.theme().border)),
+        })
     }
 
     fn render_item(
@@ -127,10 +176,10 @@ impl ListDelegate for ChoiceList {
         _: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let choice = self.choices.get(*self.shown.get(ix.row)?)?.clone();
-        let group = SharedString::from(format!("agent-choice-{}", ix.row));
+        let choice = self.choice(ix)?.clone();
+        let group = SharedString::from(format!("agent-choice-{}", choice.value));
         let current = choice.value == self.current;
-        let can_favorite = self.option == MODEL_OPTION;
+        let can_favorite = self.can_favorite();
         Some(
             ListItem::new(ix)
                 .px_2()
@@ -144,7 +193,7 @@ impl ListDelegate for ChoiceList {
                         .text_sm()
                         .child(div().flex_1().min_w_0().truncate().child(choice.name))
                         .when(can_favorite, |this| {
-                            this.child(star(ix.row, choice.value, group, cx))
+                            this.child(star(choice.value, group, cx))
                         })
                         .when(current, |this| {
                             this.child(
@@ -182,8 +231,8 @@ impl ListDelegate for ChoiceList {
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
         let Some(choice) = self
             .selected
-            .and_then(|ix| self.shown.get(ix.row))
-            .map(|ix| self.choices[*ix].value.clone())
+            .and_then(|ix| self.choice(ix))
+            .map(|choice| choice.value.clone())
         else {
             return;
         };

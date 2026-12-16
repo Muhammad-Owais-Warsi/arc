@@ -13,7 +13,7 @@ fn parse_threads(mut page: Value) -> Vec<PastThread> {
             session["cwd"] = json!("/arc/.agent/Demo");
         }
     }
-    history::parse_threads(&page, Path::new("/arc/.agent"))
+    history::parse_threads(&page, Path::new("/arc/.agent"), "opencode")
 }
 
 #[test]

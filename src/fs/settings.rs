@@ -18,15 +18,20 @@ pub fn path() -> PathBuf {
     settings_path()
 }
 
-pub fn ensure_exists(default_content: &str) -> io::Result<PathBuf> {
+pub fn fill_if_blank(defaults: &str) -> io::Result<()> {
     let path = settings_path();
-    if !path.exists() {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
+    let blank = match fs::read_to_string(&path) {
+        Ok(content) => {
+            content.split_whitespace().collect::<String>() == "{}" || content.trim().is_empty()
         }
-        atomic::write(&path, default_content)?;
+        Err(err) if err.kind() == io::ErrorKind::NotFound => true,
+        Err(err) => return Err(err),
+    };
+    if blank {
+        fs::create_dir_all(config_dir())?;
+        atomic::write(&path, defaults)?;
     }
-    Ok(path)
+    Ok(())
 }
 
 pub fn read() -> String {

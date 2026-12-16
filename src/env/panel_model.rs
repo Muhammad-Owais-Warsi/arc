@@ -81,8 +81,10 @@ impl EnvPanel {
         self.focus_handle.clone()
     }
 
-    pub fn set_context_target(&mut self, name: String) {
+    pub fn select_row(&mut self, row: usize, name: String, cx: &mut Context<Self>) {
         self.context_target = Some(name);
+        self.tree.update(cx, |tree, cx| tree.set_selected_index(Some(row), cx));
+        cx.notify();
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {

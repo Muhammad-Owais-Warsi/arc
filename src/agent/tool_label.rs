@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use super::tools::own_tool;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolKind {
     Look,
@@ -28,7 +30,7 @@ fn kind_of(name: &str) -> ToolKind {
 }
 
 pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
-    let name = title.strip_prefix("arc_").unwrap_or(title);
+    let name = own_tool(title).unwrap_or(title);
     let kind = kind_of(name);
     let verb = match name {
         "list_requests" => "Look through requests".to_string(),

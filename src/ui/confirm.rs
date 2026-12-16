@@ -35,8 +35,8 @@ pub fn confirm(
             .child(
                 div()
                     .v_flex()
-                    .gap(px(8.))
-                    .p(px(16.))
+                    .gap_2()
+                    .p_4()
                     .child(div().text_color(foreground).child(title.clone()))
                     .child(div().text_sm().text_color(muted).child(body.clone())),
             )
@@ -44,9 +44,9 @@ pub fn confirm(
                 div()
                     .h_flex()
                     .justify_end()
-                    .gap(px(8.))
-                    .px(px(16.))
-                    .py(px(12.))
+                    .gap_2()
+                    .px_4()
+                    .py_3()
                     .border_t_1()
                     .border_color(border)
                     .child(
@@ -79,7 +79,7 @@ pub fn confirm(
             content,
             on_cancel: None,
             autofocus: None,
-            width: px(380.),
+            width: rems(21.),
             backdrop_closable: true,
             position: OverlayPosition::Center,
         },

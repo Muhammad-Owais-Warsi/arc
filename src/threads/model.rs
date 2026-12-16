@@ -3,7 +3,7 @@ use gpui_kit::component::list::ListState;
 use gpui_kit::*;
 
 use super::list::{Activity, Scope, ThreadList};
-use crate::agent::{AgentPanel, PastThread, TitleEdit};
+use crate::agent::{AgentPanel, AgentStore, PastThread, TitleEdit, can_delete};
 
 pub enum ThreadsEvent {
     OpenThread(PastThread),
@@ -30,7 +30,7 @@ impl ThreadsSidebar {
         let search = cx.new(|cx| {
             InputState::new(window, cx).placeholder(Scope::Workspace.placeholder())
         });
-        let threads = ThreadList::new(cx.weak_entity(), agent.read(cx).agent().icon);
+        let threads = ThreadList::new(cx.weak_entity(), AgentStore::global(cx));
         let list = cx.new(|cx| ListState::new(threads, window, cx));
         cx.subscribe_in(&search, window, |this, _, event, window, cx| {
             if matches!(event, InputEvent::Change) {
@@ -199,8 +199,12 @@ impl ThreadsSidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !can_delete(&thread.agent, cx) {
+            return;
+        }
         let agent = self.agent.clone();
-        let keeper = agent.read(cx).agent().name;
+        let store = AgentStore::global(cx);
+        let keeper = store.read(cx).agent(&thread.agent, cx).name;
         crate::ui::confirm(
             window,
             cx,
@@ -211,7 +215,7 @@ impl ThreadsSidebar {
             ),
             "Delete Thread",
             move |_, cx| {
-                agent.update(cx, |agent, cx| agent.delete_thread(thread.id.clone(), cx));
+                agent.update(cx, |agent, cx| agent.delete_thread(thread.clone(), cx));
             },
         );
     }

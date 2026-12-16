@@ -1,11 +1,10 @@
-use crate::ui::GhostButton;
+use crate::ui::{GhostButton, MenuButton, MenuItem};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::input::{
     Enter, Escape, IndentInline, InlineTokenContext, InputToken, MoveDown, MoveUp, Textarea,
 };
 use gpui_kit::component::list::List;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, h_flex, v_flex};
@@ -19,7 +18,6 @@ use crate::agent::composing::{Place, Suggestion, Suggestions};
 use crate::agent::panel_model::AgentPanel;
 use crate::agent::picker::MODEL_OPTION;
 use crate::agent::wire::{ConfigOption, Usage};
-use crate::theme::UI_FONT;
 use crate::ui::IconName;
 use crate::ui::tokens::{Tokens, alpha};
 
@@ -32,7 +30,6 @@ const CROWDED_LABEL_WIDTH: Rems = rems(5.);
 const PICKER_LABEL_SIZE: Rems = rems(0.75);
 const SUGGESTIONS_WIDTH: Rems = rems(18.);
 const SUGGESTIONS_HEIGHT: Rems = rems(18.);
-const MENU_WIDTH: Pixels = px(220.);
 const ROOMY_PICKERS: usize = 2;
 const EXPANDED_HEIGHT: f32 = 0.8;
 
@@ -190,33 +187,29 @@ impl AgentPanel {
     fn render_context_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = cx.weak_entity();
         let icon = tinted(IconName::Plus, cx.theme().muted_foreground);
-        icon_button("agent-add-context", icon, "Add Context", cx).dropdown_menu_with_anchor(
+        MenuButton::new(
+            "agent-context-menu",
+            icon_button("agent-add-context", icon, "Add Context", cx),
             Anchor::BottomLeft,
             move |menu, _, _| {
                 let browse = |label: &'static str, icon: IconName, place: Place| {
                     let panel = panel.clone();
-                    PopupMenuItem::new(label)
-                        .icon(Icon::new(icon))
-                        .on_click(move |_, window, cx| {
-                            let _ = panel.update(cx, |panel, cx| panel.browse(place, window, cx));
-                        })
+                    MenuItem::new(label, move |window, cx| {
+                        let _ = panel.update(cx, |panel, cx| panel.browse(place, window, cx));
+                    })
+                    .icon(icon)
                 };
                 let mentioning = panel.clone();
-                menu.min_w(MENU_WIDTH)
-                    .label("Context")
-                    .item(
-                        PopupMenuItem::new(WORKSPACE_LABEL)
-                            .icon(Icon::new(IconName::FolderTree))
-                            .on_click(move |_, window, _| {
-                                let panel = mentioning.clone();
-                                window.on_next_frame(move |window, cx| {
-                                    let _ = panel
-                                        .update(cx, |panel, cx| panel.begin_mention(window, cx));
-                                });
-                            }),
-                    )
+                let mention = MenuItem::new(WORKSPACE_LABEL, move |window, _| {
+                    let panel = mentioning.clone();
+                    window.on_next_frame(move |window, cx| {
+                        let _ = panel.update(cx, |panel, cx| panel.begin_mention(window, cx));
+                    });
+                });
+                menu.heading("Context")
+                    .item(mention.icon(IconName::FolderTree))
                     .separator()
-                    .label("From Your Computer")
+                    .heading("From Your Computer")
                     .item(browse("Files…", IconName::File, Place::Files))
                     .item(browse("Folder…", IconName::Folder, Place::Folders))
                     .item(browse("Image…", IconName::Image, Place::Images))
@@ -226,7 +219,7 @@ impl AgentPanel {
 
     fn render_follow(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let follow = self.will_follow();
-        let name = self.agent().name;
+        let name = &self.agent().name;
         let (color, tooltip) = if follow {
             (cx.theme().primary, format!("Stop Following {name}"))
         } else {
@@ -332,7 +325,6 @@ impl AgentPanel {
             })
             .content(move |_, _, _| {
                 div()
-                    .font_family(UI_FONT)
                     .w(PICKER_WIDTH)
                     .children(list.as_ref().map(|list| {
                         List::new(list)
@@ -507,7 +499,6 @@ fn render_usage(usage: &Usage, cx: &App) -> AnyElement {
             let muted = cx.theme().muted_foreground;
             let faint = |text: SharedString| div().text_color(muted).child(text);
             v_flex()
-                .font_family(UI_FONT)
                 .text_sm()
                 .gap_1()
                 .min_w(rems(9.))

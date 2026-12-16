@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,18 +8,13 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::runtime::Handle;
 
-use super::catalog::AgentCommand;
+use super::launch::{Launch, search_path};
 
 const KEPT_LOG_LINES: usize = 12;
 const DELETE_LIMIT: Duration = Duration::from_secs(30);
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-#[cfg(windows)]
-const EXTENSIONS: &[&str] = &["exe", "cmd", "bat"];
-#[cfg(not(windows))]
-const EXTENSIONS: &[&str] = &[""];
 
 pub struct AgentProcess {
     #[cfg(windows)]
@@ -32,14 +26,12 @@ pub struct AgentProcess {
 impl AgentProcess {
     pub fn spawn(
         runtime: &Handle,
-        agent: &AgentCommand,
+        launch: &Launch,
         folder: &Path,
     ) -> Result<(Self, ChildStdout, ChildStdin), String> {
         let _guard = runtime.enter();
-        let mut command = command(agent)?;
+        let mut command = command(launch);
         command
-            .args(agent.args)
-            .envs(agent.env.iter().copied())
             .current_dir(folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -78,12 +70,11 @@ impl AgentProcess {
 
     pub async fn delete_thread(
         runtime: &Handle,
-        agent: &'static AgentCommand,
+        launch: Launch,
         thread: String,
     ) -> Result<(), String> {
-        let mut command = command(agent)?;
+        let mut command = command(&launch);
         command
-            .args(agent.delete_thread)
             .arg(thread)
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
@@ -92,7 +83,7 @@ impl AgentProcess {
             .spawn(async move { tokio::time::timeout(DELETE_LIMIT, command.output()).await })
             .await
             .map_err(|err| err.to_string())?
-            .map_err(|_| format!("{} did not answer in time", agent.name))?
+            .map_err(|_| "The agent did not answer in time".to_string())?
             .map_err(|err| err.to_string())?;
         if finished.status.success() {
             Ok(())
@@ -108,21 +99,13 @@ impl AgentProcess {
     }
 }
 
-fn command(agent: &AgentCommand) -> Result<Command, String> {
-    let program = find_program(agent.program, std::env::var_os("PATH").as_deref())
-        .ok_or_else(|| format!("{} is not installed or not on your PATH", agent.program))?;
-    let mut command = Command::new(program);
+fn command(launch: &Launch) -> Command {
+    let mut command = Command::new(&launch.program);
+    command
+        .args(&launch.args)
+        .env("PATH", search_path())
+        .envs(&launch.env);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
-    Ok(command)
-}
-
-pub fn find_program(name: &str, search: Option<&OsStr>) -> Option<PathBuf> {
-    std::env::split_paths(search?)
-        .flat_map(|folder| {
-            EXTENSIONS
-                .iter()
-                .map(move |extension| folder.join(name).with_extension(extension))
-        })
-        .find(|candidate| candidate.is_file())
+    command
 }

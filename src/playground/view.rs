@@ -1,11 +1,9 @@
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
-use gpui_kit::component::input::{Input, InputToken};
-use gpui_kit::component::menu::ContextMenuExt;
-use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{
-    ActiveTheme, StyledExt, h_flex, v_flex,
+    ActiveTheme, Sizable, StyledExt, h_flex,
     select::Select,
     tab::{self, Tab, TabBar},
 };
@@ -14,51 +12,62 @@ use gpui_kit::*;
 
 use super::actions::CopyURL;
 use crate::actions::arc::CopyAsCode;
-use crate::ui::IconName;
+use crate::ui::{FormControl, GhostButton, IconName, MenuItem, RightClickMenu, dirty_dot};
 
 use super::agent_mark::AgentSpot;
 use super::model::RequestPlayground;
 
 impl RequestPlayground {
     fn render_editor_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let url_focus = self.url_input().focus_handle(cx);
         h_flex()
             .w_full()
             .gap(rems(0.5))
-            .child(div().w(px(110.)).child(Select::new(&self.method_input())))
+            .child(
+                div()
+                    .w(rems(6.25))
+                    .child(Select::new(&self.method_input()).form_control()),
+            )
             .child(
                 div().flex_1().child(crate::ui::var_input::wrap(
                     &self.url_input(),
-                    Input::new(&self.url_input()).suffix(
-                            h_flex().gap_1().items_center().child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .child(
-                                        Clipboard::new("url-clip")
-                                            .tooltip("Copy")
-                                            .value(self.url_input().read(cx).value()),
-                                    )
-                                    .context_menu(move |menu, _, _| {
-                                        menu.menu("Copy URL", Box::new(CopyURL))
-                                            .menu("Copy as Code", Box::new(CopyAsCode))
-                                    }),
-                            ),
+                    Input::new(&self.url_input()).form_control().suffix(
+                        h_flex().gap_1().items_center().child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .child(
+                                    Clipboard::new("url-clip")
+                                        .xsmall()
+                                        .tooltip("Copy")
+                                        .value(self.url_input().read(cx).value()),
+                                )
+                                .right_click_menu(move |menu, _, _| {
+                                    menu.returning_to(url_focus.clone())
+                                        .item(MenuItem::action("Copy URL", Box::new(CopyURL)))
+                                        .item(MenuItem::action(
+                                            "Copy as Code",
+                                            Box::new(CopyAsCode),
+                                        ))
+                                }),
                         ),
+                    ),
                     cx,
-                )))
+                )),
+            )
             .child(
                 Button::new("save")
+                    .form_control()
                     .secondary()
                     .label("Save")
-                    .when(self.is_dirty(), |this| {
-                        this.child(div().size_2().rounded_full().bg(cx.theme().primary))
-                    })
+                    .when(self.is_dirty(), |this| this.child(dirty_dot(cx)))
                     .on_click(cx.listener(|this: &mut Self, _, window, cx| {
                         this.save(window, cx);
                     })),
             )
             .child(
                 Button::new("send")
+                    .form_control()
                     .when(self.is_sending(), |this| this.danger())
                     .when(!self.is_sending(), |this| this.primary())
                     .icon(if self.is_sending() {
@@ -80,26 +89,47 @@ impl RequestPlayground {
     }
 
     fn render_config_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        TabBar::new("request-tabs")
             .w_full()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                div().px(px(24.)).child(
-                    TabBar::new("request-tabs")
-                        .w_full()
-                        .with_variant(tab::TabVariant::Underline)
-                        .selected_index(self.selected_tab())
-                        .child(Tab::new().label("Params"))
-                        .child(Tab::new().label("Authorization"))
-                        .child(Tab::new().label("Headers"))
-                        .child(Tab::new().label("Body"))
-                        .on_click(cx.listener(|this: &mut Self, idx: &usize, _window, cx| {
-                            this.select_tab(*idx, cx);
-                        })),
-                ),
-            )
+            .flex_none()
+            .px_4()
+            .with_variant(tab::TabVariant::Underline)
+            .selected_index(self.selected_tab())
+            .child(Tab::new().label("Params"))
+            .child(Tab::new().label("Authorization"))
+            .child(Tab::new().label("Headers"))
+            .child(Tab::new().label("Body"))
+            .on_click(cx.listener(|this: &mut Self, idx: &usize, _window, cx| {
+                this.select_tab(*idx, cx);
+            }))
+            .when_some(self.render_add_row(cx), |tabs, button| tabs.suffix(button))
             .into_any_element()
+    }
+
+    fn render_add_row(&self, cx: &App) -> Option<Button> {
+        let button = |label: &'static str| {
+            Button::new("add-row")
+                .small()
+                .label(label)
+                .tooltip(label)
+                .icon(IconName::Plus)
+                .ghost_on_panel(cx)
+        };
+        match self.selected_tab() {
+            0 => {
+                let params = self.query_view();
+                Some(button("Add Param").on_click(move |_, window, cx| {
+                    params.update(cx, |params, cx| params.add_row(window, cx));
+                }))
+            }
+            2 => {
+                let headers = self.headers_view();
+                Some(button("Add Header").on_click(move |_, window, cx| {
+                    headers.update(cx, |headers, cx| headers.add_row(window, cx));
+                }))
+            }
+            _ => None,
+        }
     }
 
     fn render_config_content(&self, _cx: &mut Context<Self>) -> AnyElement {
@@ -166,19 +196,13 @@ impl Render for RequestPlayground {
             .size_full()
             .min_h(px(0.))
             .v_flex()
-            .gap(px(16.))
             .child(
-                div()
-                    .flex_none()
-                    .v_flex()
-                    .px(px(24.))
-                    .pt(rems(1.0))
-                    .child(
-                        div()
-                            .relative()
-                            .child(self.render_editor_bar(cx))
-                            .children(self.agent_mark().glow(AgentSpot::Address, cx)),
-                    ),
+                div().flex_none().v_flex().px_4().pt_4().pb_3().child(
+                    div()
+                        .relative()
+                        .child(self.render_editor_bar(cx))
+                        .children(self.agent_mark().glow(AgentSpot::Address, cx)),
+                ),
             )
             .child(self.render_config_tabs(cx))
             .child(
@@ -190,8 +214,6 @@ impl Render for RequestPlayground {
                         div()
                             .size_full()
                             .overflow_y_scrollbar()
-                            .px(px(24.))
-                            .py(px(4.))
                             .child(self.render_config_content(cx)),
                     )
                     .children(self.agent_mark().glow(AgentSpot::Config, cx)),

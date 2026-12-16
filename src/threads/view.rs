@@ -1,6 +1,5 @@
 use gpui_kit::component::input::{Enter, Escape, Input, MoveDown, MoveUp};
 use gpui_kit::component::list::List;
-use gpui_kit::component::status_bar::StatusBar;
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -9,10 +8,9 @@ use super::list::Scope;
 use super::model::{ThreadsEvent, ThreadsSidebar};
 use crate::actions::agent::{DeleteThread, ToggleThreadHistory};
 use crate::agent::{icon_button, tinted};
-use crate::theme::UI_FONT;
-use crate::ui::IconName;
 use crate::ui::metrics::tab;
 use crate::ui::tokens::Tokens;
+use crate::ui::{IconName, bottom_bar, bottom_bar_group};
 
 const SEARCH_HEIGHT: Pixels = px(32.);
 const WINDOW_CONTROLS_WIDTH: Pixels = px(72.);
@@ -56,7 +54,7 @@ impl ThreadsSidebar {
         };
         h_flex()
             .flex_none()
-            .min_h(px(tab::HEIGHT))
+            .min_h(tab::height())
             .pl_2p5()
             .pr_1()
             .gap_2()
@@ -76,27 +74,27 @@ impl ThreadsSidebar {
         } else {
             (cx.theme().foreground, "Show Thread History")
         };
-        StatusBar::new()
+        let close = icon_button(
+            "threads-close",
+            IconName::SidebarOpen,
+            "Close Threads Sidebar",
+            cx,
+        )
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(ThreadsEvent::Close)));
+        let history = icon_button(
+            "threads-history",
+            tinted(IconName::Clock, color),
+            history_hint,
+            cx,
+        )
+        .selected(everywhere)
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_scope(window, cx)));
+        bottom_bar()
             .bg(Tokens::of(cx).surface_background)
-            .left(
-                icon_button(
-                    "threads-close",
-                    IconName::SidebarOpen,
-                    "Close Threads Sidebar",
-                    cx,
-                )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(ThreadsEvent::Close))),
-            )
-            .left(
-                icon_button(
-                    "threads-history",
-                    tinted(IconName::Clock, color),
-                    history_hint,
-                    cx,
-                )
-                .selected(everywhere)
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_scope(window, cx))),
-            )
+            .left(bottom_bar_group([
+                close.into_any_element(),
+                history.into_any_element(),
+            ]))
             .right(
                 icon_button(
                     "threads-workspace",
@@ -147,7 +145,6 @@ impl Render for ThreadsSidebar {
             }))
             .bg(tokens.surface_background)
             .text_color(tokens.text)
-            .font_family(UI_FONT)
             .child(self.render_search(cx))
             .child(self.render_heading(cx))
             .child(List::new(self.list()).flex_1().min_h_0())

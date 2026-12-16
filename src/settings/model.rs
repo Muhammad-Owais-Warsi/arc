@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use gpui_kit::component::Side;
 use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
@@ -151,6 +153,58 @@ impl Default for PlaygroundSettings {
 #[serde(default)]
 pub struct AgentSettings {
     pub favorite_models: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum AgentServer {
+    Registry {
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        default_config_options: BTreeMap<String, String>,
+    },
+    Custom {
+        command: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        default_config_options: BTreeMap<String, String>,
+    },
+}
+
+impl Default for AgentServer {
+    fn default() -> Self {
+        Self::Registry {
+            default_config_options: BTreeMap::new(),
+        }
+    }
+}
+
+impl AgentServer {
+    pub fn default_options(&self) -> &BTreeMap<String, String> {
+        match self {
+            Self::Registry {
+                default_config_options,
+            }
+            | Self::Custom {
+                default_config_options,
+                ..
+            } => default_config_options,
+        }
+    }
+
+    pub fn set_default_options(&mut self, options: BTreeMap<String, String>) {
+        match self {
+            Self::Registry {
+                default_config_options,
+            }
+            | Self::Custom {
+                default_config_options,
+                ..
+            } => *default_config_options = options,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -161,6 +215,7 @@ pub struct AppSettings {
     pub panel: PanelSettings,
     pub playground: PlaygroundSettings,
     pub agent: AgentSettings,
+    pub agent_servers: BTreeMap<String, AgentServer>,
 }
 
 impl Default for AppSettings {
@@ -171,6 +226,7 @@ impl Default for AppSettings {
             panel: PanelSettings::default(),
             playground: PlaygroundSettings::default(),
             agent: AgentSettings::default(),
+            agent_servers: BTreeMap::from([("opencode".to_string(), AgentServer::default())]),
         }
     }
 }

@@ -19,7 +19,7 @@ pub struct OverlayRequest {
     pub content: Rc<dyn Fn() -> AnyElement>,
     pub on_cancel: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     pub autofocus: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
-    pub width: Pixels,
+    pub width: Rems,
     pub backdrop_closable: bool,
     pub position: OverlayPosition,
 }

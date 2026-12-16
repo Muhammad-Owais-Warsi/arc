@@ -1,14 +1,15 @@
 use chrono::{Local, Utc};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::model::ThreadsSidebar;
 use crate::actions::agent::DeleteThread;
 use crate::agent::{
-    PastThread, Period, icon_button, icon_button_with, title_field, working_dots,
+    AgentStore, PastThread, Period, can_delete, icon_button, icon_button_with, title_field,
+    working_dots,
 };
 use crate::ui::IconName;
 use crate::ui::ghost::GhostButton;
@@ -43,7 +44,7 @@ struct Section {
 }
 
 pub struct ThreadList {
-    agent_icon: IconName,
+    agents: Entity<AgentStore>,
     sidebar: WeakEntity<ThreadsSidebar>,
     scope: Scope,
     sections: Vec<Section>,
@@ -55,9 +56,9 @@ pub struct ThreadList {
 }
 
 impl ThreadList {
-    pub fn new(sidebar: WeakEntity<ThreadsSidebar>, agent_icon: IconName) -> Self {
+    pub fn new(sidebar: WeakEntity<ThreadsSidebar>, agents: Entity<AgentStore>) -> Self {
         Self {
-            agent_icon,
+            agents,
             sidebar,
             scope: Scope::Workspace,
             sections: Vec::new(),
@@ -206,22 +207,24 @@ impl ThreadList {
                         });
                     }),
             )
-            .child(
-                icon_button_with(
-                    "thread-delete",
-                    IconName::Trash,
-                    "Delete Thread",
-                    |hint| hint.action(&DeleteThread, Some("ThreadsSidebar")),
-                    cx,
+            .when(can_delete(&thread.agent, cx), |this| {
+                this.child(
+                    icon_button_with(
+                        "thread-delete",
+                        IconName::Trash,
+                        "Delete Thread",
+                        |hint| hint.action(&DeleteThread, Some("ThreadsSidebar")),
+                        cx,
+                    )
+                    .ghost_on_row(cx)
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        let _ = delete.update(cx, |sidebar, cx| {
+                            sidebar.confirm_delete(deleted.clone(), window, cx);
+                        });
+                    }),
                 )
-                .ghost_on_row(cx)
-                .on_click(move |_, window, cx| {
-                    cx.stop_propagation();
-                    let _ = delete.update(cx, |sidebar, cx| {
-                        sidebar.confirm_delete(deleted.clone(), window, cx);
-                    });
-                }),
-            )
+            })
     }
 
     fn details(&self, thread: &PastThread, cx: &App) -> Div {
@@ -283,8 +286,10 @@ impl ListDelegate for ThreadList {
         let mark = if is_current && self.activity.working {
             working_dots(self.activity.frame, cx).into_any_element()
         } else {
-            Icon::new(self.agent_icon)
-                .size_4()
+            self.agents
+                .read(cx)
+                .icon(&thread.agent)
+                .small()
                 .text_color(cx.theme().muted_foreground)
                 .into_any_element()
         };

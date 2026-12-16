@@ -203,7 +203,7 @@ impl SettingsPanel {
                         Combobox::new(&theme_state)
                             .placeholder("Search and select a theme")
                             .search_placeholder("Search themes...")
-                            .w(px(240.))
+                            .w(rems(13.))
                     }),
                 )
                 .description("Select the application theme.")
@@ -216,7 +216,7 @@ impl SettingsPanel {
                         Combobox::new(&font_state)
                             .placeholder("Search and select a font")
                             .search_placeholder("Search fonts...")
-                            .w(px(240.))
+                            .w(rems(13.))
                     }),
                 )
                 .description("Labels, buttons, tabs and menus.")
@@ -227,10 +227,10 @@ impl SettingsPanel {
                         Combobox::new(&buffer_font_state)
                             .placeholder("Search and select a font")
                             .search_placeholder("Search fonts...")
-                            .w(px(240.))
+                            .w(rems(13.))
                     }),
                 )
-                .description("Request bodies, responses and the settings file.")
+                .description("Request bodies, responses and code.")
                 .disabled(false),
                 SettingItem::new(
                     "Font Size",
@@ -249,7 +249,7 @@ impl SettingsPanel {
                     )
                     .default_value(16.0),
                 )
-                .description("Adjust the font size between 8 and 72.")
+                .description("Between 8 and 72.")
                 .disabled(false),
                 SettingItem::new(
                     "Editor Font Size",
@@ -268,7 +268,7 @@ impl SettingsPanel {
                     )
                     .default_value(15.0),
                 )
-                .description("Adjust the editor font size between 8 and 72.")
+                .description("Between 8 and 72.")
                 .disabled(false),
             ]),
         ]
@@ -279,7 +279,7 @@ impl SettingsPanel {
         let env_client = self.client.clone();
         let agent_client = self.client.clone();
         SettingPage::new("Panels")
-            .resettable(true)
+            .resettable(false)
             .icon(Icon::new(IconName::PanelLeftOpen))
             .groups(vec![
                 SettingGroup::new().title("File Panel").item(
@@ -318,7 +318,7 @@ impl SettingsPanel {
                         )
                         .default_value("left"),
                     )
-                    .description("Dock the file sidebar on the left or right."),
+                    .description("Left or right side of the window."),
                 ),
                 SettingGroup::new().title("Environment Panel").item(
                     SettingItem::new(
@@ -356,7 +356,7 @@ impl SettingsPanel {
                         )
                         .default_value("right"),
                     )
-                    .description("Dock the environment sidebar on the left or right."),
+                    .description("Left or right side of the window."),
                 ),
                 SettingGroup::new().title("Agent Panel").item(
                     SettingItem::new(
@@ -394,14 +394,14 @@ impl SettingsPanel {
                         )
                         .default_value("right"),
                     )
-                    .description("Dock the agent panel on the left or right."),
+                    .description("Left or right side of the window."),
                 ),
             ])
     }
 
     fn request_playground_settings() -> SettingPage {
         SettingPage::new("Request Playground")
-            .resettable(true)
+            .resettable(false)
             .icon(Icon::new(IconName::Send))
             .group(
                 SettingGroup::new().item(
@@ -426,7 +426,7 @@ impl SettingsPanel {
                         .default_value(false),
                     )
                     .description(
-                        "Automatically save the request to its file when the tab is closed.",
+                        "Save the request when you close its tab.",
                     ),
                 ),
             )
@@ -441,7 +441,7 @@ impl SettingsPanel {
     ) -> Vec<SettingPage> {
         vec![
             SettingPage::new("General")
-                .resettable(true)
+                .resettable(false)
                 .default_open(true)
                 .icon(Icon::new(IconName::SlidersHorizontal))
                 .groups(Self::appearance_settings(

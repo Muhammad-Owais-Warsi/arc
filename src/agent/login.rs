@@ -1,0 +1,126 @@
+use serde_json::Value;
+
+use super::launch::Launch;
+use super::registry::Variables;
+
+const PROTECTED: &[&str] = &[
+    "PATH",
+    "PATHEXT",
+    "COMSPEC",
+    "NODE_OPTIONS",
+    "PYTHONPATH",
+    "BASH_ENV",
+    "SSL_CERT_FILE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+];
+const PROTECTED_PREFIXES: &[&str] = &["LD_", "DYLD_"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Means {
+    Protocol,
+    Terminal {
+        program: Option<String>,
+        args: Vec<String>,
+        env: Variables,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Login {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub means: Means,
+}
+
+impl Login {
+    pub fn parse_all(greeting: &Value) -> Vec<Self> {
+        greeting
+            .get("authMethods")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Self::parse)
+            .collect()
+    }
+
+    fn parse(method: &Value) -> Option<Self> {
+        let field = |key: &str| method.get(key).and_then(Value::as_str);
+        let id = field("id")?.to_string();
+        let legacy = method.pointer("/_meta/terminal-auth");
+        let means = match (field("type"), legacy) {
+            (Some("terminal"), _) => terminal(method, None)?,
+            (None | Some("agent"), Some(legacy)) => {
+                terminal(legacy, Some(legacy.get("command")?.as_str()?.to_string()))?
+            }
+            (None | Some("agent"), None) => Means::Protocol,
+            _ => return None,
+        };
+        Some(Self {
+            name: field("name").unwrap_or(&id).to_string(),
+            description: field("description").map(str::to_string),
+            id,
+            means,
+        })
+    }
+
+    pub fn launch(&self, agent: &Launch) -> Option<Launch> {
+        let Means::Terminal { program, args, env } = &self.means else {
+            return None;
+        };
+        let mut launch = agent.clone();
+        launch.env.extend(env.clone());
+        match program {
+            Some(program) => {
+                if !agent.names(program) {
+                    launch.program = program.into();
+                }
+                launch.args = args.clone();
+            }
+            None => launch.args.extend(args.iter().cloned()),
+        }
+        Some(launch)
+    }
+}
+
+fn terminal(holder: &Value, program: Option<String>) -> Option<Means> {
+    let args: Vec<String> = match holder.get("args") {
+        Some(args) => serde_json::from_value(args.clone()).ok()?,
+        None => Vec::new(),
+    };
+    let env: Variables = match holder.get("env") {
+        Some(env) => serde_json::from_value(env.clone()).ok()?,
+        None => Variables::new(),
+    };
+    let is_safe = args.iter().all(|arg| is_plain(arg)) && !env.keys().any(|name| is_protected(name));
+    is_safe.then_some(Means::Terminal { program, args, env })
+}
+
+fn is_plain(arg: &str) -> bool {
+    !arg.is_empty()
+        && arg
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "-_=./:@,".contains(letter))
+}
+
+fn is_protected(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    PROTECTED.contains(&name.as_str())
+        || PROTECTED_PREFIXES
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
+pub fn as_text(launch: &Launch) -> String {
+    let program = launch
+        .program
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy();
+    std::iter::once(program.as_ref())
+        .chain(launch.args.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
+}

@@ -1,7 +1,8 @@
-use gpui_kit::component::input::Input;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tree::tree;
-use gpui_kit::component::{ActiveTheme, Icon, IconNamed, StyledExt, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -10,32 +11,97 @@ use super::actions::{
     StressTestPlayground, TrashItem,
 };
 use super::model::FilePanel;
-use crate::actions;
-use crate::ui::IconName;
-use crate::ui::method_tag;
+use crate::actions::arc::{CopyAsCode, CopyAsCurl, CreateWorkspace};
+use crate::ui::{FormControl, IconName, Menu, MenuItem, RightClickMenu, method_tag, tree_row};
+
+fn row_menu(menu: Menu, is_file: bool, is_root: bool) -> Menu {
+    let menu = if is_file {
+        menu.item(MenuItem::action(
+            "Stress Test",
+            Box::new(StressTestPlayground),
+        ))
+        .item(MenuItem::action("Copy as Code", Box::new(CopyAsCode)))
+        .item(MenuItem::action("Copy as cURL", Box::new(CopyAsCurl)))
+    } else {
+        menu.item(MenuItem::action("Create File", Box::new(CreateFile)))
+            .item(MenuItem::action("Create Folder", Box::new(CreateFolder)))
+    };
+    menu.separator()
+        .item(MenuItem::action("Copy Path", Box::new(CopyPath)))
+        .item(MenuItem::action(
+            "Copy Relative Path",
+            Box::new(CopyRelativePath),
+        ))
+        .when(!is_root, |menu| {
+            menu.separator()
+                .item(MenuItem::action("Rename", Box::new(RenameItem)))
+                .item(MenuItem::action("Trash", Box::new(TrashItem)))
+                .item(MenuItem::action("Delete", Box::new(DeleteItem)))
+        })
+}
+
+fn name_row(
+    row: ListItem,
+    input: &Entity<InputState>,
+    error: Option<String>,
+    cx: &App,
+) -> ListItem {
+    let error = error.map(|message| {
+        deferred(
+            div()
+                .absolute()
+                .top_full()
+                .left_0()
+                .right_0()
+                .px_2()
+                .py_1()
+                .border_1()
+                .border_color(cx.theme().danger)
+                .rounded_md()
+                .bg(cx.theme().popover)
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(message),
+        )
+    });
+    row.child(
+        div()
+            .relative()
+            .w_full()
+            .child(Input::new(input).small().px_0().appearance(false))
+            .children(error),
+    )
+}
 
 impl Render for FilePanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let snap = self.snapshot();
         let panel = cx.weak_entity();
 
-        let workspace_name = snap.workspace_name.clone();
         let nodes = snap.nodes.clone();
         let pending_new = snap.pending_new.clone();
         let pending_rename = snap.pending_rename.clone();
         let pending_error = snap.pending_error.clone();
-        let menu_nodes = nodes.clone();
-        let menu_panel = panel.clone();
         let menu_focus = snap.focus.clone();
-        let menu_roots = snap.root_id;
+        let root_id = snap.root_id;
         let content = if self.is_empty() {
             div()
-                .flex_1()
-                .flex()
+                .size_full()
+                .v_flex()
                 .items_center()
                 .justify_center()
+                .gap_3()
                 .text_color(cx.theme().muted_foreground)
                 .child("No workspace")
+                .child(
+                    Button::new("create-workspace")
+                        .outline()
+                        .form_control()
+                        .label("Create Workspace")
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(CreateWorkspace), cx);
+                        }),
+                )
                 .into_any_element()
         } else {
             tree(
@@ -44,34 +110,12 @@ impl Render for FilePanel {
                     let key = entry.item().id.clone();
                     if key.as_ref() == "pending:new" {
                         if let Some(input) = pending_new.clone() {
-                            let error = pending_error.clone();
-                            return ListItem::new(("pending-row", ix))
-                                .rounded(px(0.))
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .flex()
-                                        .flex_col()
-                                        .gap_1()
-                                        .child(Input::new(&input).appearance(false))
-                                        .when_some(error, |this, message| {
-                                            this.child(
-                                                div()
-                                                    .w_full()
-                                                    .border_1()
-                                                    .border_color(cx.theme().danger)
-                                                    .rounded(px(6.))
-                                                    .px_2()
-                                                    .py_1()
-                                                    .child(
-                                                        div()
-                                                            .text_sm()
-                                                            .text_color(cx.theme().danger)
-                                                            .child(message),
-                                                    ),
-                                            )
-                                        }),
-                                );
+                            return name_row(
+                                tree_row(("pending-row", ix), entry.depth()),
+                                &input,
+                                pending_error.clone(),
+                                cx,
+                            );
                         }
                     }
                     let node_id: usize = key.parse().unwrap_or(usize::MAX);
@@ -80,44 +124,21 @@ impl Render for FilePanel {
                     };
                     if let Some((rename_id, input)) = pending_rename.clone() {
                         if rename_id == node_id {
-                            let error = pending_error.clone();
-                            return ListItem::new(("rename-row", ix))
-                                .selected(selected)
-                                .rounded(px(0.))
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .flex()
-                                        .flex_col()
-                                        .gap_1()
-                                        .child(Input::new(&input).appearance(false))
-                                        .when_some(error, |this, message| {
-                                            this.child(
-                                                div()
-                                                    .w_full()
-                                                    .border_1()
-                                                    .border_color(cx.theme().danger)
-                                                    .rounded(px(6.))
-                                                    .px_2()
-                                                    .py_1()
-                                                    .child(
-                                                        div()
-                                                            .text_sm()
-                                                            .text_color(cx.theme().danger)
-                                                            .child(message),
-                                                    ),
-                                            )
-                                        }),
-                                );
+                            return name_row(
+                                tree_row(("rename-row", ix), entry.depth()),
+                                &input,
+                                pending_error.clone(),
+                                cx,
+                            );
                         }
                     }
                     let expanded = entry.is_expanded();
-                    let folder_icon = if node.is_file {
-                        None
+                    let icon = if node.is_file {
+                        IconName::File
                     } else if expanded {
-                        Some(IconName::FolderOpen)
+                        IconName::FolderOpen
                     } else {
-                        Some(IconName::Folder)
+                        IconName::Folder
                     };
                     let chevron = if node.is_file {
                         None
@@ -127,34 +148,33 @@ impl Render for FilePanel {
                         Some(IconName::ChevronRight)
                     };
                     let muted = cx.theme().muted_foreground;
-                    // Zed-compact: 15px icons, small label, no extra padding.
-                    let icon_el = |name: IconName| {
-                        Icon::empty()
-                            .path(name.path())
-                            .size(px(15.))
-                            .into_any_element()
+                    let name_color = if selected {
+                        cx.theme().foreground
+                    } else {
+                        muted
                     };
+                    let is_root = root_id == Some(node_id);
+                    let is_file = node.is_file;
                     let row_panel = panel.clone();
-                    ListItem::new(("file-row", ix))
-                        .selected(selected)
-                        .rounded(px(0.))
+                    let menu_panel = panel.clone();
+                    let menu_focus = menu_focus.clone();
+                    tree_row(("file-row", ix), entry.depth())
                         .child(
                             h_flex()
                                 .w_full()
-                                .items_center()
-                                .gap_1()
-                                .pl(px(6. + entry.depth() as f32 * 14.))
-                                .children(
-                                    folder_icon.map(|icon| div().flex_none().child(icon_el(icon))),
-                                )
-                                .child(div().text_sm().child(node.name.clone()))
-                                .child(div().flex_1())
-                                .when(node.is_file, |t| t.child(method_tag(&node.method)))
-                                .children(chevron.map(|icon| {
+                                .gap_1p5()
+                                .child(Icon::new(icon).small().flex_none().text_color(muted))
+                                .child(
                                     div()
-                                        .flex_none()
-                                        .text_color(muted)
-                                        .child(Icon::empty().path(icon.path()).size(px(12.)))
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(name_color)
+                                        .child(node.name.clone()),
+                                )
+                                .when(is_file, |this| this.child(method_tag(&node.method)))
+                                .children(chevron.map(|icon| {
+                                    Icon::new(icon).xsmall().flex_none().text_color(muted)
                                 })),
                         )
                         .on_click(move |_, window, cx| {
@@ -164,40 +184,14 @@ impl Render for FilePanel {
                                 })
                                 .ok();
                         })
+                        .right_click_menu(move |menu, _, cx| {
+                            menu_panel
+                                .update(cx, |panel, cx| panel.select_row(ix, node_id, cx))
+                                .ok();
+                            row_menu(menu.returning_to(menu_focus.clone()), is_file, is_root)
+                        })
                 },
             )
-            .context_menu(move |_ix, entry, menu, _window, cx| {
-                let node_id: usize = entry.item().id.parse().unwrap_or(usize::MAX);
-                menu_panel
-                    .update(cx, |p, _| {
-                        p.set_context_target(node_id);
-                    })
-                    .ok();
-                let is_file = menu_nodes.get(&node_id).map(|n| n.is_file).unwrap_or(true);
-                let is_root = menu_roots.is_some_and(|id| id == node_id);
-                let menu = menu.min_w(px(200.)).action_context(menu_focus.clone());
-                let menu = if !is_file {
-                    menu.menu("Create File", Box::new(CreateFile))
-                        .menu("Create Folder", Box::new(CreateFolder))
-                        .separator()
-                } else {
-                    menu.menu("Stress Test", Box::new(StressTestPlayground))
-                        .menu("Copy as Code", Box::new(actions::arc::CopyAsCode))
-                        .menu("Copy as cURL", Box::new(actions::arc::CopyAsCurl))
-                        .separator()
-                };
-                let menu = menu
-                    .menu("Copy Path", Box::new(CopyPath))
-                    .menu("Copy Relative Path", Box::new(CopyRelativePath))
-                    .separator();
-                if !is_root {
-                    menu.menu("Rename", Box::new(RenameItem))
-                        .menu("Trash", Box::new(TrashItem))
-                        .menu("Delete", Box::new(DeleteItem))
-                } else {
-                    menu
-                }
-            })
             .into_any_element()
         };
 
@@ -210,6 +204,7 @@ impl Render for FilePanel {
             .v_flex()
             .overflow_hidden()
             .bg(cx.theme().tokens.sidebar)
+            .capture_action(cx.listener(Self::abandon_name))
             .on_action(cx.listener(Self::handle_create_file))
             .on_action(cx.listener(Self::handle_create_folder))
             .on_action(cx.listener(Self::handle_rename_item))
@@ -220,17 +215,7 @@ impl Render for FilePanel {
             .on_action(cx.listener(Self::activate_stress_test_playground))
             .on_action(cx.listener(Self::handle_copy_as_code))
             .on_action(cx.listener(Self::handle_copy_as_curl))
-            .child(
-                div()
-                    .flex_none()
-                    .px_3()
-                    .py_2()
-                    .text_sm()
-                    .font_semibold()
-                    .truncate()
-                    .child(workspace_name),
-            )
-            .child(div().flex_1().min_h(px(0.)).px(px(2.)).child(content))
+            .child(div().flex_1().min_h_0().child(content))
             .into_element()
     }
 }

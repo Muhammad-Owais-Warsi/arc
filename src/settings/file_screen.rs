@@ -1,19 +1,16 @@
 
 use gpui_kit::base::dock::{Panel, PanelEvent};
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, InputEvent, TabSize};
-use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, Theme, h_flex};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 use crate::dock::tabs::Playground;
 use crate::fs;
 use crate::actions::settings::SaveSettingsFile;
+use crate::playground::actions::SaveRequest;
 use crate::settings::AppSettings;
 use crate::toast::root::ToastRoot;
 use crate::toast::view::ToastVariant;
-use crate::ui::IconName;
-use crate::ui::metrics::space;
 
 pub struct SettingsFileScreen {
     focus: FocusHandle,
@@ -30,8 +27,8 @@ impl SettingsFileScreen {
     ) -> Self {
         let defaults =
             serde_json::to_string_pretty(&AppSettings::default()).unwrap_or_else(|_| "{}".into());
-        let content = match fs::settings::ensure_exists(&defaults) {
-            Ok(_) => fs::settings::read(),
+        let content = match fs::settings::fill_if_blank(&defaults) {
+            Ok(()) => fs::settings::read(),
             Err(_) => defaults,
         };
 
@@ -207,33 +204,16 @@ impl Render for SettingsFileScreen {
             .on_action(cx.listener(|this, _: &SaveSettingsFile, _window, cx| {
                 this.save(cx);
             }))
+            .on_action(cx.listener(|this, _: &SaveRequest, _, cx| this.save(cx)))
             .track_focus(&self.focus)
-            .flex_1()
-            .w_full()
-            .h_full()
-            .v_flex()
+            .size_full()
+            .pt_2()
             .bg(cx.theme().background)
             .child(
-                div()
-                    .flex_1()
-                    .w_full()
-                    .min_h(px(0.))
-                    .p(px(space::BASE_12))
-                    .child(
-                        div()
-                            .w_full()
-                            .h_full()
-                            .border_1()
-                            .border_color(cx.theme().border)
-                            .rounded_sm()
-                            .overflow_hidden()
-                            .child(
-                                Editor::new(&self.editor())
-                                    .w_full()
-                                    .h_full()
-                                    .appearance(false),
-                            ),
-                    ),
+                Editor::new(&self.editor())
+                    .size_full()
+                    .appearance(false)
+                    .bordered(false),
             )
     }
 }

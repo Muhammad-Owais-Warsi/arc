@@ -28,7 +28,8 @@ pub mod space {
 }
 
 pub mod button {
-    use super::{radius, space};
+    use super::{radius, space, text};
+    use gpui_kit::{Rems, rems};
 
     pub const HEIGHT_LARGE: f32 = 32.;
     pub const HEIGHT_MEDIUM: f32 = 28.;
@@ -46,10 +47,19 @@ pub mod button {
 
     pub const RADIUS: f32 = radius::SM;
     pub const BORDER: f32 = 1.;
+
+    pub fn size() -> Rems {
+        rems(HEIGHT_DEFAULT / text::UI_BASE)
+    }
+
+    pub fn spacing() -> Rems {
+        rems(0.3125)
+    }
 }
 
 pub mod tab {
-    use super::{radius, space};
+    use super::{radius, space, text};
+    use gpui_kit::{Rems, rems};
 
     pub const HEIGHT: f32 = space::BASE_32;
     pub const CONTENT_HEIGHT: f32 = HEIGHT - 1.;
@@ -59,6 +69,10 @@ pub mod tab {
     pub const END_SLOT: f32 = 14.;
     pub const BORDER: f32 = 1.;
     pub const RADIUS: f32 = radius::NONE;
+
+    pub fn height() -> Rems {
+        rems(HEIGHT / text::UI_BASE)
+    }
 }
 
 pub mod popover {

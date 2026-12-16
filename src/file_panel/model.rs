@@ -7,7 +7,7 @@ use crate::fs;
 use crate::id::next_id;
 use gpui_kit::*;
 
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{Escape, InputEvent, InputState};
 use gpui_kit::component::tree::{TreeEvent, TreeItem, TreeState};
 
 use std::collections::{HashMap, HashSet};
@@ -98,7 +98,6 @@ pub struct FilePanel {
     pending_action: Option<PendingAction>,
     pending_error: Option<String>,
     focus: FocusHandle,
-    context_target: Option<usize>,
     tree: Entity<TreeState>,
     expanded: HashSet<String>,
 }
@@ -150,8 +149,10 @@ impl FilePanel {
         self.focus.clone()
     }
 
-    pub fn set_context_target(&mut self, node_id: usize) {
-        self.context_target = Some(node_id);
+    pub fn select_row(&mut self, row: usize, node_id: usize, cx: &mut Context<Self>) {
+        self.active_node_id = Some(node_id);
+        self.tree.update(cx, |tree, cx| tree.set_selected_index(Some(row), cx));
+        cx.notify();
     }
 
     pub fn click_node(&mut self, node_id: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,7 +197,6 @@ impl FilePanel {
             pending_action: None,
             pending_error: None,
             focus: cx.focus_handle(),
-            context_target: None,
             tree,
             expanded: HashSet::new(),
         }
@@ -221,7 +221,6 @@ impl FilePanel {
         self.nodes = Rc::new(nodes);
         self.root_id = vec![root_id];
         self.pending_action = None;
-        self.context_target = None;
         self.pending_error = None;
         self.expanded.clear();
         self.expanded.insert(root_id.to_string());
@@ -361,7 +360,7 @@ impl FilePanel {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let Some(node) = self.nodes.get(&node_id) else {
@@ -379,7 +378,7 @@ impl FilePanel {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let Some(node) = self.nodes.get(&node_id) else {
@@ -399,7 +398,7 @@ impl FilePanel {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let Some(node) = self.nodes.get(&node_id) else {
@@ -483,13 +482,28 @@ impl FilePanel {
         self.initiate_pending(PendingAction::CreateFolder { parent_id, input }, window, cx);
     }
 
+    fn is_naming(&self) -> bool {
+        self.pending_action.is_some()
+    }
+
+    pub fn abandon_name(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_naming() {
+            cx.stop_propagation();
+            self.cancel_action(cx);
+            window.focus(&self.focus, cx);
+        }
+    }
+
     pub fn handle_rename_item(
         &mut self,
         _: &RenameItem,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        if self.is_naming() {
+            return;
+        }
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let current_name = self
@@ -512,7 +526,10 @@ impl FilePanel {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        if self.is_naming() {
+            return;
+        }
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let Some(path) = self.nodes.get(&node_id).map(|n| n.path.clone()) else {
@@ -539,7 +556,10 @@ impl FilePanel {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(node_id) = self.target_id() else {
+        if self.is_naming() {
+            return;
+        }
+        let Some(node_id) = self.active_node_id else {
             return;
         };
         let _ = self.trash_node(node_id, cx);
@@ -599,6 +619,23 @@ impl FilePanel {
         Ok(self.add_node(parent_id, name, path, true, cx))
     }
 
+    pub fn include_saved(
+        &mut self,
+        workspace: &Path,
+        name: &str,
+        path: String,
+        method: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(root) = self.root_id.first().copied() else {
+            return;
+        };
+        if Path::new(&self.path) == workspace {
+            let id = self.add_node(root, name, path, true, cx);
+            self.set_node_method(id, method);
+        }
+    }
+
     pub fn create_folder(
         &mut self,
         parent_id: usize,
@@ -644,7 +681,6 @@ impl FilePanel {
             Some(pending) => pending,
             None => return,
         };
-        self.context_target = None;
 
         let mut ws = Workspace {
             name: self.name.clone(),
@@ -787,7 +823,6 @@ impl FilePanel {
 
     fn cancel_action(&mut self, cx: &mut Context<Self>) {
         self.pending_action = None;
-        self.context_target = None;
         self.pending_error = None;
         self.rebuild_tree(cx);
         cx.notify();
@@ -833,7 +868,7 @@ impl FilePanel {
 
     pub fn handle_copy_path(&mut self, _: &CopyPath, _w: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self
-            .target_id()
+            .active_node_id
             .and_then(|id| self.nodes.get(&id))
             .map(|n| n.path.clone())
         else {
@@ -848,7 +883,7 @@ impl FilePanel {
         _w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(id) = self.target_id() else { return };
+        let Some(id) = self.active_node_id else { return };
         let Some(node) = self.nodes.get(&id) else {
             return;
         };
@@ -859,12 +894,8 @@ impl FilePanel {
         cx.write_to_clipboard(ClipboardItem::new_string(rel));
     }
 
-    fn target_id(&self) -> Option<usize> {
-        self.context_target.or(self.active_node_id)
-    }
-
     fn folder_target(&self) -> Option<usize> {
-        let id = self.target_id()?;
+        let id = self.active_node_id?;
         match self.nodes.get(&id) {
             Some(n) if !n.is_file => Some(id),
             Some(_) => self

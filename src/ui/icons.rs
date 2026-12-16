@@ -79,6 +79,11 @@ pub enum IconName {
     SidebarClosed,
     FolderPlus,
     Image,
+    Github,
+    Link,
+    FileText,
+    Download,
+    ArrowUpRight,
 }
 
 impl IconNamed for IconName {

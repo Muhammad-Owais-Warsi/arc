@@ -28,17 +28,19 @@ mod titlebar;
 mod toast;
 mod ui;
 mod welcome;
+mod workspace_flow;
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CopySettings, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
+    CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
     OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
     ActivateTab, CloseTab, NewRequestTab, NextTab, PrevTab, ReopenClosedTab,
 };
-use crate::actions::agent::{AllowAlways, AllowOnce, Reject};
+use crate::actions::agent::{AllowAlways, AllowOnce, OpenAgentRegistry, Reject, UseAgent};
 use crate::agent::{AgentPanel, AgentPanelEvent, ChoiceKind, PastThread};
 use crate::assets::Assets;
 use crate::dock::shell::{DockShell, DockShellEvent, FixedPanel, Side};
@@ -49,7 +51,7 @@ use crate::file_panel::FilePanel;
 use crate::response::ResponsePanel;
 use crate::settings::{AppSettings, SidebarDock};
 use crate::settings::SettingsWindow;
-use crate::tab_manager::TabManager;
+use crate::tab_manager::{SavableTab, TabManager, TabManagerEvent};
 use crate::threads::{ThreadsEvent, ThreadsSidebar};
 use crate::titlebar::{TitleBarEvent, TitleBarView};
 use crate::welcome::welcome::WelcomeScreen;
@@ -107,6 +109,7 @@ impl ApiClient {
         registry.register::<crate::welcome::welcome::WelcomeScreen>("welcome");
         registry.register::<crate::code_gen::CodeScreen>("code");
         registry.register::<crate::settings::SettingsFileScreen>("settings-file");
+        registry.register::<crate::agent::RegistryPage>("agent-registry");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -148,6 +151,7 @@ impl ApiClient {
         }
         let overlay_root = cx.new(|_| overlay::OverlayRoot::new());
         cx.set_global(overlay::GlobalOverlayRoot(overlay_root));
+        ui::ContextMenuLayer::init(cx);
 
         let threads = cx.new(|cx| ThreadsSidebar::new(agent_panel.clone(), window, cx));
         let focus_handle = cx.focus_handle();
@@ -238,6 +242,13 @@ impl ApiClient {
                 TitleBarEvent::WorkspaceSwitched { name, path } => {
                     this.on_workspace_switched(name.clone(), path.clone(), window, cx);
                 }
+                TitleBarEvent::SwitchRequested(name) => {
+                    this.request_switch(name.clone(), window, cx);
+                }
+                TitleBarEvent::CreateRequested(name) => {
+                    this.request_create(name.clone(), window, cx);
+                }
+                TitleBarEvent::WorkspaceCreated => this.start_first_request(window, cx),
                 TitleBarEvent::MainWindowClosing => {
                     if let Some((_, settings_handle)) = this.settings_window.clone() {
                         cx.update_window(settings_handle, |_root, window, _cx| {
@@ -250,6 +261,14 @@ impl ApiClient {
         )
         .detach();
         self.sync_footer_from_shell(cx);
+        cx.subscribe_in(
+            &self.tab_manager,
+            window,
+            |this: &mut Self, _, TabManagerEvent::NameNeeded(request), window, cx| {
+                this.ask_request_name(request.clone(), window, cx);
+            },
+        )
+        .detach();
         // Mirror response state into the footer whenever the response changes.
         cx.observe(&self.tab_manager, |this, _, cx| {
             this.sync_footer_from_shell(cx);
@@ -295,7 +314,7 @@ impl ApiClient {
                 }
                 ThreadsEvent::ChooseWorkspace => this
                     .titlebar
-                    .update(cx, |titlebar, cx| titlebar.set_workspace_picker_open(true, cx)),
+                    .update(cx, |titlebar, cx| titlebar.open_workspace_picker(window, cx)),
                 ThreadsEvent::Close => this.toggle_threads(window, cx),
             },
         )
@@ -349,10 +368,11 @@ impl ApiClient {
             self.reopen_thread(thread, window, cx);
         }
         self.tab_manager
-            .update(cx, |tabs, cx| tabs.reset_center_tabs(window, cx));
+            .update(cx, |tabs, cx| tabs.enter_workspace(Path::new(&path), window, cx));
         self.env_panel.update(cx, |ep, cx| ep.refresh(cx));
 
         let file_panel = self.file_panel.clone();
+        let tab_manager = self.tab_manager.clone();
         cx.spawn(async move |_, cx| {
             let tree_path = path.clone();
             let tree = cx
@@ -364,6 +384,7 @@ impl ApiClient {
             file_panel.update(cx, |pp, cx| {
                 pp.set_tree(name, path, tree, cx);
             });
+            tab_manager.update(cx, |tabs, cx| tabs.match_files(cx));
         })
         .detach();
         cx.notify();
@@ -457,11 +478,11 @@ impl ApiClient {
     fn handle_open_workspace(
         &mut self,
         _: &OpenWorkspace,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.titlebar
-            .update(cx, |titlebar, cx| titlebar.set_workspace_picker_open(true, cx));
+            .update(cx, |titlebar, cx| titlebar.open_workspace_picker(window, cx));
     }
 
     fn handle_switch_workspace(
@@ -470,9 +491,7 @@ impl ApiClient {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.titlebar.update(cx, |titlebar, cx| {
-            titlebar.switch_workspace_named(&action.0, window, cx);
-        });
+        self.request_switch(action.0.clone(), window, cx);
     }
 
     fn handle_toggle_threads(
@@ -487,22 +506,14 @@ impl ApiClient {
     fn open_thread(&mut self, thread: PastThread, window: &mut Window, cx: &mut Context<Self>) {
         if self.threads.read(cx).workspace() == Some(thread.workspace.as_str()) {
             self.reopen_thread(thread, window, cx);
-        } else if self.tab_manager.read(cx).has_unsaved_changes(cx) {
-            let client = cx.weak_entity();
-            crate::ui::confirm(
+        } else {
+            let workspace = thread.workspace.clone();
+            self.leave_for(
+                &workspace,
+                move |client, window, cx| client.follow_thread(thread.clone(), window, cx),
                 window,
                 cx,
-                format!("Switch to {}?", thread.workspace),
-                "This thread belongs to another workspace. Unsaved changes in your open tabs will be lost.",
-                "Switch Workspace",
-                move |window, cx| {
-                    let _ = client.update(cx, |client, cx| {
-                        client.follow_thread(thread.clone(), window, cx);
-                    });
-                },
             );
-        } else {
-            self.follow_thread(thread, window, cx);
         }
     }
 
@@ -727,6 +738,22 @@ impl ApiClient {
         });
     }
 
+    fn handle_open_agent_registry(
+        &mut self,
+        _: &OpenAgentRegistry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.open_agent_registry_tab(window, cx));
+    }
+
+    fn handle_use_agent(&mut self, action: &UseAgent, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_agent_panel(window, cx);
+        self.agent_panel
+            .update(cx, |agent, cx| agent.use_agent(&action.0, window, cx));
+    }
+
     fn handle_quit_arc(&mut self, _: &QuitArc, _window: &mut Window, cx: &mut Context<Self>) {
         cx.quit();
     }
@@ -885,8 +912,11 @@ impl ApiClient {
         global!(AllowOnce, handle_allow_once);
         global!(AllowAlways, handle_allow_always);
         global!(Reject, handle_reject);
+        global!(OpenAgentRegistry, handle_open_agent_registry);
+        global!(UseAgent, handle_use_agent);
         global!(OpenSettings, handle_open_settings);
         global!(OpenWorkspace, handle_open_workspace);
+        global!(CreateWorkspace, handle_create_workspace);
         global!(SwitchWorkspace, handle_switch_workspace);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
@@ -916,13 +946,24 @@ impl ApiClient {
 
     fn handle_save_request(
         &mut self,
-        action: &crate::playground::actions::SaveRequest,
+        _: &crate::playground::actions::SaveRequest,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.with_active_request(cx, |pg, window, cx| {
-            pg.handle_save_request(action, window, cx)
-        }, window);
+        let Some(tab) = self.tab_manager.read(cx).active_savable(cx) else {
+            return;
+        };
+        window.defer(cx, move |window, cx| match tab {
+            SavableTab::Request(request) => {
+                request.update(cx, |request, cx| request.save(window, cx));
+            }
+            SavableTab::Environment(environment) => {
+                environment.update(cx, |environment, cx| environment.save(cx));
+            }
+            SavableTab::SettingsFile(settings) => {
+                settings.update(cx, |settings, cx| settings.save(cx));
+            }
+        });
     }
 
     fn handle_cancel_request(
@@ -985,8 +1026,11 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_quit_arc))
             .on_action(cx.listener(Self::handle_open_settings))
             .on_action(cx.listener(Self::handle_open_workspace))
+            .on_action(cx.listener(Self::handle_create_workspace))
             .on_action(cx.listener(Self::handle_switch_workspace))
             .on_action(cx.listener(Self::handle_open_settings_file))
+            .on_action(cx.listener(Self::handle_open_agent_registry))
+            .on_action(cx.listener(Self::handle_use_agent))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
             .on_action(cx.listener(Self::handle_dock_sidebar_right))
             .on_action(cx.listener(Self::handle_dock_env_panel_left))
@@ -1022,6 +1066,7 @@ impl Render for ApiClient {
             )
             .child(crate::toast::ToastRoot::overlay(cx))
             .child(crate::overlay::OverlayRoot::overlay(window, cx))
+            .children(ui::ContextMenuLayer::element(cx))
     }
 }
 

@@ -1,6 +1,7 @@
 use std::path::{Component, Path};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const UNTITLED: &str = "Untitled Thread";
@@ -12,9 +13,10 @@ const WEEK: i64 = 7 * DAY;
 const MONTH: i64 = 30 * DAY;
 const YEAR: i64 = 365 * DAY;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PastThread {
     pub id: String,
+    pub agent: String,
     pub title: String,
     pub workspace: String,
     pub updated: Option<DateTime<Utc>>,
@@ -67,12 +69,12 @@ impl Period {
     }
 }
 
-pub fn parse_threads(page: &Value, agent_folder: &Path) -> Vec<PastThread> {
+pub fn parse_threads(page: &Value, agent_folder: &Path, agent: &str) -> Vec<PastThread> {
     page.get("sessions")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|session| parse_thread(session, agent_folder))
+        .filter_map(|session| parse_thread(session, agent_folder, agent))
         .collect()
 }
 
@@ -80,7 +82,7 @@ pub fn newest_first(threads: &mut [PastThread]) {
     threads.sort_by(|left, right| right.updated.cmp(&left.updated));
 }
 
-fn parse_thread(session: &Value, agent_folder: &Path) -> Option<PastThread> {
+fn parse_thread(session: &Value, agent_folder: &Path, agent: &str) -> Option<PastThread> {
     let field = |key: &str| session.get(key).and_then(Value::as_str);
     let updated = field("updatedAt").and_then(parse_time);
     let title = field("title").unwrap_or_default();
@@ -91,6 +93,7 @@ fn parse_thread(session: &Value, agent_folder: &Path) -> Option<PastThread> {
     let is_named = !title.is_empty() && !title.starts_with(UNNAMED);
     Some(PastThread {
         id: field("sessionId")?.to_string(),
+        agent: agent.to_string(),
         title: if is_named { title } else { UNTITLED }.to_string(),
         workspace: workspace_of(Path::new(field("cwd")?), agent_folder)?,
         updated,

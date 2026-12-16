@@ -1,7 +1,5 @@
-use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::command::{Command, CommandItem};
-use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -9,9 +7,16 @@ use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
 use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ThemeChange};
-use crate::env::{Environment, save_report};
+use crate::agent::icon_button;
+use crate::env::save_report;
 use crate::fs;
-use crate::ui::IconName;
+use crate::ui::metrics::button;
+use crate::ui::{
+    GhostButton, IconName, MenuButton, MenuItem, PICKER_WIDTH, picker_add_button, picker_footer,
+    picker_panel, prepare_picker,
+};
+
+const REPOSITORY: &str = "https://github.com/Muhammad-Owais-Warsi/arc";
 
 impl Render for TitleBarView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -29,6 +34,7 @@ impl Render for TitleBarView {
 
         TitleBar::new()
             .h(px(32.))
+            .when(!cfg!(target_os = "macos"), |bar| bar.pl_2())
             .bg(cx.theme().title_bar)
             .on_close_window({
                 let this = this.clone();
@@ -43,39 +49,38 @@ impl Render for TitleBarView {
                     .h_full()
                     .items_center()
                     .gap_0p5()
-                    .child(
-                        Button::new("menu")
-                            .icon(IconName::Menu)
-                            .ghost_on_bar(cx)
-                            .small()
-                            .tooltip("Open Application Menu")
-                            .dropdown_menu(|menu, _, _| {
-                                menu.min_w(px(270.))
-                                    .link(
-                                        "About Arc",
-                                        "https://github.com/Muhammad-Owais-Warsi/arc",
-                                    )
-                                    .separator()
-                                    .menu("Open Settings", Box::new(OpenSettings))
-                                    .menu("Open Settings File", Box::new(OpenSettingsFile))
-                                    .menu("Copy Settings", Box::new(CopySettings))
-                                    .separator()
-                                    .menu("Select Theme...", Box::new(ThemeChange))
-                                    .separator()
-                                    .menu("Quit Arc", Box::new(QuitArc))
-                            }),
-                    )
+                    .child(MenuButton::new(
+                        "application-menu",
+                        icon_button("menu", IconName::Menu, "Open Application Menu", cx)
+                            .ghost_on_bar(cx),
+                        Anchor::TopLeft,
+                        |menu, _, _| {
+                            menu.item(MenuItem::link("About Arc", REPOSITORY))
+                                .separator()
+                                .item(MenuItem::action("Open Settings", Box::new(OpenSettings)))
+                                .item(MenuItem::action(
+                                    "Open Settings File",
+                                    Box::new(OpenSettingsFile),
+                                ))
+                                .item(MenuItem::action("Copy Settings", Box::new(CopySettings)))
+                                .separator()
+                                .item(MenuItem::action("Select Theme...", Box::new(ThemeChange)))
+                                .separator()
+                                .item(MenuItem::action("Quit Arc", Box::new(QuitArc)))
+                        },
+                    ))
                     .child({
                         let this = this.clone();
                         let palette = workspace_palette.clone();
                         Popover::new("workspace-picker")
+                            .appearance(false)
                             .open(self.workspace_picker_open())
                             .on_open_change({
                                 let this = this.clone();
                                 let palette = palette.clone();
                                 move |is_open, window, cx| {
                                     if *is_open {
-                                        palette.update(cx, |p, cx| p.set_query("", window, cx));
+                                        prepare_picker(&palette, selected_workspace, window, cx);
                                     }
                                     this.update(cx, |t, cx| {
                                         t.set_workspace_picker_open(*is_open, cx);
@@ -85,14 +90,20 @@ impl Render for TitleBarView {
                             .trigger(
                                 Button::new("workspace")
                                     .ghost_on_bar(cx)
-                                    .small()
+                                    .xsmall()
+                                    .h(button::size())
+                                    .px(button::spacing())
                                     .label(workspace_name)
                                     .tooltip("Switch Workspace"),
                             )
                             .content({
                                 let this = this.clone();
                                 let palette = palette.clone();
-                                move |_, _, _cx| {
+                                move |_, _, cx| {
+                                    let existing: Vec<SharedString> = workspaces
+                                        .iter()
+                                        .map(|(name, _)| name.clone().into())
+                                        .collect();
                                     let items: Vec<CommandItem> = workspaces
                                         .iter()
                                         .enumerate()
@@ -103,62 +114,57 @@ impl Render for TitleBarView {
                                                 .checked(Some(i) == selected_workspace)
                                         })
                                         .collect();
-                                    Command::new(&palette)
-                                        .bordered(false)
-                                        .placeholder("Search or switch workspace")
-                                        .w(px(260.))
-                                        .items(items)
-                                        .separator()
-                                        .footer({
+                                    picker_panel(
+                                        &palette,
+                                        {
                                             let this = this.clone();
-                                            let palette = palette.clone();
-                                            move |_, _window, cx| {
-                                                Button::new("add-workspace")
-                                                    .small()
-                                                    .ghost_on_panel(cx)
-                                                    .label("Add Workspace")
-                                                    .icon(IconName::Plus)
-                                                    .w_full()
-                                                    .justify_start()
-                                                    .on_click({
-                                                        let this = this.clone();
-                                                        let palette = palette.clone();
-                                                        move |_, window, cx| {
-                                                            let name = palette
-                                                                .read(cx)
-                                                                .query(cx)
-                                                                .to_string();
-                                                            let name = name.trim().to_string();
-                                                            if name.is_empty() {
-                                                                return;
-                                                            }
-                                                            let path = match fs::workspace::create(
-                                                                &name,
-                                                            ) {
-                                                                Ok(p) => p,
-                                                                Err(_) => return,
-                                                            };
-                                                            this.update(cx, |t, cx| {
-                                                                t.add_workspace(
-                                                                    name, path, window, cx,
-                                                                );
-                                                                t.close_workspace_picker(cx);
-                                                            });
-                                                        }
-                                                    })
-                                                    .into_any_element()
-                                            }
-                                        })
-                                        .on_confirm({
-                                            let this = this.clone();
-                                            move |index, window, cx| {
+                                            move |_, cx| {
                                                 this.update(cx, |t, cx| {
-                                                    t.switch_workspace_to(index.row, window, cx);
-                                                    t.close_workspace_picker(cx);
-                                                });
+                                                    t.create_workspace_from_picker(cx)
+                                                })
                                             }
-                                        })
-                                        .into_any_element()
+                                        },
+                                        Command::new(&palette)
+                                            .bordered(false)
+                                            .placeholder("Switch workspace…")
+                                            .w(PICKER_WIDTH)
+                                            .items(items)
+                                            .footer({
+                                                let this = this.clone();
+                                                move |state, _, cx| {
+                                                    picker_footer(
+                                                        picker_add_button(
+                                                            "add-workspace",
+                                                            &state.query(cx),
+                                                            &existing,
+                                                            cx,
+                                                        )
+                                                        .on_click({
+                                                            let this = this.clone();
+                                                            move |_, _, cx| {
+                                                                this.update(cx, |t, cx| {
+                                                                    t.create_workspace_from_picker(
+                                                                        cx,
+                                                                    )
+                                                                })
+                                                            }
+                                                        }),
+                                                        cx,
+                                                    )
+                                                    .into_any_element()
+                                                }
+                                            })
+                                            .on_confirm({
+                                                let this = this.clone();
+                                                move |index, _, cx| {
+                                                    this.update(cx, |t, cx| {
+                                                        t.pick_workspace(index.row, cx);
+                                                    });
+                                                }
+                                            }),
+                                        cx,
+                                    )
+                                    .into_any_element()
                                 }
                             })
                     })
@@ -168,13 +174,21 @@ impl Render for TitleBarView {
                         let ep = env_panel.clone();
                         builder.child(
                             Popover::new("environment-picker")
+                                .appearance(false)
                                 .open(self.env_picker_open())
                                 .on_open_change({
                                     let this = this.clone();
                                     let palette = palette.clone();
+                                    let ep = ep.clone();
+                                    let opened_env = active_env.clone();
                                     move |is_open, window, cx| {
                                         if *is_open {
-                                            palette.update(cx, |p, cx| p.set_query("", window, cx));
+                                            let active = ep
+                                                .read(cx)
+                                                .env_names(cx)
+                                                .iter()
+                                                .position(|name| *name == opened_env);
+                                            prepare_picker(&palette, active, window, cx);
                                         }
                                         this.update(cx, |t, cx| {
                                             t.set_env_picker_open(*is_open, cx);
@@ -184,7 +198,9 @@ impl Render for TitleBarView {
                                 .trigger(
                                     Button::new("env-trigger")
                                         .ghost_on_bar(cx)
-                                        .small()
+                                        .xsmall()
+                                        .h(button::size())
+                                        .px(button::spacing())
                                         .label(if active_env.is_empty() {
                                             "no env".into()
                                         } else {
@@ -195,6 +211,8 @@ impl Render for TitleBarView {
                                 .content(move |_, _, cx| {
                                     let envs = ep.read(cx).env_names(cx);
                                     let active = active_env.clone();
+                                    let existing: Vec<SharedString> =
+                                        envs.iter().map(|name| name.clone().into()).collect();
                                     let items: Vec<CommandItem> = envs
                                         .iter()
                                         .map(|name| {
@@ -204,77 +222,67 @@ impl Render for TitleBarView {
                                                 .checked(name == &active)
                                         })
                                         .collect();
-                                    Command::new(&palette)
-                                        .bordered(false)
-                                        .placeholder("Search or switch environment")
-                                        .w(px(260.))
-                                        .items(items)
-                                        .separator()
-                                        .footer({
+                                    picker_panel(
+                                        &palette,
+                                        {
                                             let this = this.clone();
-                                            let palette = palette.clone();
-                                            let ep = ep.clone();
-                                            move |_, _, cx| {
-                                                Button::new("add-env")
-                                                    .small()
-                                                    .ghost_on_panel(cx)
-                                                    .label("Add Environment")
-                                                    .icon(IconName::Plus)
-                                                    .w_full()
-                                                    .justify_start()
-                                                    .on_click({
-                                                        let this = this.clone();
-                                                        let palette = palette.clone();
-                                                        let ep = ep.clone();
-                                                        move |_, _window, cx| {
-                                                            let name = palette
-                                                                .read(cx)
-                                                                .query(cx)
-                                                                .to_string();
-                                                            let name = name.trim().to_string();
-                                                            if name.is_empty() {
-                                                                return;
-                                                            }
-                                                            let envs: Vec<Environment> =
-                                                                serde_json::from_str(
-                                                                    &fs::env::read_environments(),
-                                                                )
-                                                                .unwrap_or_default();
-                                                            if envs.iter().any(|e| e.name == name) {
-                                                                return;
-                                                            }
-                                                            save_report::saved(
-                                                                fs::env::add(&name),
-                                                                cx,
-                                                            );
-                                                            ep.update(cx, |panel, cx| {
-                                                                panel.refresh(cx)
-                                                            });
-                                                            this.update(cx, |_, cx| cx.notify());
-                                                        }
-                                                    })
-                                                    .into_any_element()
+                                            move |_, cx| {
+                                                this.update(cx, |t, cx| {
+                                                    t.create_env_from_picker(cx)
+                                                })
                                             }
-                                        })
-                                        .on_confirm({
-                                            let this = this.clone();
-                                            let ep = ep.clone();
-                                            move |index, _window, cx| {
-                                                let envs = ep.read(cx).env_names(cx);
-                                                if let Some(name) = envs.get(index.row) {
-                                                    let name = name.clone();
-                                                    save_report::saved(
-                                                        fs::env::save_active(&name),
+                                        },
+                                        Command::new(&palette)
+                                            .bordered(false)
+                                            .placeholder("Switch environment…")
+                                            .w(PICKER_WIDTH)
+                                            .items(items)
+                                            .footer({
+                                                let this = this.clone();
+                                                move |state, _, cx| {
+                                                    picker_footer(
+                                                        picker_add_button(
+                                                            "add-env",
+                                                            &state.query(cx),
+                                                            &existing,
+                                                            cx,
+                                                        )
+                                                        .on_click({
+                                                            let this = this.clone();
+                                                            move |_, _, cx| {
+                                                                this.update(cx, |t, cx| {
+                                                                    t.create_env_from_picker(cx)
+                                                                })
+                                                            }
+                                                        }),
                                                         cx,
-                                                    );
-                                                    ep.update(cx, |panel, cx| panel.refresh(cx));
-                                                    this.update(cx, |t, cx| {
-                                                        t.close_env_picker(cx);
-                                                    });
+                                                    )
+                                                    .into_any_element()
                                                 }
-                                            }
-                                        })
-                                        .into_any_element()
+                                            })
+                                            .on_confirm({
+                                                let this = this.clone();
+                                                let ep = ep.clone();
+                                                move |index, _window, cx| {
+                                                    let envs = ep.read(cx).env_names(cx);
+                                                    if let Some(name) = envs.get(index.row) {
+                                                        let name = name.clone();
+                                                        save_report::saved(
+                                                            fs::env::save_active(&name),
+                                                            cx,
+                                                        );
+                                                        ep.update(cx, |panel, cx| {
+                                                            panel.refresh(cx)
+                                                        });
+                                                        this.update(cx, |t, cx| {
+                                                            t.close_env_picker(cx);
+                                                        });
+                                                    }
+                                                }
+                                            }),
+                                        cx,
+                                    )
+                                    .into_any_element()
                                 }),
                         )
                     }),

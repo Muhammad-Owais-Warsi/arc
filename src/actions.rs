@@ -8,6 +8,7 @@ pub mod arc {
         [
             CopyAsCode,
             CopyAsCurl,
+            CreateWorkspace,
             DockSidebarLeft,
             DockSidebarRight,
             DockEnvPanelLeft,
@@ -34,9 +35,26 @@ pub mod arc {
 }
 
 pub mod agent {
-    use gpui_kit::actions;
+    use gpui_kit::{Action, actions};
+    use schemars::JsonSchema;
+    use serde::Deserialize;
 
-    actions!(agent, [NewThread, ToggleThreadHistory, DeleteThread, AllowOnce, AllowAlways, Reject]);
+    actions!(
+        agent,
+        [
+            NewThread,
+            ToggleThreadHistory,
+            DeleteThread,
+            AllowOnce,
+            AllowAlways,
+            Reject,
+            OpenAgentRegistry,
+        ]
+    );
+
+    #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
+    #[action(namespace = agent)]
+    pub struct UseAgent(pub String);
 }
 
 pub mod env {

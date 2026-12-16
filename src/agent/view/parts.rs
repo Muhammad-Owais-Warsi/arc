@@ -1,3 +1,4 @@
+use crate::ui::metrics::button;
 use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::InputToken;
@@ -6,7 +7,6 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, v_flex};
 use gpui_kit::*;
 
 use crate::agent::attachment::{Attachment, Source};
-use crate::theme::UI_FONT;
 use crate::ui::IconName;
 
 const CODE_TEXT_SCALE: f32 = 0.75;
@@ -26,7 +26,7 @@ pub fn code_text_size(cx: &App) -> Pixels {
 }
 
 pub fn hint(text: impl Into<SharedString>) -> Tooltip {
-    Tooltip::new(text.into()).font_family(UI_FONT).px_2().py_1()
+    Tooltip::new(text.into()).px_2().py_1()
 }
 
 pub fn attachment_icon(attachment: &Attachment) -> IconName {
@@ -96,12 +96,13 @@ pub fn icon_button_with(
     cx: &App,
 ) -> Button {
     let tooltip = tooltip.into();
-    let mut button = Button::new(id)
+    let mut icon_button = Button::new(id)
         .ghost_on_panel(cx)
         .small()
+        .size(button::size())
         .icon(icon)
         .accessibility_label(tooltip.clone());
-    button
+    icon_button
         .interactivity()
         .tooltip(move |window, cx| {
             if menu_is_open(window) {
@@ -110,7 +111,7 @@ pub fn icon_button_with(
                 detail(hint(tooltip.clone())).build(window, cx)
             }
         });
-    button
+    icon_button
 }
 
 pub fn working_dots(frame: usize, cx: &App) -> Div {

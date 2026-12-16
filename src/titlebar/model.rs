@@ -2,13 +2,17 @@ use gpui_kit::component::command::CommandState;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
-use crate::env::EnvPanel;
+use crate::env::{EnvPanel, save_report};
 use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::toast::{ToastRoot, ToastVariant};
+use crate::ui::prepare_picker;
 
 pub enum TitleBarEvent {
     WorkspaceSwitched { name: String, path: String },
+    WorkspaceCreated,
+    SwitchRequested(String),
+    CreateRequested(String),
     MainWindowClosing,
 }
 
@@ -87,19 +91,77 @@ impl TitleBarView {
         }
     }
 
-    pub fn add_workspace(
+    pub fn create_workspace(
         &mut self,
-        name: String,
-        path: String,
+        typed: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        if self.workspaces.iter().any(|(n, _)| n == &name) {
+    ) -> Result<(), String> {
+        let name = fs::file_name::clean(typed)?;
+        let path = fs::workspace::create(&name).map_err(|err| match err.kind() {
+            std::io::ErrorKind::AlreadyExists => format!("\"{name}\" already exists"),
+            _ => err.to_string(),
+        })?;
+        self.workspaces.push((name, path));
+        self.switch_workspace_to(self.workspaces.len() - 1, window, cx);
+        cx.emit(TitleBarEvent::WorkspaceCreated);
+        Ok(())
+    }
+
+    pub fn ensure_workspace(
+        &mut self,
+        fallback: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String, String> {
+        if self.workspace().is_none() {
+            self.switch_workspace_named(fallback, window, cx);
+        }
+        if self.workspace().is_none() {
+            self.create_workspace(fallback, window, cx)?;
+        }
+        self.workspace()
+            .map(|(_, path)| path)
+            .ok_or_else(|| "Could not open a workspace".into())
+    }
+
+    pub fn create_workspace_from_picker(&mut self, cx: &mut Context<Self>) {
+        let typed = self.workspace_palette.read(cx).query(cx).to_string();
+        match fs::file_name::clean(&typed) {
+            Ok(name) => {
+                self.close_workspace_picker(cx);
+                cx.emit(TitleBarEvent::CreateRequested(name));
+            }
+            Err(problem) => show_add_problem(problem, cx),
+        }
+    }
+
+    pub fn add_workspace(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(problem) = self.create_workspace(name, window, cx) {
+            show_add_problem(problem, cx);
+        }
+    }
+
+    pub fn pick_workspace(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.close_workspace_picker(cx);
+        if let Some((name, _)) = self.workspaces.get(ix) {
+            cx.emit(TitleBarEvent::SwitchRequested(name.clone()));
+        }
+    }
+
+    pub fn create_env_from_picker(&mut self, cx: &mut Context<Self>) {
+        let name = self.env_palette.read(cx).query(cx).trim().to_string();
+        let taken = self.env_panel.read(cx).env_names(cx).contains(&name);
+        if name.is_empty() || taken {
             return;
         }
-        let ix = self.workspaces.len();
-        self.workspaces.push((name, path));
-        self.switch_workspace_to(ix, window, cx);
+        save_report::saved(fs::env::add(&name), cx);
+        self.env_panel.update(cx, |panel, cx| panel.refresh(cx));
+        cx.notify();
+    }
+
+    pub fn workspace(&self) -> Option<(String, String)> {
+        self.workspaces.get(self.selected_workspace?).cloned()
     }
 
     pub fn restore_saved_workspace(
@@ -121,9 +183,8 @@ impl TitleBarView {
     }
 
     pub fn workspace_name(&self) -> String {
-        self.selected_workspace
-            .and_then(|ix| self.workspaces.get(ix))
-            .map(|(name, _)| name.clone())
+        self.workspace()
+            .map(|(name, _)| name)
             .unwrap_or_else(|| "open workspace".to_string())
     }
 
@@ -165,6 +226,11 @@ impl TitleBarView {
         cx.notify();
     }
 
+    pub fn open_workspace_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        prepare_picker(&self.workspace_palette, self.selected_workspace, window, cx);
+        self.set_workspace_picker_open(true, cx);
+    }
+
     pub fn close_workspace_picker(&mut self, cx: &mut Context<Self>) {
         self.workspace_palette_open = false;
         cx.notify();
@@ -174,4 +240,13 @@ impl TitleBarView {
         self.env_palette_open = false;
         cx.notify();
     }
+}
+
+fn show_add_problem(problem: String, cx: &mut App) {
+    ToastRoot::show_detail(
+        cx,
+        ToastVariant::Error,
+        "Could not add workspace".into(),
+        problem.into(),
+    );
 }

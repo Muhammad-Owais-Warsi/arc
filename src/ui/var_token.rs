@@ -21,7 +21,7 @@ pub fn render(token: &InlineTokenContext, cx: &App) -> AnyElement {
         .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
         .child(
             InputToken::new(token)
-                .px(px(4.))
+                .px_1()
                 .gap(px(3.))
                 .rounded(px(3.))
                 .border_color(accent.alpha(0.28))

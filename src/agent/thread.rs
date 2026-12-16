@@ -138,6 +138,15 @@ impl Thread {
         self.working = true;
     }
 
+    pub fn take_back_prompt(&mut self) {
+        if matches!(self.entries.last(), Some(Entry::User(_))) {
+            self.entries.pop();
+        }
+        if self.entries.is_empty() {
+            self.title = None;
+        }
+    }
+
     pub fn end_turn(&mut self) {
         self.working = false;
         for entry in &mut self.entries {

@@ -1,39 +1,35 @@
+use crate::playground::actions::SaveRequest;
 use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
+use gpui_kit::component::table::{Table, TableRow};
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::editor_model::EnvPlayground;
 use crate::actions::env::SaveEnv;
-use crate::ui::IconName;
-use crate::ui::metrics::space;
+use crate::ui::{
+    FormControl, IconName, check_cell, edit_cell, edit_head, edit_table_body, edit_table_header,
+    pane_toolbar, remove_cell,
+};
 
 impl Render for EnvPlayground {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rows = self.row_inputs();
         let is_empty = rows.is_empty();
 
-        let toolbar = h_flex()
-            .w_full()
-            .items_center()
-            .flex_none()
-            .gap(px(space::BASE_06))
-            .px(px(space::BASE_16))
-            .py(px(space::BASE_08))
-            .border_b_1()
-            .border_color(cx.theme().border)
+        let toolbar = pane_toolbar(cx)
             .child(
                 h_flex()
                     .items_center()
-                    .gap(px(space::BASE_04))
+                    .gap_1()
                     .child(
                         div().w(rems(9.)).child(
                             Input::new(&self.name_input())
+                                .form_control()
                                 .w_full()
                                 .readonly(!self.editing()),
                         ),
@@ -76,24 +72,22 @@ impl Render for EnvPlayground {
             .child(div().flex_1())
             .child(
                 Button::new("add-var")
+                    .form_control()
                     .label("Add Variable")
                     .tooltip("Add new variable")
                     .icon(IconName::Plus)
                     .ghost_on_panel(cx)
-                    .small()
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.add_variable(window, cx);
                     })),
             )
             .child(
                 Button::new("save-env")
+                    .form_control()
                     .outline()
-                    .small()
                     .label("Save")
                     .tooltip("Save changes")
-                    .when(self.is_dirty(), |this| {
-                        this.child(crate::ui::dirty_dot(cx))
-                    })
+                    .when(self.is_dirty(), |this| this.child(crate::ui::dirty_dot(cx)))
                     .on_click(cx.listener(|this, _, _window, cx| {
                         this.save(cx);
                     })),
@@ -106,7 +100,7 @@ impl Render for EnvPlayground {
                 .v_flex()
                 .items_center()
                 .justify_center()
-                .gap(px(space::BASE_06))
+                .gap_1p5()
                 .child(
                     div()
                         .text_color(cx.theme().foreground)
@@ -130,63 +124,46 @@ impl Render for EnvPlayground {
                 )
                 .into_any_element()
         } else {
+            let rows = rows
+                .into_iter()
+                .enumerate()
+                .map(|(i, (key, value, active))| {
+                    TableRow::new()
+                        .child(check_cell(
+                            Checkbox::new(format!("env-check-{i}"))
+                                .small()
+                                .checked(active)
+                                .on_click(cx.listener(
+                                    move |this: &mut Self, checked: &bool, _window, cx| {
+                                        this.set_variable_active(i, *checked, cx);
+                                    },
+                                )),
+                        ))
+                        .child(edit_cell().child(Input::new(&key).form_control()))
+                        .child(edit_cell().child(Input::new(&value).form_control()))
+                        .child(remove_cell(
+                            Button::new(format!("del-var-{i}"))
+                                .ghost_on_panel(cx)
+                                .small()
+                                .icon(IconName::Trash)
+                                .tooltip("Remove")
+                                .on_click(cx.listener(move |this, _, _window, cx| {
+                                    this.remove_variable(i, cx);
+                                })),
+                        ))
+                })
+                .collect();
             div()
                 .flex_1()
-                .min_h(px(0.))
+                .min_h_0()
                 .overflow_y_scrollbar()
                 .child(
                     Table::new()
-                        .w_full()
-                        .child(
-                            TableHeader::new().w_full().child(
-                                TableRow::new()
-                                    .child(TableHead::new().py(px(space::BASE_06)).w(rems(2.5)).child(""))
-                                    .child(TableHead::new().py(px(space::BASE_06)).flex_1().child("Key"))
-                                    .child(TableHead::new().py(px(space::BASE_06)).flex_1().child("Value"))
-                                    .child(TableHead::new().py(px(space::BASE_06)).w(rems(2.5)).child("")),
-                            ),
-                        )
-                        .child(TableBody::new().children(rows.into_iter().enumerate().map(
-                            |(i, (key, value, active))| {
-                                TableRow::new()
-                                    .child(
-                                        TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).child(
-                                            Checkbox::new(format!("env-check-{i}"))
-                                                .checked(active)
-                                                .on_click(cx.listener(
-                                                    move |this: &mut Self,
-                                                          checked: &bool,
-                                                          _window,
-                                                          cx| {
-                                                        this.set_variable_active(i, *checked, cx);
-                                                    },
-                                                )),
-                                        ),
-                                    )
-                                    .child(
-                                        TableCell::new().py(px(space::BASE_06)).flex_1().child(Input::new(&key).w_full()),
-                                    )
-                                    .child(
-                                        TableCell::new().py(px(space::BASE_06))
-                                            .flex_1()
-                                            .child(Input::new(&value).w_full()),
-                                    )
-                                    .child(
-                                        TableCell::new().py(px(space::BASE_06)).w(rems(2.5)).flex().justify_end().child(
-                                            Button::new(format!("del-var-{i}"))
-                                                .ghost_on_panel(cx)
-                                                .small()
-                                                .icon(IconName::Trash)
-                                                .tooltip("Remove")
-                                                .on_click(cx.listener(
-                                                    move |this, _, _window, cx| {
-                                                        this.remove_variable(i, cx);
-                                                    },
-                                                )),
-                                        ),
-                                    )
-                            },
-                        ))),
+                        .child(edit_table_header([
+                            edit_head().child("Key"),
+                            edit_head().child("Value"),
+                        ]))
+                        .child(edit_table_body(rows, cx)),
                 )
                 .into_any_element()
         };
@@ -196,18 +173,11 @@ impl Render for EnvPlayground {
             .on_action(cx.listener(|this, _: &SaveEnv, _window, cx| {
                 this.save(cx);
             }))
+            .on_action(cx.listener(|this, _: &SaveRequest, _, cx| this.save(cx)))
             .size_full()
             .min_h(px(0.))
             .v_flex()
             .child(toolbar)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .v_flex()
-                    .px(px(space::BASE_16))
-                    .py(px(space::BASE_12))
-                    .child(body),
-            )
+            .child(div().flex_1().min_h(px(0.)).v_flex().child(body))
     }
 }

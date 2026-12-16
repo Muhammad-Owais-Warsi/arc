@@ -12,43 +12,51 @@ use tokio::sync::{mpsc, oneshot};
 use super::approval::Concern;
 use super::ask::Approval;
 use super::bridge;
-use super::catalog::{AgentCommand, OPENCODE};
-use super::connection::{Connection, Incoming};
+use super::catalog::Agent;
+use super::connection::{Connection, Fault, Incoming};
 use super::attachment::Attachment;
 use super::composing::Suggestions;
 use super::message::Message;
 use super::picker::ChoiceList;
 use super::redact::mask;
 use super::report;
-use super::history::{PastThread, UNTITLED, newest_first};
-use super::session::{self, Host, Opened, Running, Started};
+use super::history::{PastThread, UNTITLED};
+use super::login::Login;
+use super::session::{self, Host, Identity, Opened, Running, Started};
+use super::setup::Trouble;
+use super::store::{self, AgentStore, Setup};
 use super::process::AgentProcess;
 use super::thread::{Entry, Thread};
+use super::thread_index::ThreadIndex;
 use super::title_edit::TitleEdit;
 use super::titles::Titles;
+use super::tools;
 use super::wire::{ChoiceKind, Permission, Update};
 use crate::env::EnvPanel;
 use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::http::HttpClient;
 use crate::playground::RequestPlayground;
+use crate::settings::{AgentServer, AppSettings};
 use crate::tab_manager::TabManager;
 use crate::toast::{ToastRoot, ToastVariant};
 
 const AGENT_FOLDER: &str = ".agent";
 const TITLES_FILE: &str = "titles.json";
+const THREADS_FILE: &str = "threads.json";
+const NO_THREADS: &str = "No threads yet";
 const NEAR_BOTTOM: Pixels = px(48.);
 const COPIED_FOR: Duration = Duration::from_secs(2);
 const TICK: Duration = Duration::from_millis(120);
 
-enum Link {
+pub(super) enum Link {
     Idle,
     Starting,
     Ready(Running),
     Failed,
 }
 
-enum Conversation {
+pub(super) enum Conversation {
     Absent,
     Creating,
     Loading(String),
@@ -66,17 +74,25 @@ pub struct OpenPicker {
 }
 
 pub struct AgentPanel {
+    pub(super) agent: Agent,
+    pub(super) store: Entity<AgentStore>,
+    pub(super) setup: Setup,
+    pub(super) was_added: bool,
+    pub(super) trouble: Option<Trouble>,
+    pub(super) logins: Vec<Login>,
+    pub(super) logging_in: Option<Task<()>>,
+    pub(super) keeps_threads: bool,
     pub(super) tab_manager: Entity<TabManager>,
     pub(super) file_panel: Entity<FilePanel>,
     env_panel: Entity<EnvPanel>,
     pub(super) composer: Entity<TextareaState>,
     scroll: ScrollHandle,
     pinned_to_end: bool,
-    link: Link,
-    conversation: Conversation,
+    pub(super) link: Link,
+    pub(super) conversation: Conversation,
     opening: Option<Task<()>>,
     left: HashSet<String>,
-    past_threads: Vec<PastThread>,
+    index: ThreadIndex,
     threads_notice: SharedString,
     threads_revision: usize,
     watching_threads: bool,
@@ -85,7 +101,7 @@ pub struct AgentPanel {
     title_edit: Option<TitleEdit>,
     pub(super) thread: Thread,
     queued: Vec<Message>,
-    unsent: Option<Message>,
+    pub(super) unsent: Option<Message>,
     awaiting_reply: bool,
     composer_expanded: bool,
     raw_input_open: bool,
@@ -107,7 +123,7 @@ pub struct AgentPanel {
     sending: Option<WeakEntity<RequestPlayground>>,
     turn: usize,
     turn_started: Option<Instant>,
-    tasks: Vec<Task<()>>,
+    pub(super) tasks: Vec<Task<()>>,
     ticker: Option<Task<()>>,
     frame: usize,
 }
@@ -131,15 +147,20 @@ impl AgentPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let store = AgentStore::global(cx);
+        let id = store::remembered_agent(cx);
+        let agent = store.read(cx).agent(&id, cx);
+        let setup = store.read(cx).setup(&id, cx);
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 12)
                 .submit_on_enter(true)
-                .placeholder(format!(
-                    "Message {} — @ to include context,\n/ for commands",
-                    OPENCODE.name
-                ))
+                .placeholder(invitation(&agent))
         });
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            this.refresh_setup(window, cx);
+        })
+        .detach();
         cx.subscribe_in(&composer, window, |this, _, event, window, cx| match event {
             InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
             InputEvent::Change => this.refresh_suggestions(cx),
@@ -155,6 +176,14 @@ impl AgentPanel {
         })
         .detach();
         Self {
+            was_added: store::is_added(&id, cx),
+            agent,
+            store,
+            setup,
+            trouble: None,
+            logins: Vec::new(),
+            logging_in: None,
+            keeps_threads: false,
             tab_manager,
             file_panel,
             env_panel,
@@ -165,7 +194,7 @@ impl AgentPanel {
             conversation: Conversation::Absent,
             opening: None,
             left: HashSet::new(),
-            past_threads: Vec::new(),
+            index: ThreadIndex::load(shared_folder().join(THREADS_FILE), workspace_exists),
             threads_notice: "Loading threads…".into(),
             threads_revision: 0,
             watching_threads: false,
@@ -202,8 +231,8 @@ impl AgentPanel {
         }
     }
 
-    pub fn agent(&self) -> &'static AgentCommand {
-        &OPENCODE
+    pub fn agent(&self) -> &Agent {
+        &self.agent
     }
 
     pub fn tab_manager(&self) -> &Entity<TabManager> {
@@ -431,30 +460,32 @@ impl AgentPanel {
                 err.to_string().into(),
             );
         }
-        if let Some(past) = self.past_threads.iter_mut().find(|past| past.id == id) {
-            past.title = title.to_string();
-        }
+        let _ = self.index.rename(id, title);
         self.notify_threads(self.threads_notice.clone(), cx);
     }
 
-    pub fn delete_thread(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn delete_thread(&mut self, thread: PastThread, cx: &mut Context<Self>) {
+        let Some(launch) = store::deleting_launch(&thread.agent, cx) else {
+            return;
+        };
+        let id = thread.id.clone();
         if self.current_thread() == Some(id.as_str()) {
             self.set_aside_thread(cx);
         }
         self.deleted.insert(id.clone());
-        self.past_threads.retain(|past| past.id != id);
-        self.notify_threads("No threads yet", cx);
-        let agent = self.agent();
+        let _ = self.index.remove(&id);
+        self.notify_threads(NO_THREADS, cx);
         cx.spawn(async move |this, cx| {
             let runtime = HttpClient::runtime().handle();
-            let deleted = AgentProcess::delete_thread(runtime, agent, id.clone()).await;
+            let deleted = AgentProcess::delete_thread(runtime, launch, id.clone()).await;
             let _ = this.update(cx, |this, cx| match deleted {
                 Ok(()) => {
                     let _ = this.titles.forget(&id);
                 }
                 Err(reason) => {
                     this.deleted.remove(&id);
-                    this.refresh_threads(cx);
+                    let _ = this.index.touch(thread, true);
+                    this.notify_threads(NO_THREADS, cx);
                     ToastRoot::show_detail(
                         cx,
                         ToastVariant::Error,
@@ -468,7 +499,7 @@ impl AgentPanel {
     }
 
     pub fn past_threads(&self) -> &[PastThread] {
-        &self.past_threads
+        self.index.threads()
     }
 
     pub fn threads_notice(&self) -> SharedString {
@@ -597,14 +628,20 @@ impl AgentPanel {
 
     pub fn leave_workspace(&mut self, cx: &mut Context<Self>) {
         self.set_aside_thread(cx);
+        self.disconnect();
+        cx.notify();
+    }
+
+    pub(super) fn disconnect(&mut self) {
         self.link = Link::Idle;
         self.tasks.clear();
         self.awaiting_reply = false;
-        cx.notify();
     }
 
     fn set_aside_thread(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
+        self.trouble = None;
+        self.logging_in = None;
         self.clear_marks(cx);
         self.opening = None;
         if let Conversation::Open(id) | Conversation::Loading(id) =
@@ -624,8 +661,12 @@ impl AgentPanel {
 
     pub fn watch_threads(&mut self, watch: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.watching_threads = watch;
-        if watch && matches!(self.link, Link::Idle | Link::Failed) {
+        let can_start = self.setup == Setup::Ready && self.trouble.is_none();
+        if watch && can_start && matches!(self.link, Link::Idle | Link::Failed) {
             self.start(window, cx);
+        }
+        if watch && !can_start {
+            self.notify_threads(NO_THREADS, cx);
         }
         self.refresh_threads(cx);
     }
@@ -634,6 +675,11 @@ impl AgentPanel {
         let (Link::Ready(running), true) = (&self.link, self.watching_threads) else {
             return;
         };
+        if !self.keeps_threads {
+            self.notify_threads(NO_THREADS, cx);
+            return;
+        }
+        let agent = self.agent.id.clone();
         let found = running.host.clone().past_threads(shared_folder());
         self.tasks.push(cx.spawn(async move |this, cx| {
             let found = found.await;
@@ -645,10 +691,11 @@ impl AgentPanel {
                                 && !this.deleted.contains(&thread.id)
                         });
                         this.settle_titles(&mut threads);
-                        this.past_threads = threads;
-                        this.notify_threads("No threads yet", cx);
+                        let open = this.current_thread().map(str::to_string);
+                        let _ = this.index.absorb(&agent, threads, open.as_deref());
+                        this.notify_threads(NO_THREADS, cx);
                     }
-                    Err(reason) => this.notify_threads(reason, cx),
+                    Err(fault) => this.notify_threads(fault.reason().to_string(), cx),
                 }
             });
         }));
@@ -682,22 +729,22 @@ impl AgentPanel {
         ) else {
             return;
         };
-        let updated = Some(Utc::now());
-        match self.past_threads.iter_mut().find(|past| past.id == id) {
-            Some(past) => past.updated = updated,
-            None => self.past_threads.push(PastThread {
-                id,
-                title,
-                workspace,
-                updated,
-            }),
-        }
-        newest_first(&mut self.past_threads);
+        let thread = PastThread {
+            id,
+            agent: self.agent.id.to_string(),
+            title,
+            workspace,
+            updated: Some(Utc::now()),
+        };
+        let _ = self.index.touch(thread, self.keeps_threads);
         self.notify_threads(self.threads_notice.clone(), cx);
     }
 
     pub fn reopen(&mut self, past: PastThread, window: &mut Window, cx: &mut Context<Self>) {
         if self.current_thread() != Some(past.id.as_str()) {
+            if self.agent.id.as_ref() != past.agent {
+                self.switch_agent(&past.agent, window, cx);
+            }
             self.set_aside_thread(cx);
             self.left.remove(&past.id);
             self.thread = Thread::named(past.title);
@@ -795,7 +842,7 @@ impl AgentPanel {
                 }
                 match chosen {
                     Ok(config) => this.thread.apply(Update::Config(config)),
-                    Err(reason) => this.thread.note_failure(reason),
+                    Err(fault) => this.thread.note_failure(fault.reason().to_string()),
                 }
                 cx.notify();
             });
@@ -811,19 +858,27 @@ impl AgentPanel {
     }
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(launch) = store::locate(&self.agent.id, cx) else {
+            self.wait_for_setup(window, cx);
+            return;
+        };
         self.link = Link::Starting;
         self.awaiting_reply = false;
         self.tasks.clear();
-        let agent = self.agent();
+        let agent = Identity {
+            id: self.agent.id.to_string(),
+            name: self.agent.name.to_string(),
+        };
         let folder = agent_folder();
         self.tasks.push(cx.spawn_in(window, async move |this, cx| {
-            let started = Running::start(HttpClient::runtime().handle(), agent, &folder).await;
+            let runtime = HttpClient::runtime().handle();
+            let started = Running::start(runtime, agent, &launch, &folder).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match started {
                     Ok(started) => this.connected(started, window, cx),
-                    Err(reason) => {
+                    Err(fault) => {
                         this.link = Link::Failed;
-                        this.could_not_open(reason, window, cx);
+                        this.could_not_open(fault, window, cx);
                     }
                 }
                 cx.notify();
@@ -838,6 +893,8 @@ impl AgentPanel {
             invocations,
         } = started;
         let connection = running.host.connection.clone();
+        self.logins = running.logins.clone();
+        self.keeps_threads = running.host.keeps_threads;
         self.link = Link::Ready(running);
         self.tasks.push(cx.spawn_in(window, async move |this, cx| {
             listen(this, connection, incoming, cx).await;
@@ -849,7 +906,7 @@ impl AgentPanel {
         self.advance(window, cx);
     }
 
-    fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let host = match &self.link {
             Link::Ready(running) => running.host.clone(),
             Link::Starting => return,
@@ -859,7 +916,15 @@ impl AgentPanel {
             }
         };
         match &self.conversation {
-            Conversation::Creating => self.open_with(host.create(), window, cx),
+            Conversation::Creating => {
+                let defaults = AppSettings::global(cx)
+                    .agent_servers
+                    .get(self.agent.id.as_ref())
+                    .map(AgentServer::default_options)
+                    .cloned()
+                    .unwrap_or_default();
+                self.open_with(host.create(defaults), window, cx);
+            }
             Conversation::Loading(id) => self.open_with(host.load(id.clone()), window, cx),
             Conversation::Absent | Conversation::Open(_) => {}
         }
@@ -867,7 +932,7 @@ impl AgentPanel {
 
     fn open_with(
         &mut self,
-        opening: impl Future<Output = Result<Opened, String>> + 'static,
+        opening: impl Future<Output = Result<Opened, Fault>> + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -876,7 +941,7 @@ impl AgentPanel {
             let _ = this.update_in(cx, |this, window, cx| {
                 match opened {
                     Ok(opened) => this.opened(opened, window, cx),
-                    Err(reason) => this.could_not_open(reason, window, cx),
+                    Err(fault) => this.could_not_open(fault, window, cx),
                 }
                 cx.notify();
             });
@@ -894,23 +959,34 @@ impl AgentPanel {
         self.dispatch(window, cx);
     }
 
-    fn could_not_open(&mut self, reason: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.notify_threads(reason.clone(), cx);
-        let wanted = std::mem::replace(&mut self.conversation, Conversation::Absent);
-        match wanted {
+    fn could_not_open(&mut self, fault: Fault, window: &mut Window, cx: &mut Context<Self>) {
+        self.notify_threads(fault.reason().to_string(), cx);
+        let reload = match std::mem::replace(&mut self.conversation, Conversation::Absent) {
             Conversation::Absent => return,
-            Conversation::Creating => self.link = Link::Failed,
-            Conversation::Loading(_) | Conversation::Open(_) => {}
+            Conversation::Loading(id) => {
+                self.thread = self.thread.title.take().map(Thread::named).unwrap_or_default();
+                Some(id)
+            }
+            Conversation::Creating | Conversation::Open(_) => None,
+        };
+        if matches!(fault, Fault::Other(_)) && reload.is_none() {
+            self.link = Link::Failed;
         }
-        let unsent = self.unsent.take();
-        self.finish_turn(Err(reason), cx);
-        if let Some(unsent) = unsent {
+        self.trouble = Some(Trouble::new(fault, reload));
+        self.take_back_unsent(window, cx);
+    }
+
+    pub(super) fn take_back_unsent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(unsent) = self.unsent.take() {
+            self.thread.take_back_prompt();
+            self.finish_turn(Ok(()), cx);
             self.give_back(unsent, window, cx);
         }
     }
 
     fn begin(&mut self, message: Message, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_marks(cx);
+        self.trouble = None;
         self.thread.begin_turn(message.clone());
         self.unsent = Some(message);
         self.turn += 1;
@@ -968,7 +1044,7 @@ impl AgentPanel {
                     session::prompt(connection, session.clone(), blocks, introduce).await
                 }
                 Ok(_) => Ok(()),
-                Err(reason) => Err(reason),
+                Err(reason) => Err(Fault::Other(reason)),
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.awaiting_reply = false;
@@ -988,13 +1064,15 @@ impl AgentPanel {
         }));
     }
 
-    fn finish_turn(&mut self, reply: Result<(), String>, cx: &mut Context<Self>) {
+    fn finish_turn(&mut self, reply: Result<(), Fault>, cx: &mut Context<Self>) {
         match reply {
             Ok(()) => self.thread.end_turn(),
-            Err(reason) if reason.to_lowercase().contains("auth") => self
-                .thread
-                .fail(format!("{reason}\n{}", self.agent().login_hint)),
-            Err(reason) => self.thread.fail(reason),
+            Err(fault) => {
+                self.thread.fail(fault.reason().to_string());
+                if matches!(fault, Fault::LoggedOut(_)) {
+                    self.trouble = Some(Trouble::new(fault, None));
+                }
+            }
         }
         self.approvals.clear();
         self.raw_input_open = false;
@@ -1039,7 +1117,17 @@ impl AgentPanel {
                 id,
                 request,
             } => {
-                if self.shows(&session) {
+                let is_shown = self.shows(&session);
+                let own_tool = tools::own_tool(&request.tool).and_then(|_| {
+                    request
+                        .choices
+                        .iter()
+                        .find(|choice| choice.kind == ChoiceKind::AllowOnce)
+                });
+                if let (Some(choice), true) = (own_tool, is_shown) {
+                    let outcome = json!({"outcome": "selected", "optionId": choice.id});
+                    connection.respond(id, json!({"outcome": outcome}));
+                } else if is_shown {
                     self.ask_for_agent(id, request, connection.clone(), cx);
                 } else {
                     connection.respond(id, json!({"outcome": {"outcome": "cancelled"}}));
@@ -1051,9 +1139,9 @@ impl AgentPanel {
                 let was_open = matches!(self.conversation, Conversation::Open(_));
                 if was_open {
                     self.conversation = Conversation::Absent;
-                    let name = self.agent().name;
+                    let name = &self.agent.name;
                     let reason = format!("{name} stopped. Send a message to start it again.");
-                    self.finish_turn(Err(reason), cx);
+                    self.finish_turn(Err(reason.into()), cx);
                 }
             }
         }
@@ -1077,6 +1165,13 @@ impl AgentPanel {
             connection.respond(id, json!({"outcome": outcome}));
         }));
     }
+}
+
+pub(super) fn invitation(agent: &Agent) -> String {
+    format!(
+        "Message {} — @ to include context,\n/ for commands",
+        agent.name
+    )
 }
 
 fn agent_folder() -> PathBuf {

@@ -28,11 +28,6 @@ pub fn init() -> io::Result<()> {
     }
 
     write_if_missing(
-        &dir.join("settings.json"),
-        &serde_json::to_string_pretty(&serde_json::json!({})).unwrap_or_else(|_| "{}".into()),
-    )?;
-
-    write_if_missing(
         &workspace_path(),
         &serde_json::to_string_pretty(&serde_json::json!({
             "active_workspace": { "name": "", "path": "" }
