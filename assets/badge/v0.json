@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "label": "",
+  "message": "Arc",
+  "logoSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"206 199 612 612\">\n<defs><clipPath id=\"ground\"><path d=\"M0 0H1024V704H0Z\"/></clipPath></defs>\n<g clip-path=\"url(#ground)\" fill=\"none\" stroke=\"white\" stroke-width=\"62\">\n<path d=\"M368 730C424 590 474 462 566 462C650 462 704 556 752 660L788 731\"/>\n<path d=\"M236 730C330 560 392 306 512 306S694 560 788 730\"/>\n</g>\n</svg>",
+  "logoWidth": 16,
+  "labelColor": "#1d56d8",
+  "color": "#1d56d8"
+}
