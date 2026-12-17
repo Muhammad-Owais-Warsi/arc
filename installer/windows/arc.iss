@@ -24,7 +24,7 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 OutputDir={#Root}\dist
-OutputBaseFilename=Arc-{#Version}-windows-x64-setup
+OutputBaseFilename=Arc-windows-x64-setup
 
 [Tasks]
 Name: desktopicon; Description: "Add Arc to the desktop"; Flags: unchecked

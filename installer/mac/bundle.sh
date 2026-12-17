@@ -23,6 +23,6 @@ iconutil -c icns "$icons" -o "$app/Resources/Arc.icns"
 rm -r "$icons"
 
 codesign --force --deep --sign - "$stage/Arc.app"
-cp "$app/MacOS/arc" "dist/arc-$version-macos-universal"
+cp "$app/MacOS/arc" "dist/arc-macos-universal"
 ln -s /Applications "$stage/Applications"
-hdiutil create -volname Arc -srcfolder "$stage" -ov -format UDZO "dist/Arc-$version-macos.dmg"
+hdiutil create -volname Arc -srcfolder "$stage" -ov -format UDZO "dist/Arc-macos.dmg"

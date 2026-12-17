@@ -1,0 +1,13 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-17",
+    "new": [
+      "Build, send and save API requests in a fast desktop app",
+      "Let Claude Agent, Codex, GitHub Copilot and other agents work in your tabs, and approve anything that changes data",
+      "Stress test an endpoint and see response times, failures and every result",
+      "Keep secrets in environments, hidden from agents",
+      "Get new versions of Arc from inside the app"
+    ]
+  }
+]

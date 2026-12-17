@@ -139,3 +139,12 @@ fn checksums_tell_a_damaged_file_apart() {
     assert!(!download::matches_checksum(&folder.join("missing"), right));
     fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn the_newest_release_notes_are_for_this_version() {
+    let releases = include_str!("../releases.json");
+    let feed = Feed::parse(&format!(r#"{{"releases":{releases}}}"#)).unwrap();
+    let newest = &feed.releases()[0];
+    assert_eq!(newest.version, env!("CARGO_PKG_VERSION").parse().unwrap());
+    assert!(newest.notes().next().is_some());
+}

@@ -1,0 +1,29 @@
+name: Draft release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  builds:
+    uses: ./.github/workflows/builds.yml
+
+  draft:
+    needs: builds
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft the release
+        run: |
+          VERSION="$(cargo pkgid | sed 's/.*[#@]//')"
+          python3 tools/release_files.py "$VERSION" dist
+          gh release create "v$VERSION" dist/Arc-* dist/arc-* dist/updates.json \
+            --draft --target "$GITHUB_SHA" --title "Arc $VERSION" --notes-file dist/notes.md
