@@ -9,6 +9,9 @@ const pick=(k,focus)=>{$('list').innerHTML=parts.map(([h,p],i)=>`<div class="${i
 pick(0);$('list').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.i,true)};
 addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!e.target.closest('input'))[...document.querySelectorAll(`[data-key="${CSS.escape(e.key.toUpperCase())}"]`)].find(b=>b.checkVisibility())?.click()});
 $('copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('cmd').textContent);b.firstChild.data='Copied'}catch{b.firstChild.data='Select the text to copy'}setTimeout(()=>b.firstChild.data='Copy commands',1800)};
+const os=/Windows/.test(navigator.userAgent)?'windows':/Mac OS/.test(navigator.userAgent)?'mac':/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent)?'linux':'';
+const mine=document.querySelector(`[data-os="${os}"]`);if(mine)document.querySelector('.ver').after(mine);
+$('copyline').onclick=async()=>{const was=$('copied').innerHTML;try{await navigator.clipboard.writeText($('curl').textContent);$('copied').textContent='Copied. Paste it into a terminal.'}catch{getSelection().selectAllChildren($('curl'));$('copied').textContent='Selected. Copy it from here.'}setTimeout(()=>$('copied').innerHTML=was,2400)};
 const mark=()=>document.querySelectorAll('nav a[href="#brand"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 addEventListener('hashchange',mark);mark();
 const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dark'),name=()=>$('flip').textContent=`Turn Dark Mode ${isDark()?'Off':'On'}`;

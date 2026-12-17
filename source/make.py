@@ -18,7 +18,8 @@ ALTS=dict(asks="The card Arc shows before an agent sends a POST: the address, th
 shots="".join(f'<figure class="pair{"" if n=="edits" else " narrow"}" data-shot{"" if n=="asks" else " hidden"}>'+"".join(img(n,t,a) for t in("light","dark"))+"</figure>" for n,a in ALTS.items())
 n=len({r[0] for r in json.loads((SITE/"licenses.json").read_text(encoding="utf-8"))})
 s=R("page.html")
-for k,v in dict(STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
+release=json.loads(R("release.json"))
+for k,v in dict(VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
  BIG_ARC=big("arc","arc-agent",inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
  BIG_STRESS=big("stress","stress-charts","A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
