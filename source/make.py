@@ -23,4 +23,13 @@ for k,v in dict(VERSION=release["version"],DATE=release["date"],STYLE=R("style.c
  BIG_ARC=big("arc","arc-agent",inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
  BIG_STRESS=big("stress","stress-charts","A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
+import re
+def coming_soon(page):
+    soon='<span class="btn soon">Coming soon</span>'
+    page,buttons=re.subn(r'<a class="btn blue" href="[^"]*/latest/download/[^"]*">.*?Download Now</a>',soon,page)
+    page,lines=re.subn(r'<div class="line">.*?</div><p role="status" id="copied">.*?</p>',soon+'<p>Want it now? <a class="lk" href="https://github.com/Muhammad-Owais-Warsi/arc#installation">Build it yourself</a>.</p>',page,flags=re.S)
+    page,heads=re.subn(r'<p><span>'+re.escape(release["date"])+r'</span>.*?</p>','<p><span>Coming soon</span></p>',page)
+    assert (buttons,lines,heads)==(2,1,1),(buttons,lines,heads)
+    return page
+if not release["released"]: s=coming_soon(s)
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
