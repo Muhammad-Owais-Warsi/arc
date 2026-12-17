@@ -11,6 +11,8 @@ addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&
 const os=/Windows/.test(navigator.userAgent)?'windows':/Mac OS/.test(navigator.userAgent)?'mac':/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent)?'linux':'';
 const mine=document.querySelector(`[data-os="${os}"]`);if(mine)document.querySelector('.ver').after(mine);
 if($('copyline'))$('copyline').onclick=async()=>{const was=$('copied').innerHTML;try{await navigator.clipboard.writeText($('curl').textContent);$('copied').textContent='Copied. Paste it into a terminal.'}catch{getSelection().selectAllChildren($('curl'));$('copied').textContent='Selected. Copy it from here.'}setTimeout(()=>$('copied').innerHTML=was,2400)};
+const showRelease=async()=>{const reply=await fetch('https://api.github.com/repos/Muhammad-Owais-Warsi/arc/releases/latest');if(!reply.ok)return;const {tag_name,published_at}=await reply.json();$('version').textContent=tag_name.replace(/^v/,'');$('released').textContent=new Date(published_at).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})};
+if($('released'))showRelease().catch(()=>{});
 const mark=()=>document.querySelectorAll('nav a[href="#brand"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 addEventListener('hashchange',mark);mark();
 const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dark'),name=()=>$('flip').textContent=`Turn Dark Mode ${isDark()?'Off':'On'}`;
