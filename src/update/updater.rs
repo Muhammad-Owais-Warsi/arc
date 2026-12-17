@@ -13,8 +13,9 @@ use crate::http::download::{download, matches_checksum};
 use crate::settings::AppSettings;
 use crate::toast::{ToastAction, ToastRoot, ToastVariant};
 
-const FEED: &str =
+const PUBLIC_FEED: &str =
     "https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/updates.json";
+const FEED_BUILT_IN: Option<&str> = option_env!("ARC_FEED");
 const TEST_FEED: &str = "ARC_UPDATE_FEED";
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(3);
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -299,12 +300,12 @@ pub fn feed_link() -> Option<String> {
     if cfg!(debug_assertions) {
         return std::env::var(TEST_FEED).ok();
     }
-    Some(FEED.into())
+    Some(FEED_BUILT_IN.unwrap_or(PUBLIC_FEED).into())
 }
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .https_only(!cfg!(debug_assertions))
+        .https_only(!cfg!(debug_assertions) && FEED_BUILT_IN.is_none())
         .connect_timeout(CONNECT_LIMIT)
         .read_timeout(SILENCE_LIMIT)
         .build()
