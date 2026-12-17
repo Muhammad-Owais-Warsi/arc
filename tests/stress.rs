@@ -1,47 +1,52 @@
 #![allow(dead_code)]
 
+#[path = "."]
 mod auth {
-    #[path = "../../src/auth/auth_type.rs"]
+    #[path = "../src/auth/auth_type.rs"]
     pub mod auth_type;
     pub use auth_type::AuthType;
 }
 
+#[path = "."]
 mod env {
-    #[path = "../../src/env/environment.rs"]
+    #[path = "../src/env/environment.rs"]
     pub mod environment;
     pub use environment::Environment;
 }
 
+#[path = "."]
 mod fs {
-    #[path = "../../src/fs/atomic.rs"]
+    #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
-    #[path = "../../src/fs/env.rs"]
+    #[path = "../src/fs/env.rs"]
     pub mod env;
-    #[path = "../../src/fs/request.rs"]
+    #[path = "../src/fs/request.rs"]
     pub mod request;
 }
 
+#[path = "."]
 mod http {
-    #[path = "../../src/http/client.rs"]
+    #[path = "../src/http/client.rs"]
     pub mod client;
-    #[path = "../../src/http/request.rs"]
+    #[path = "../src/http/request.rs"]
     pub mod request;
-    #[path = "../../src/http/response.rs"]
+    #[path = "../src/http/response.rs"]
     pub mod response;
 }
 
+#[path = "."]
 mod stress {
-    #[path = "../../src/stress/digest.rs"]
+    #[path = "../src/stress/digest.rs"]
     pub mod digest;
-    #[path = "../../src/stress/engine.rs"]
+    #[path = "../src/stress/engine.rs"]
     pub mod engine;
-    #[path = "../../src/stress/report.rs"]
+    #[path = "../src/stress/report.rs"]
     pub mod report;
-    #[path = "../../src/stress/rows.rs"]
+    #[path = "../src/stress/rows.rs"]
     pub mod rows;
-    #[path = "../../src/stress/sample.rs"]
+    #[path = "../src/stress/sample.rs"]
     pub mod sample;
-    #[path = "../../src/stress/scroll.rs"]
+    #[path = "../src/stress/scroll.rs"]
     pub mod scroll;
 }
 

@@ -1,12 +1,14 @@
 #![allow(dead_code)]
 
+#[path = "."]
 mod http {
-    #[path = "../../src/http/download.rs"]
+    #[path = "../src/http/download.rs"]
     pub mod download;
 }
 
+#[path = "."]
 mod fs {
-    #[path = "../../src/fs/atomic.rs"]
+    #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
 }
 

@@ -1,38 +1,43 @@
+#[path = "."]
 mod auth {
-    #[path = "../../src/auth/auth_type.rs"]
+    #[path = "../src/auth/auth_type.rs"]
     pub mod auth_type;
     pub use auth_type::AuthType;
 }
 
+#[path = "."]
 mod env {
-    #[path = "../../src/env/environment.rs"]
+    #[path = "../src/env/environment.rs"]
     pub mod environment;
     pub use environment::Environment;
 }
 
+#[path = "."]
 mod fs {
-    #[path = "../../src/fs/atomic.rs"]
+    #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
-    #[path = "../../src/fs/env.rs"]
+    #[path = "../src/fs/env.rs"]
     pub mod env;
-    #[path = "../../src/fs/request.rs"]
+    #[path = "../src/fs/request.rs"]
     pub mod request;
 }
 
+#[path = "."]
 mod http {
-    #[path = "../../src/http/request.rs"]
+    #[path = "../src/http/request.rs"]
     pub mod request;
-    #[path = "../../src/http/response.rs"]
+    #[path = "../src/http/response.rs"]
     pub mod response;
     pub use request::HttpRequest;
     pub use response::AuthPayload;
 }
 
+#[path = "."]
 mod code_gen {
     pub mod model {
         pub struct CodeScreen;
     }
-    #[path = "../../src/code_gen/generators.rs"]
+    #[path = "../src/code_gen/generators.rs"]
     pub mod generators;
 }
 

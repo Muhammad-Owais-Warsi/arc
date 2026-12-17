@@ -6,7 +6,7 @@ on:
       version:
         description: Version for a test build, such as 0.0.1
       feed:
-        description: Update list for a test build
+        description: Update list for a test build, if not the public one
   workflow_call:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           echo "ARC_VERSION=$TEST_VERSION" >> "$GITHUB_ENV"
-          echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"
+          if [ -n "$TEST_FEED" ]; then echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"; fi
       - name: Read the version
         run: echo "VERSION=${TEST_VERSION:-$(cargo pkgid | sed 's/.*[#@]//')}" >> "$GITHUB_ENV"
       - run: cargo build --release --locked
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           echo "ARC_VERSION=$TEST_VERSION" >> "$GITHUB_ENV"
-          echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"
+          if [ -n "$TEST_FEED" ]; then echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"; fi
       - name: Read the version
         run: echo "VERSION=${TEST_VERSION:-$(cargo pkgid | sed 's/.*[#@]//')}" >> "$GITHUB_ENV"
       - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
@@ -107,7 +107,7 @@ jobs:
         shell: bash
         run: |
           echo "ARC_VERSION=$TEST_VERSION" >> "$GITHUB_ENV"
-          echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"
+          if [ -n "$TEST_FEED" ]; then echo "ARC_FEED=$TEST_FEED" >> "$GITHUB_ENV"; fi
       - run: cargo build --release --locked
       - run: cargo test --release --locked --test update
       - run: python3 tools/license_texts.py x86_64-unknown-linux-gnu

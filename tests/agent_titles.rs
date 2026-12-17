@@ -1,6 +1,7 @@
+#[path = "."]
 mod fs {
     #[allow(dead_code)]
-    #[path = "../../src/fs/atomic.rs"]
+    #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
 }
 #[path = "../src/agent/titles.rs"]

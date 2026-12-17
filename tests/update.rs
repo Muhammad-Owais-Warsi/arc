@@ -1,11 +1,12 @@
 #![allow(dead_code)]
 
+#[path = "."]
 mod update {
-    #[path = "../../src/update/feed.rs"]
+    #[path = "../src/update/feed.rs"]
     pub mod feed;
-    #[path = "../../src/update/swap.rs"]
+    #[path = "../src/update/swap.rs"]
     pub mod swap;
-    #[path = "../../src/update/version.rs"]
+    #[path = "../src/update/version.rs"]
     pub mod version;
 }
 
