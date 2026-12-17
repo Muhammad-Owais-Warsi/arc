@@ -42,7 +42,8 @@ A plain `cargo test` also tries to build tests for the app itself, which takes e
 
 ## Writing code
 
-- **Follow Zed's lead.** When you're unsure how something should look or behave, do what [Zed](https://zed.dev) does. Don't copy its code or artwork.
+- **Match the rest of Arc.** New screens should look and behave like the ones already there.
+- **Only send work that's yours to share.** Don't copy code or artwork from other apps.
 - **Use theme colours.** Never write a fixed colour in the app, so every theme keeps working.
 - **Keep modules small.** Put logic that doesn't need a window in its own file, so it can be tested.
 - **Let names explain the code.** If a line needs a comment, try a clearer name first.
