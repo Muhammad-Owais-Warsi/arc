@@ -15,7 +15,17 @@ Welcome to Arc, a fast desktop API client that your coding agent can drive.
 
 ### Installation
 
-There is no download yet. Build Arc with [Rust](https://rustup.rs):
+[Download Arc](https://muhammad-owais-warsi.github.io/arc/#download) for Windows or macOS. On Linux, run:
+
+```bash
+curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh
+```
+
+Arc updates itself after that.
+
+### Building Arc
+
+With [Rust](https://rustup.rs) installed:
 
 ```bash
 git clone https://github.com/Muhammad-Owais-Warsi/arc
