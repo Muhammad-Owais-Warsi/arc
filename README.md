@@ -41,6 +41,10 @@ Made by [Mohd Anas](https://x.com/mdanassaif).
 
 https://github.com/user-attachments/assets/06784f78-1d40-4d49-bde4-eb128138f3a3
 
+### Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for ways to help with Arc.
+
 ### Licensing
 
 Arc is licensed under [Apache 2.0](LICENSE). Its design is inspired by [Zed](https://zed.dev), and [CREDITS.md](CREDITS.md) lists everyone whose work it uses.
