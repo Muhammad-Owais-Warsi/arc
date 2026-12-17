@@ -47,10 +47,7 @@ impl Document {
 }
 
 fn workspace_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".arc")
-        .join("workspace.json")
+    super::folders::config_dir().join("workspace.json")
 }
 
 fn env_file_path() -> Option<PathBuf> {

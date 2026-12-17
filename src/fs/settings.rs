@@ -3,12 +3,7 @@ use std::io;
 use std::path::PathBuf;
 
 use super::atomic;
-
-fn config_dir() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".arc")
-}
+use super::folders::config_dir;
 
 fn settings_path() -> PathBuf {
     config_dir().join("settings.json")

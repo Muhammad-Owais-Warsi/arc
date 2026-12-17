@@ -18,6 +18,8 @@ mod fs {
     pub mod atomic;
     #[path = "../src/fs/env.rs"]
     pub mod env;
+    #[path = "../src/fs/folders.rs"]
+    pub mod folders;
     #[path = "../src/fs/request.rs"]
     pub mod request;
 }

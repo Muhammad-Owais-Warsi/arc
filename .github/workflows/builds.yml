@@ -8,6 +8,11 @@ on:
       feed:
         description: Update list for a test build, if not the public one
   workflow_call:
+    inputs:
+      version:
+        type: string
+      feed:
+        type: string
 
 permissions:
   contents: read

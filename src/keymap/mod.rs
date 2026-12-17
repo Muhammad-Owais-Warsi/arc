@@ -48,14 +48,9 @@ fn initial_template_name() -> &'static str {
 }
 
 fn user_keymap_path() -> PathBuf {
-    // Same convention as src/fs/env.rs.
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".arc")
-        .join("keymap.json")
+    crate::fs::folders::config_dir().join("keymap.json")
 }
 
-/// Seed ~/.config/.arc/keymap.json from the embedded template once.
 pub fn ensure_user_keymap() {
     let path = user_keymap_path();
     if path.exists() {

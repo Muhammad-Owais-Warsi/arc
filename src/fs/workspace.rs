@@ -4,13 +4,8 @@ use std::path::PathBuf;
 
 use crate::fs::atomic;
 use crate::fs::env;
+pub use crate::fs::folders::config_dir;
 use crate::fs::settings;
-
-pub fn config_dir() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".arc")
-}
 
 fn workspace_path() -> PathBuf {
     config_dir().join("workspace.json")

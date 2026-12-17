@@ -2,6 +2,9 @@ name: Draft release
 
 on:
   workflow_dispatch:
+    inputs:
+      test_version:
+        description: Version for a test release, such as 0.0.1. Leave empty for a real one
 
 permissions:
   contents: write
@@ -9,12 +12,15 @@ permissions:
 jobs:
   builds:
     uses: ./.github/workflows/builds.yml
+    with:
+      version: ${{ inputs.test_version }}
 
   draft:
     needs: builds
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
+      TEST_VERSION: ${{ inputs.test_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -23,7 +29,7 @@ jobs:
           merge-multiple: true
       - name: Draft the release
         run: |
-          VERSION="$(cargo pkgid | sed 's/.*[#@]//')"
-          python3 tools/release_files.py "$VERSION" dist
+          VERSION="${TEST_VERSION:-$(cargo pkgid | sed 's/.*[#@]//')}"
+          python3 tools/release_files.py "$VERSION" dist ${TEST_VERSION:+--test}
           gh release create "v$VERSION" dist/Arc-* dist/arc-* dist/updates.json \
             --draft --target "$GITHUB_SHA" --title "Arc $VERSION" --notes-file dist/notes.md
