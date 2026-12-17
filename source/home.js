@@ -11,4 +11,9 @@ addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&
 $('copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('cmd').textContent);b.firstChild.data='Copied'}catch{b.firstChild.data='Select the text to copy'}setTimeout(()=>b.firstChild.data='Copy commands',1800)};
 const mark=()=>document.querySelectorAll('nav a[href="#brand"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 addEventListener('hashchange',mark);mark();
+const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dark'),name=()=>$('flip').textContent=`Turn Dark Mode ${isDark()?'Off':'On'}`;
+$('more').onclick=()=>{name();menu.showModal()};$('shut').onclick=()=>menu.close();
+menu.onclick=e=>{if(e.target===menu||e.target.closest('a'))menu.close()};
+$('flip').onclick=async()=>{document.querySelector(`.sw [data-mode=${isDark()?'light':'dark'}]`).click();await null;name()};
+matchMedia('(min-width:801px)').addEventListener('change',e=>e.matches&&menu.close());
 }
