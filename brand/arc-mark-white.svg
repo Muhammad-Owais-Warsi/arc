@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="206 199 612 612">
+<defs><clipPath id="ground"><path d="M0 0H1024V704H0Z"/></clipPath></defs>
+<g clip-path="url(#ground)" fill="none" stroke="#fff" stroke-width="62">
+<path d="M368 730C424 590 474 462 566 462C650 462 704 556 752 660"/>
+<path d="M236 730C330 560 392 306 512 306S694 560 788 730"/>
+</g>
+</svg>

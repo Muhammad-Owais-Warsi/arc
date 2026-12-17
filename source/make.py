@@ -1,0 +1,25 @@
+import json
+from pathlib import Path
+SOURCE=Path(__file__).parent; SITE=SOURCE.parent
+R=lambda p:(SOURCE/p).read_text(encoding="utf-8")
+def picture(n,t): return next(p for p in (SITE/f"{n}-{t}.webp",SOURCE/"hero"/f"{n}-{t}.webp") if p.exists())
+import base64,io
+from PIL import Image
+def data(b): return "data:image/webp;base64,"+base64.b64encode(b).decode()
+def pack(f,**k):
+    b=io.BytesIO(); f.save(b,"WEBP",method=6,**k); return data(b.getvalue())
+def img(n,t,alt,cls="",inline=False):
+    i=Image.open(picture(n,t)).convert("RGB"); w,h=i.size
+    if inline: src,extra=data(picture(n,t).read_bytes()),""
+    else: src,extra=f"{n}-{t}.webp",f' style="background-image:url({pack(i.resize((28,max(2,28*h//w)),Image.LANCZOS),quality=50)})"'
+    return f'<img class="{cls}{t[0]}" src="{src}" width="{w}" height="{h}" alt="{alt}"{extra}>'
+def big(n,sn,alt,inline=False): return "".join(img(n,t,alt,"big ",inline)+img(sn,t,alt,"small ",inline) for t in("light","dark"))
+ALTS=dict(asks="The card Arc shows before an agent sends a POST: the address, the body, the environment and three choices, Allow once, Allow for this thread and Reject.",edits="A request tab with the body an agent just filled in. A dot shows it is not saved yet.",secrets="The environment list with api_token shown as dots and base_url shown in full.")
+shots="".join(f'<figure class="pair{"" if n=="edits" else " narrow"}" data-shot{"" if n=="asks" else " hidden"}>'+"".join(img(n,t,a) for t in("light","dark"))+"</figure>" for n,a in ALTS.items())
+n=len({r[0] for r in json.loads((SITE/"licenses.json").read_text(encoding="utf-8"))})
+s=R("page.html")
+for k,v in dict(STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
+ BIG_ARC=big("arc","arc-agent",inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
+ BIG_STRESS=big("stress","stress-charts","A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
+    assert k in s,k; s=s.replace(k,v,1)
+(SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
