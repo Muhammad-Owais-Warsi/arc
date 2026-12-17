@@ -1,260 +1,361 @@
-use crate::dock::tabs::Playground;
-use crate::fs;
-use crate::fs::request::RequestFileContent;
-use crate::ui::method_tag;
-use crate::http::HttpRequest;
-use crate::playground::RequestPlayground;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
-use std::path::Path;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::error::TryRecvError;
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
-use super::engine::{RequestMetric, StressEngine, StressTestConfig, StressTestStats};
+use super::digest::{Pick, digest, page};
+use super::engine::{self, Event, Run};
+use super::report::{
+    HIGHEST_RATE, LONGEST_SECONDS, Plan, Report, USUAL_RATE, USUAL_SECONDS,
+};
+use super::rows::{Column, Filter, Sort, rows};
+use super::sample::{Outcome, Sample};
+use crate::dock::tabs::Playground;
+use crate::fs;
+use crate::fs::request::RequestFileContent;
+use crate::http::HttpRequest;
+use crate::playground::RequestPlayground;
+use crate::ui::method_tag;
 
-enum StressTestingStatus {
+const REFRESH_EVERY: Duration = Duration::from_millis(200);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Progress {
+    Unstarted,
     Running,
-    Cancelled,
+    Finished,
+    Stopped,
 }
 
-#[derive(Clone)]
-pub struct DataPoint {
-    pub timestamp: f64,
-    pub x: String,
-    pub y: f64,
-    pub success: bool,
+impl Progress {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Unstarted => "not started",
+            Self::Running => "running",
+            Self::Finished => "finished",
+            Self::Stopped => "stopped early",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Listing {
+    Requests,
+    Slowest,
+    Errors,
+}
+
+impl Listing {
+    pub(super) const ALL: [Self; 3] = [Self::Requests, Self::Slowest, Self::Errors];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Requests => "Requests",
+            Self::Slowest => "Slowest",
+            Self::Errors => "Errors",
+        }
+    }
 }
 
 pub struct StressTesting {
-    request_playground: Option<WeakEntity<RequestPlayground>>,
+    source: Option<WeakEntity<RequestPlayground>>,
     path: String,
     tab_name: String,
-    request_per_second: Entity<InputState>,
-    status: StressTestingStatus,
-    duration: Entity<InputState>,
-    url_display: Entity<InputState>,
-    data: Vec<DataPoint>,
-    cancel_token: Option<CancellationToken>,
-    stats: StressTestStats,
-    started_at: Option<std::time::Instant>,
-    elapsed: std::time::Duration,
+    rate: Entity<InputState>,
+    seconds: Entity<InputState>,
+    url: Entity<InputState>,
+    stop: Option<CancellationToken>,
+    started_at: Option<Instant>,
+    refreshing: Option<Task<()>>,
     focus: FocusHandle,
+    pub(super) progress: Progress,
+    pub(super) elapsed: Duration,
+    pub(super) plan: Plan,
+    sends: Vec<f64>,
+    pub(super) samples: Vec<Sample>,
+    pub(super) report: Report,
+    pub(super) listing: Listing,
+    pub(super) filter: Filter,
+    pub(super) sort: Sort,
+    pub(super) rows: Vec<usize>,
+    pub(super) inspected: Option<usize>,
+    pub(super) list_scroll: UniformListScrollHandle,
+    pub(super) page_scroll: ScrollHandle,
+    pub(super) errors_scroll: ScrollHandle,
+    pub(super) detail_scroll: ScrollHandle,
 }
 
 impl StressTesting {
     pub fn new(
-        request_playground: Option<WeakEntity<RequestPlayground>>,
+        source: Option<WeakEntity<RequestPlayground>>,
         path: String,
         name: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let rps_counter = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Requests/sec")
-                .default_value("5")
-                .step(1.)
-                .min(1.)
-                .max(500.)
-        });
-
-        let duration_counter = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Duration (sec)")
-                .default_value("10")
-                .step(1.)
-                .min(1.)
-                .max(30.)
-        });
-
-        let url_display = cx.new(|cx| InputState::new(window, cx));
-
+        let mut counter = |usual: usize, highest: usize| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(usual.to_string())
+                    .step(1.)
+                    .min(1.)
+                    .max(highest as f64)
+            })
+        };
+        let rate = counter(USUAL_RATE, HIGHEST_RATE);
+        let seconds = counter(USUAL_SECONDS as usize, LONGEST_SECONDS as usize);
         Self {
-            request_playground,
+            source,
             path,
             tab_name: name,
-            request_per_second: rps_counter,
-            status: StressTestingStatus::Cancelled,
-            duration: duration_counter,
-            url_display,
-            data: vec![],
-            cancel_token: None,
-            stats: StressTestStats::new(),
+            rate,
+            seconds,
+            url: cx.new(|cx| InputState::new(window, cx)),
+            stop: None,
             started_at: None,
-            elapsed: std::time::Duration::ZERO,
+            refreshing: None,
             focus: cx.focus_handle(),
+            progress: Progress::Unstarted,
+            elapsed: Duration::ZERO,
+            plan: Plan::default(),
+            sends: Vec::new(),
+            samples: Vec::new(),
+            report: Report::default(),
+            listing: Listing::Requests,
+            filter: Filter::default(),
+            sort: Sort::IN_ORDER,
+            rows: Vec::new(),
+            inspected: None,
+            list_scroll: UniformListScrollHandle::new(),
+            page_scroll: ScrollHandle::new(),
+            errors_scroll: ScrollHandle::new(),
+            detail_scroll: ScrollHandle::new(),
         }
     }
 
-    pub fn run_config(&self, cx: &mut Context<Self>) -> RequestFileContent {
-        if let Some(src) = self.request_playground.as_ref().and_then(|w| w.upgrade()) {
-            src.read(cx).current_content(cx)
-        } else {
-            serde_json::from_value(
-                fs::request::read(Path::new(&self.path)).unwrap_or_default(),
-            )
-            .unwrap_or_default()
-        }
+    pub fn is_for(&self, request: Option<&Entity<RequestPlayground>>, path: Option<&str>) -> bool {
+        let source = self.source.as_ref().map(|source| source.entity_id());
+        (source.is_some() && source == request.map(Entity::entity_id))
+            || path.is_some_and(|path| path == self.path)
     }
 
-    fn duration_value(&self, cx: &App) -> std::time::Duration {
-        let seconds: f64 = self.duration.read(cx).value().parse().unwrap_or(10.0);
-        std::time::Duration::from_secs_f64(seconds)
-    }
-
-    fn rps_value(&self, cx: &App) -> usize {
-        self.request_per_second
-            .read(cx)
-            .value()
-            .parse()
-            .unwrap_or(1)
-    }
-
-    pub fn is_running(&self) -> bool {
-        matches!(self.status, StressTestingStatus::Running)
-    }
-
-    pub fn elapsed(&self) -> std::time::Duration {
-        self.started_at
-            .map_or(self.elapsed, |started| started.elapsed())
-    }
-
-    pub fn stats(&self) -> &StressTestStats {
-        &self.stats
-    }
-
-    pub fn data_points(&self) -> Vec<DataPoint> {
-        self.data.clone()
-    }
-
-    pub fn rps_input(&self) -> Entity<InputState> {
-        self.request_per_second.clone()
-    }
-
-    pub fn duration_input(&self) -> Entity<InputState> {
-        self.duration.clone()
-    }
-
-    pub fn url_display(&self) -> Entity<InputState> {
-        self.url_display.clone()
-    }
-
-    pub fn sync_url_display(
+    pub fn prepare(
         &mut self,
-        url: &str,
+        request: &Entity<RequestPlayground>,
+        plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.url_display.update(cx, |state, cx| {
-            if state.value() != url {
-                state.set_value(url, window, cx);
-            }
-        });
-    }
-
-    pub fn toggle_run(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        match self.status {
-            StressTestingStatus::Running => {
-                if let Some(token) = &self.cancel_token {
-                    token.cancel();
-                }
-                self.cancel_token = None;
-                // self.is_running = false;
-                if self.started_at.is_some() {
-                    self.elapsed = self
-                        .started_at
-                        .take()
-                        .map_or(std::time::Duration::ZERO, |started| started.elapsed());
-                }
-                self.status = StressTestingStatus::Cancelled;
-                cx.notify();
-            }
-            StressTestingStatus::Cancelled => {
-                self.status = StressTestingStatus::Running;
-                self.data.clear();
-                self.stats = StressTestStats::new();
-                self.started_at = Some(std::time::Instant::now());
-                self.elapsed = std::time::Duration::ZERO;
-
-                let config = self.run_config(cx);
-                let request = HttpRequest::from_file_content(&config);
-                let rps = self.rps_value(cx);
-                let duration = self.duration_value(cx);
-
-                let test_config = StressTestConfig {
-                    request,
-                    requests_per_second: rps,
-                    duration_secs: duration.as_secs(),
-                };
-
-                let handle = StressEngine::start(test_config);
-                let (cancel_token, mut metrics_rx) = handle.split();
-                self.cancel_token = Some(cancel_token);
-
-                cx.spawn(async move |this, cx| {
-                    while let Some(metric) = metrics_rx.recv().await {
-                        let _ = this.update(cx, |this, cx| {
-                            this.process_metric(metric, cx);
-                        });
-                    }
-
-                    let _ = this.update(cx, |this, cx| {
-                        this.cancel_token = None;
-                        if let Some(started) = this.started_at.take() {
-                            this.elapsed = started.elapsed();
-                        }
-                        this.status = StressTestingStatus::Cancelled;
-                        cx.notify();
-                    });
-                })
-                .detach();
-
-                cx.spawn(async move |this, cx| {
-                    while this
-                        .update(cx, |this, cx| {
-                            if !this.is_running() {
-                                return false;
-                            }
-                            cx.notify();
-                            true
-                        })
-                        .unwrap_or(false)
-                    {
-                        cx.background_executor()
-                            .timer(std::time::Duration::from_millis(250))
-                            .await;
-                    }
-                })
-                .detach();
-
-                cx.notify();
-            }
+        self.source = Some(request.downgrade());
+        let counters = [
+            (&self.rate, plan.rate.to_string()),
+            (&self.seconds, plan.seconds.to_string()),
+        ];
+        for (input, value) in counters {
+            input.update(cx, |input, cx| input.set_value(value, window, cx));
         }
-    }
-
-    fn process_metric(&mut self, metric: RequestMetric, cx: &mut Context<Self>) {
-        self.stats.update(&metric);
-
-        let data_point = DataPoint {
-            timestamp: metric.timestamp,
-            x: format!("{:.1}s", metric.timestamp),
-            y: metric.response_time_ms,
-            success: metric.success,
-        };
-
-        let idx = self
-            .data
-            .partition_point(|p| p.timestamp <= data_point.timestamp);
-
-        self.data.insert(idx, data_point);
-
-        if self.data.len() > 100 {
-            self.data.remove(0);
-        }
-
         cx.notify();
     }
 
+    pub fn digest(&self) -> Option<Value> {
+        (self.progress != Progress::Unstarted)
+            .then(|| digest(&self.report, &self.plan, self.progress.label()))
+    }
+
+    pub fn page(&self, pick: Pick, offset: usize) -> Value {
+        page(&self.samples, pick, offset)
+    }
+
+    pub fn request(&self, cx: &App) -> RequestFileContent {
+        match self.source.as_ref().and_then(WeakEntity::upgrade) {
+            Some(source) => source.read(cx).current_content(cx),
+            None => {
+                serde_json::from_value(fs::request::read(Path::new(&self.path)).unwrap_or_default())
+                    .unwrap_or_default()
+            }
+        }
+    }
+
+    pub(super) fn planned(&self, cx: &App) -> Plan {
+        let number = |input: &Entity<InputState>| input.read(cx).value().trim().parse::<f64>().ok();
+        let rate = number(&self.rate).map_or(USUAL_RATE, |rate| rate as usize);
+        let seconds = number(&self.seconds).map_or(USUAL_SECONDS, |seconds| seconds as u64);
+        Plan {
+            rate: rate.clamp(1, HIGHEST_RATE),
+            seconds: seconds.clamp(1, LONGEST_SECONDS),
+        }
+    }
+
+    pub(super) fn rate_input(&self) -> &Entity<InputState> {
+        &self.rate
+    }
+
+    pub(super) fn seconds_input(&self) -> &Entity<InputState> {
+        &self.seconds
+    }
+
+    pub(super) fn url_input(
+        &self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> &Entity<InputState> {
+        if self.url.read(cx).value() != url {
+            self.url
+                .update(cx, |input, cx| input.set_value(url.to_string(), window, cx));
+        }
+        &self.url
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.progress == Progress::Running
+    }
+
+    pub(super) fn toggle(&mut self, cx: &mut Context<Self>) {
+        if self.is_running() {
+            self.halt(cx);
+        } else {
+            self.start(cx);
+        }
+    }
+
+    pub fn start(&mut self, cx: &mut Context<Self>) {
+        self.plan = self.planned(cx);
+        let request = HttpRequest::from_file_content(&self.request(cx));
+        let Run { stop, mut events } = engine::start(request, self.plan);
+        self.stop = Some(stop);
+        self.started_at = Some(Instant::now());
+        self.progress = Progress::Running;
+        self.elapsed = Duration::ZERO;
+        self.sends.clear();
+        self.samples.clear();
+        self.inspected = None;
+        self.filter = Filter::default();
+        self.page_scroll.set_offset(Point::default());
+        self.refresh();
+        self.refreshing = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(REFRESH_EVERY).await;
+                let is_open = this
+                    .update(cx, |this, cx| this.collect(&mut events, cx))
+                    .unwrap_or(false);
+                if !is_open {
+                    break;
+                }
+            }
+        }));
+        cx.notify();
+    }
+
+    pub fn halt(&mut self, cx: &mut Context<Self>) {
+        if let Some(stop) = self.stop.take() {
+            stop.cancel();
+        }
+        self.progress = Progress::Stopped;
+        cx.notify();
+    }
+
+    fn collect(&mut self, incoming: &mut UnboundedReceiver<Event>, cx: &mut Context<Self>) -> bool {
+        self.elapsed = self
+            .started_at
+            .map_or(self.elapsed, |started| started.elapsed());
+        let is_open = loop {
+            match incoming.try_recv() {
+                Ok(Event::Sent(at)) => self.sends.push(at),
+                Ok(Event::Finished(sample)) => self.samples.push(sample),
+                Err(TryRecvError::Empty) => break true,
+                Err(TryRecvError::Disconnected) => break false,
+            }
+        };
+        if !is_open {
+            self.stop = None;
+            self.started_at = None;
+            if self.is_running() {
+                self.progress = Progress::Finished;
+            }
+        }
+        self.refresh();
+        cx.notify();
+        is_open
+    }
+
+    fn refresh(&mut self) {
+        self.report = Report::of(
+            &self.sends,
+            &self.samples,
+            &self.plan,
+            self.elapsed.as_secs_f64(),
+        );
+        self.arrange();
+    }
+
+    fn arrange(&mut self) {
+        self.rows = rows(&self.samples, &self.filter, self.sort);
+    }
+
+    pub(super) fn show(&mut self, listing: Listing, cx: &mut Context<Self>) {
+        self.listing = listing;
+        match listing {
+            Listing::Requests => self.sort = Sort::IN_ORDER,
+            Listing::Slowest => self.sort = Sort::SLOWEST,
+            Listing::Errors => {}
+        }
+        self.rearranged(cx);
+    }
+
+    pub(super) fn sort_by(&mut self, column: Column, cx: &mut Context<Self>) {
+        self.sort = self.sort.toggled(column);
+        self.rearranged(cx);
+    }
+
+    pub(super) fn narrow(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.filter = filter;
+        if self.listing == Listing::Errors {
+            self.listing = Listing::Requests;
+            self.sort = Sort::IN_ORDER;
+        }
+        self.rearranged(cx);
+    }
+
+    pub(super) fn narrow_to_outcome(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
+        let chosen = (self.filter.outcome != Some(outcome)).then_some(outcome);
+        let filter = Filter {
+            outcome: chosen,
+            ..self.filter.clone()
+        };
+        self.narrow(filter, cx);
+    }
+
+    fn rearranged(&mut self, cx: &mut Context<Self>) {
+        self.arrange();
+        self.list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    }
+
+    pub(super) fn inspect(&mut self, number: Option<usize>, cx: &mut Context<Self>) {
+        self.inspected = number;
+        self.detail_scroll.set_offset(Point::default());
+        cx.notify();
+    }
+
+    pub(super) fn inspected_sample(&self) -> Option<&Sample> {
+        let number = self.inspected?;
+        self.samples.iter().find(|sample| sample.number == number)
+    }
+}
+
+impl Drop for StressTesting {
+    fn drop(&mut self) {
+        if let Some(stop) = &self.stop {
+            stop.cancel();
+        }
+    }
 }
 
 impl Panel for StressTesting {
@@ -284,4 +385,3 @@ impl Playground for StressTesting {
         Some(method_tag("STRESS TEST").into_any_element())
     }
 }
-

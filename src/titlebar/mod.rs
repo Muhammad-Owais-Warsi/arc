@@ -1,3 +1,4 @@
+mod app_menu;
 pub mod model;
 pub mod view;
 

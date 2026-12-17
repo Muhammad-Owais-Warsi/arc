@@ -2,7 +2,7 @@ use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -10,7 +10,7 @@ use crate::actions::arc::{
     CreateWorkspace, FinishSetup, OpenSettings, OpenSettingsFile, OpenWorkspace, SwitchWorkspace, ThemeChange, ToggleAgentPanel,
     ToggleThreads,
 };
-use super::setup::{SETUP_CONTEXT, SetupPage};
+use super::setup::{SETUP_CONTEXT, SetupPage, divider};
 use crate::dock::tabs::Playground;
 use crate::file_panel::FilePanel;
 use crate::fs::first_run;
@@ -19,6 +19,7 @@ use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::{GhostButton, IconName};
 
 const COLUMN_WIDTH: Rems = rems(32.);
+const TAGLINE_TEXT: Rems = rems(0.7);
 const LOGO_SIZE: Rems = rems(3.25);
 const ROW_HEIGHT: Rems = rems(1.75);
 const WORKSPACE_LIMIT: usize = 5;
@@ -65,6 +66,12 @@ impl WelcomeScreen {
             .collect();
         let needs_setup = self.workspaces.is_empty() && !first_run::is_finished();
         self.setup = needs_setup.then(|| SetupPage::new(cx));
+        cx.notify();
+    }
+
+    fn return_to_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.setup = Some(SetupPage::new(cx));
+        window.focus(&self.focus, cx);
         cx.notify();
     }
 
@@ -123,10 +130,10 @@ pub(super) fn render_brand(cx: &App) -> Div {
         )
         .child(
             v_flex()
-                .child(div().text_2xl().font_medium().child("Welcome to Arc"))
+                .child(div().text_base().child("Welcome to Arc"))
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(TAGLINE_TEXT)
                         .italic()
                         .text_color(cx.theme().muted_foreground)
                         .child("The API client your agent can drive"),
@@ -267,7 +274,10 @@ impl Focusable for WelcomeScreen {
 
 impl Playground for WelcomeScreen {
     fn tab_label(&self, _cx: &App) -> SharedString {
-        "Welcome".into()
+        match self.setup {
+            Some(_) => "Onboarding".into(),
+            None => "Welcome".into(),
+        }
     }
 
     fn tab_prefix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -277,7 +287,25 @@ impl Playground for WelcomeScreen {
 }
 
 impl WelcomeScreen {
-    fn render_start(&self, window: &Window, cx: &App) -> Div {
+    fn render_return(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .w_full()
+            .gap_4()
+            .child(divider(cx))
+            .child(
+                Button::new("return-to-onboarding")
+                    .ghost_on_panel(cx)
+                    .small()
+                    .w_full()
+                    .h(ROW_HEIGHT)
+                    .child(div().text_xs().child("Return to Onboarding"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.return_to_onboarding(window, cx);
+                    })),
+            )
+    }
+
+    fn render_start(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let workspace = if self.workspaces.is_empty() {
             Entry::new(IconName::FolderPlus, "Create Workspace", CreateWorkspace)
         } else {
@@ -297,6 +325,7 @@ impl WelcomeScreen {
             .child(render_section("Get Started", starters, window, cx))
             .child(self.render_second_section(window, cx))
             .child(render_agent_card(window, cx))
+            .child(self.render_return(cx))
     }
 }
 

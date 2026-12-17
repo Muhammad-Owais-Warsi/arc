@@ -18,13 +18,13 @@ pub enum ToolKind {
 
 fn kind_of(name: &str) -> ToolKind {
     match name {
-        "list_requests" | "read_response" | "list_agents" => ToolKind::Look,
+        "list_requests" | "read_response" | "read_stress_test" | "list_agents" => ToolKind::Look,
         "open_request" | "new_tab" => ToolKind::Open,
         "create_request" | "create_folder" => ToolKind::Create,
         "save_request" => ToolKind::Save,
-        "delete_request" => ToolKind::Delete,
+        "delete_request" | "delete_folder" => ToolKind::Delete,
         "edit_request" => ToolKind::Edit,
-        "send_request" => ToolKind::Send,
+        "send_request" | "run_stress_test" => ToolKind::Send,
         "switch_environment" => ToolKind::Switch,
         "install_agent" => ToolKind::Install,
         _ => ToolKind::Other,
@@ -38,6 +38,9 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "list_requests" => "Look through requests".to_string(),
         "list_agents" => "Look through agents".to_string(),
         "read_response" => "Read response".to_string(),
+        "run_stress_test" => "Stress test".to_string(),
+        "read_stress_test" => "Read stress test".to_string(),
+        "delete_folder" => "Delete folder".to_string(),
         "switch_environment" => "Switch to".to_string(),
         "create_folder" => "Create folder".to_string(),
         "new_tab" => "Open a new tab".to_string(),
@@ -54,7 +57,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         .unwrap_or(match kind {
             ToolKind::Look | ToolKind::Switch | ToolKind::Other => "",
             ToolKind::Install => "agent",
-            _ if matches!(name, "create_folder" | "new_tab") => "",
+            _ if matches!(name, "create_folder" | "delete_folder" | "new_tab") => "",
             _ => "request",
         });
     (kind, format!("{verb} {subject}").trim().to_string())

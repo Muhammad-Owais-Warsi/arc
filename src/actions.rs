@@ -6,6 +6,7 @@ pub mod arc {
     actions!(
         arc,
         [
+            CheckForUpdates,
             CopyAsCode,
             CopyAsCurl,
             CreateWorkspace,
@@ -20,6 +21,9 @@ pub mod arc {
             OpenWorkspace,
             OpenSettingsFile,
             QuitArc,
+            RestartToUpdate,
+            ShowWelcome,
+            ShowWhatsNew,
             CopySettings,
             ThemeChange,
             ToggleFilePanel,

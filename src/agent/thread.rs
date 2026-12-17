@@ -4,7 +4,8 @@ use super::attachment::Attachment;
 use super::message::Message;
 use super::tools;
 use super::wire::{
-    ConfigOption, PlanStep, PromptPart, SlashCommand, ToolPatch, ToolStatus, Update, Usage,
+    ConfigOption, Permission, PlanStep, PromptPart, SlashCommand, ToolPatch, ToolStatus, Update,
+    Usage,
 };
 
 const TITLE_CHARS: usize = 48;
@@ -186,6 +187,18 @@ impl Thread {
             Update::Title(title) => self.title = Some(title),
             Update::Prompt { .. } | Update::Ignored => {}
         }
+    }
+
+    pub fn asks_for_own_tool(&self, request: &Permission) -> bool {
+        let started = self.entries.iter().rev().find_map(|entry| match entry {
+            Entry::Tool(call) if call.id == request.call => Some(call.title.as_str()),
+            _ => None,
+        });
+        let is_own = [Some(request.tool.as_str()), started]
+            .into_iter()
+            .flatten()
+            .any(|title| tools::own_tool(title).is_some());
+        is_own && !request.reaches_outside
     }
 
     fn apply_tool(&mut self, patch: ToolPatch) {

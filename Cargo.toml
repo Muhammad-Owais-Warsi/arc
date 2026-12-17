@@ -35,6 +35,13 @@ rfd = { version = "0.18", default-features = false, features = ["common-controls
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui-pre-platform = { version = "0.3", default-features = false, features = ["x11"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0"
+
 [profile.dev]
 # Full debug info on a dependency tree this size costs several GB of target/
 # for backtraces you rarely read. Line tables keep file:line in panics.
@@ -46,3 +53,7 @@ debug = "line-tables-only"
 # feels broken, and you end up chasing performance problems that are not in
 # your code. Our own crate stays at opt-level 0, so edit-rebuild stays fast.
 opt-level = 3
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

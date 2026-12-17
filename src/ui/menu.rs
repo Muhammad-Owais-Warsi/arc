@@ -8,11 +8,12 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, ThemeStyled, h_flex, v_fle
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::GhostButton;
+use super::{GhostButton, external_mark};
 use super::icons::IconName;
 use super::tokens::Tokens;
 
 const KEY_CONTEXT: &str = "PopupMenu";
+const TALLEST: f32 = 0.7;
 const MIN_WIDTH: Rems = rems(11.25);
 const ROW_HEIGHT: Rems = rems(1.4375);
 const HEADING_HEIGHT: Rems = rems(1.5);
@@ -32,10 +33,10 @@ pub struct MenuItem {
     label: SharedString,
     icon: Option<Icon>,
     checked: Option<bool>,
-    opens_link: bool,
     shortcut: Option<Box<dyn Action>>,
     star: Option<Star>,
     is_disabled: bool,
+    leaves_app: bool,
     handler: Handler,
 }
 
@@ -53,10 +54,10 @@ impl MenuItem {
             label: label.into(),
             icon: None,
             checked: None,
-            opens_link: false,
             shortcut: None,
             star: None,
             is_disabled: false,
+            leaves_app: false,
             handler: Rc::new(handler),
         }
     }
@@ -72,7 +73,7 @@ impl MenuItem {
 
     pub fn link(label: impl Into<SharedString>, url: &'static str) -> Self {
         let mut item = Self::new(label, move |_, cx| cx.open_url(url));
-        item.opens_link = true;
+        item.leaves_app = true;
         item
     }
 
@@ -109,7 +110,7 @@ pub struct Menu {
 }
 
 impl Menu {
-    pub(super) fn new(returns_to: Option<FocusHandle>, cx: &mut App) -> Self {
+    pub fn new(returns_to: Option<FocusHandle>, cx: &mut App) -> Self {
         Self {
             entries: Vec::new(),
             selected: None,
@@ -119,7 +120,7 @@ impl Menu {
         }
     }
 
-    pub(super) fn returns_to(&self) -> Option<FocusHandle> {
+    pub fn returns_to(&self) -> Option<FocusHandle> {
         self.returns_to.clone()
     }
 
@@ -248,6 +249,7 @@ impl Menu {
             .map(|shortcut| shortcut.appearance(false));
         h_flex()
             .id(ix)
+            .flex_none()
             .h(ROW_HEIGHT)
             .px_1p5()
             .gap_1p5()
@@ -278,14 +280,7 @@ impl Menu {
                     .map(|icon| icon.small().flex_none().text_color(muted)),
             )
             .child(div().flex_1().whitespace_nowrap().child(item.label.clone()))
-            .when(item.opens_link, |this| {
-                this.child(
-                    Icon::new(IconName::ArrowUpRight)
-                        .xsmall()
-                        .flex_none()
-                        .text_color(muted),
-                )
-            })
+            .when(item.leaves_app, |this| this.child(external_mark(cx)))
             .children(shortcut.map(|shortcut| div().pl_4().text_color(muted).child(shortcut)))
             .children(item.star.as_ref().map(|star| self.render_star(ix, star, cx)))
             .into_any_element()
@@ -311,8 +306,9 @@ impl Render for Menu {
             .iter()
             .enumerate()
             .map(|(ix, entry)| match entry {
-                Entry::Separator => div().h_px().my_1p5().mx_neg_1().bg(line).into_any_element(),
+                Entry::Separator => div().flex_none().h_px().my_1p5().mx_neg_1().bg(line).into_any_element(),
                 Entry::Heading(label) => h_flex()
+                    .flex_none()
                     .h(HEADING_HEIGHT)
                     .px_1p5()
                     .text_xs()
@@ -323,6 +319,9 @@ impl Render for Menu {
             })
             .collect();
         v_flex()
+            .id("menu")
+            .max_h(window.viewport_size().height * TALLEST)
+            .overflow_y_scroll()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::select_next))

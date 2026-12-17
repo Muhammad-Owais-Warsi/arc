@@ -12,9 +12,10 @@ const FIXED: &[(&str, &[&str])] = &[
     ("mode", &["dark", "light"]),
     ("sidebar_dock", &["left", "right"]),
     ("save_on_close", &["true", "false"]),
+    ("auto_update", &["true", "false"]),
 ];
 
-const UNQUOTED: &[&str] = &["save_on_close", "size", "buffer_size"];
+const UNQUOTED: &[&str] = &["save_on_close", "auto_update", "size", "buffer_size"];
 
 pub struct SettingsCompletions {
     themes: Vec<String>,

@@ -1,186 +1,160 @@
-use crate::http::HttpClient;
-use crate::http::HttpRequest;
 use std::sync::Arc;
-use std::time::Instant;
-use tokio::sync::mpsc;
+use std::time::Duration;
+
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+use super::report::Plan;
+use super::sample::{Outcome, Sample};
+use crate::http::client::HttpClient;
+use crate::http::request::HttpRequest;
 
-#[derive(Debug, Clone)]
-pub struct RequestMetric {
-    pub timestamp: f64,
-    pub response_time_ms: f64,
-    pub status_code: u16,
-    pub success: bool,
-    pub response_size: usize,
+const REQUEST_LIMIT: Duration = Duration::from_secs(5);
+const KEPT_DETAIL: usize = 4096;
+
+pub enum Event {
+    Sent(f64),
+    Finished(Sample),
 }
 
-pub struct StressTestConfig {
-    pub request: HttpRequest,
-    pub requests_per_second: usize,
-    pub duration_secs: u64,
+pub struct Run {
+    pub stop: CancellationToken,
+    pub events: UnboundedReceiver<Event>,
 }
 
-pub struct StressTestHandle {
-    pub cancel_token: CancellationToken,
-    pub metrics_rx: mpsc::UnboundedReceiver<RequestMetric>,
+pub fn start(request: HttpRequest, plan: Plan) -> Run {
+    let stop = CancellationToken::new();
+    let (sender, events) = mpsc::unbounded_channel();
+    let stopped = stop.clone();
+    HttpClient::runtime().spawn(async move {
+        tokio::select! {
+            _ = stopped.cancelled() => {}
+            _ = send_all(request, plan, sender) => {}
+        }
+    });
+    Run { stop, events }
 }
 
-impl StressTestHandle {
-    pub fn cancel(&self) {
-        self.cancel_token.cancel();
-    }
-
-    pub async fn next_metric(&mut self) -> Option<RequestMetric> {
-        self.metrics_rx.recv().await
-    }
-
-    pub fn split(self) -> (CancellationToken, mpsc::UnboundedReceiver<RequestMetric>) {
-        (self.cancel_token, self.metrics_rx)
-    }
-}
-
-pub struct StressEngine;
-
-impl StressEngine {
-    pub fn start(config: StressTestConfig) -> StressTestHandle {
-        let cancel_token = CancellationToken::new();
-        let (metrics_tx, metrics_rx) = mpsc::unbounded_channel();
-
-        let cancel_clone = cancel_token.clone();
-
-        HttpClient::runtime().spawn(async move {
-            Self::run_test(config, cancel_clone, metrics_tx).await;
+async fn send_all(request: HttpRequest, plan: Plan, events: UnboundedSender<Event>) {
+    let client = HttpClient::global();
+    let prepared = match client.build_request(&request).await {
+        Ok(prepared) => prepared,
+        Err(err) => {
+            let _ = events.send(Event::Finished(unanswered(
+                Outcome::NotSent,
+                err.to_string(),
+            )));
+            return;
+        }
+    };
+    let request = Arc::new(request);
+    let started = Instant::now();
+    let mut sending = JoinSet::new();
+    for number in 0..plan.total() {
+        let due = started + Duration::from_secs_f64(number as f64 / plan.rate as f64);
+        if due > Instant::now() {
+            sleep_until(due).await;
+        }
+        let (copy, request, events) = (prepared.try_clone(), request.clone(), events.clone());
+        sending.spawn(async move {
+            let sent_at = started.elapsed().as_secs_f64();
+            let _ = events.send(Event::Sent(sent_at));
+            let prepared = match copy {
+                Some(copy) => Ok(copy),
+                None => client.build_request(&request).await,
+            };
+            let sample = match prepared {
+                Ok(prepared) => measure(client, prepared).await,
+                Err(err) => unanswered(Outcome::NotSent, err.to_string()),
+            };
+            let _ = events.send(Event::Finished(Sample {
+                number: number + 1,
+                sent_at,
+                ..sample
+            }));
         });
-
-        StressTestHandle {
-            cancel_token,
-            metrics_rx,
-        }
+        while sending.try_join_next().is_some() {}
     }
+    while sending.join_next().await.is_some() {}
+}
 
-    async fn run_test(
-        config: StressTestConfig,
-        cancel_token: CancellationToken,
-        metrics_tx: mpsc::UnboundedSender<RequestMetric>,
-    ) {
-        let test_start = Instant::now();
-        let client = HttpClient::global();
-        let request = Arc::new(config.request);
-
-        let interval_ms = 1000 / config.requests_per_second.max(1);
-        let mut interval =
-            tokio::time::interval(std::time::Duration::from_millis(interval_ms as u64));
-
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
-        let total_requests = config.requests_per_second.saturating_mul(config.duration_secs as usize);
-        let mut tasks = tokio::task::JoinSet::new();
-
-        for _ in 0..total_requests {
-            if cancel_token.is_cancelled() {
-                break;
-            }
-
-            interval.tick().await;
-
-            let request_clone = request.clone();
-            let metrics_tx_clone = metrics_tx.clone();
-            let elapsed = test_start.elapsed();
-
-            tasks.spawn(async move {
-                let metric = Self::execute_request(client, &request_clone, elapsed).await;
-                let _ = metrics_tx_clone.send(metric);
-            });
-        }
-
-        while tasks.join_next().await.is_some() {
-            if cancel_token.is_cancelled() {
-                tasks.abort_all();
-                break;
-            }
-        }
-    }
-
-    async fn execute_request(
-        client: &HttpClient,
-        request: &HttpRequest,
-        test_elapsed: std::time::Duration,
-    ) -> RequestMetric {
-        let timestamp = test_elapsed.as_secs_f64();
-
-        match tokio::time::timeout(REQUEST_TIMEOUT, client.execute_lean(request)).await {
-            Ok(Ok((status, latency_ms, size))) => RequestMetric {
-                timestamp,
-                response_time_ms: latency_ms,
-                status_code: status,
-                success: (200..300).contains(&status),
-                response_size: size,
-            },
-            Ok(Err(_)) => RequestMetric {
-                timestamp,
-                response_time_ms: 0.0,
-                status_code: 0,
-                success: false,
-                response_size: 0,
-            },
-            Err(_) => RequestMetric {
-                timestamp,
-                response_time_ms: REQUEST_TIMEOUT.as_secs_f64() * 1000.0,
-                status_code: 0,
-                success: false,
-                response_size: 0,
-            },
-        }
+async fn measure(client: &HttpClient, request: reqwest::Request) -> Sample {
+    let started = Instant::now();
+    match timeout(REQUEST_LIMIT, exchange(client, request)).await {
+        Ok(Ok(sample)) => sample,
+        Ok(Err(err)) => Sample {
+            wait_ms: milliseconds(started.elapsed()),
+            ..unanswered(reason_for(&err), explain(err))
+        },
+        Err(_) => Sample {
+            wait_ms: milliseconds(REQUEST_LIMIT),
+            ..unanswered(
+                Outcome::TimedOut,
+                format!(
+                    "No complete response within {} seconds",
+                    REQUEST_LIMIT.as_secs()
+                ),
+            )
+        },
     }
 }
 
-#[derive(Default, Clone)]
-pub struct StressTestStats {
-    pub total_requests: usize,
-    pub successful_requests: usize,
-    pub failed_requests: usize,
-    pub total_bytes: usize,
-    pub min_latency_ms: f64,
-    pub max_latency_ms: f64,
-    pub avg_latency_ms: f64,
+async fn exchange(client: &HttpClient, request: reqwest::Request) -> reqwest::Result<Sample> {
+    let started = Instant::now();
+    let response = client.execute(request).await?;
+    let waited = started.elapsed();
+    let outcome = Outcome::Answered(response.status().as_u16());
+    let body = response.bytes().await?;
+    let detail = match outcome.is_success() {
+        true => String::new(),
+        false => String::from_utf8_lossy(&body[..body.len().min(KEPT_DETAIL)]).into_owned(),
+    };
+    Ok(Sample {
+        number: 0,
+        sent_at: 0.,
+        outcome,
+        wait_ms: milliseconds(waited),
+        download_ms: milliseconds(started.elapsed() - waited),
+        size: body.len(),
+        detail,
+    })
 }
 
-impl StressTestStats {
-    pub fn new() -> Self {
-        Self {
-            min_latency_ms: f64::MAX,
-            max_latency_ms: 0.0,
-            ..Default::default()
-        }
+fn unanswered(outcome: Outcome, detail: String) -> Sample {
+    Sample {
+        number: 1,
+        sent_at: 0.,
+        outcome,
+        wait_ms: 0.,
+        download_ms: 0.,
+        size: 0,
+        detail,
     }
+}
 
-    pub fn update(&mut self, metric: &RequestMetric) {
-        self.total_requests += 1;
-        self.total_bytes += metric.response_size;
-
-        if metric.success {
-            self.successful_requests += 1;
-
-            if metric.response_time_ms > 0.0 {
-                self.min_latency_ms = self.min_latency_ms.min(metric.response_time_ms);
-                self.max_latency_ms = self.max_latency_ms.max(metric.response_time_ms);
-
-                let prev_total = (self.successful_requests - 1) as f64 * self.avg_latency_ms;
-                self.avg_latency_ms =
-                    (prev_total + metric.response_time_ms) / self.successful_requests as f64;
-            }
-        } else {
-            self.failed_requests += 1;
-        }
+fn reason_for(err: &reqwest::Error) -> Outcome {
+    match err {
+        err if err.is_timeout() => Outcome::TimedOut,
+        err if err.is_connect() => Outcome::CouldNotConnect,
+        err if err.is_builder() => Outcome::NotSent,
+        _ => Outcome::ConnectionLost,
     }
+}
 
-    pub fn success_rate(&self) -> f64 {
-        if self.total_requests > 0 {
-            (self.successful_requests as f64 / self.total_requests as f64) * 100.0
-        } else {
-            0.0
-        }
+fn explain(err: reqwest::Error) -> String {
+    let err = err.without_url();
+    let mut reasons = vec![err.to_string()];
+    let mut cause = std::error::Error::source(&err);
+    while let Some(deeper) = cause {
+        reasons.push(deeper.to_string());
+        cause = deeper.source();
     }
+    reasons.dedup();
+    reasons.join("\n")
+}
+
+fn milliseconds(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.
 }

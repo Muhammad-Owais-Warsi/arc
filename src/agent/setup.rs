@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 use gpui_kit::*;
 
 use super::autonomy::{skips_approval, unattended};
+use super::catalog::NO_AGENT;
 use super::connection::Fault;
 use super::launch::Launch;
-use super::login::{Login, Means, as_text};
+use super::login::{Login, Means, for_terminal};
 use super::providers::Change;
 use super::signed_in::providers_of;
 use super::panel_model::{AgentPanel, Conversation, Link, invitation};
@@ -152,6 +153,10 @@ impl AgentPanel {
             cx.notify();
             return;
         }
+        if id == NO_AGENT {
+            self.adopt_first_agent(window, cx);
+            return;
+        }
         self.was_added = is_added;
         self.introduce_agent(&id, window, cx);
         let was_ready = self.setup == Setup::Ready;
@@ -162,12 +167,25 @@ impl AgentPanel {
         cx.notify();
     }
 
+    fn adopt_first_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let first = store::remembered_agent(cx);
+        if self.store.read(cx).setup(&first, cx) == Setup::Ready {
+            self.switch_agent(&first, window, cx);
+            cx.notify();
+        }
+    }
+
     pub fn install_agent(&mut self, cx: &mut Context<Self>) {
         if matches!(self.conversation, Conversation::Absent) {
             self.conversation = Conversation::Creating;
         }
         let id = self.agent.id.clone();
         self.store.update(cx, |store, cx| store.install(&id, cx));
+    }
+
+    pub fn cancel_install(&mut self, cx: &mut Context<Self>) {
+        let id = self.agent.id.clone();
+        self.store.update(cx, |store, cx| store.cancel(&id, cx));
     }
 
     pub(super) fn wait_for_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -247,14 +265,17 @@ impl AgentPanel {
     }
 
     pub fn run_errand(&mut self, errand: Errand, login: &Login, window: &mut Window, cx: &mut Context<Self>) {
-        let command = self.login_launch(login, cx).map(|launch| as_text(&launch));
-        match command.filter(|_| !terminal::CAN_OPEN) {
+        let command = self
+            .login_launch(login, cx)
+            .filter(|_| !terminal::CAN_OPEN)
+            .map(|launch| for_terminal(&launch));
+        match command {
             Some(command) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                cx.write_to_clipboard(ClipboardItem::new_string(command));
                 ToastRoot::show(
                     cx,
                     ToastVariant::Info,
-                    format!("Copied “{command}”. Run it in a terminal, then restart Arc").into(),
+                    "Command copied. Paste it in a terminal, then restart Arc".into(),
                 );
             }
             None => self.begin_errand(errand, login, window, cx),

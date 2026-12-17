@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Arc
+Comment=The API client your agent can drive
+Exec=ARC_PROGRAM
+Icon=arc-api-client
+Terminal=false
+Categories=Development;
+Keywords=API;HTTP;REST;requests;

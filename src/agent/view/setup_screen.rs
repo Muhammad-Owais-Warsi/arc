@@ -3,10 +3,12 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_fle
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::parts::{hint, tinted};
+use super::parts::{hint, install_progress, tinted};
 use crate::actions::agent::OpenAgentRegistry;
 use crate::agent::login::{Login, Means, as_text};
+use crate::agent::setup::Errand;
 use crate::agent::panel_model::AgentPanel;
+use crate::agent::progress::Stage;
 use crate::agent::setup::{Problem, Trouble};
 use crate::agent::store::Setup;
 use crate::agent::terminal;
@@ -14,6 +16,7 @@ use crate::ui::IconName;
 use crate::ui::tokens::{Tokens, alpha};
 
 const SCREEN_WIDTH: Rems = rems(18.);
+const PROGRESS_WIDTH: Rems = rems(15.);
 const LOGO_SIZE: Rems = rems(2.);
 const REASON_HEIGHT: Rems = rems(10.);
 const TINT: f32 = 0.08;
@@ -38,10 +41,31 @@ impl AgentPanel {
                 )
                 .child(browse_button().primary())
                 .into_any_element(),
-            Setup::Installing(version) => div()
-                .text_sm()
-                .text_color(muted)
-                .child(format!("{}…", format!("Installing {version}").trim_end()))
+            Setup::Installing(installing) => v_flex()
+                .items_center()
+                .gap_3()
+                .w(PROGRESS_WIDTH)
+                .child(self.agent().icon.clone().size(LOGO_SIZE).text_color(muted))
+                .child(
+                    v_flex()
+                        .items_center()
+                        .child(div().text_sm().text_center().child(format!("Installing {name}")))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("Version {}", installing.version)),
+                        ),
+                )
+                .child(install_progress("agent-install-progress", installing.stage, cx))
+                .child(
+                    Button::new("agent-install-cancel")
+                        .outline()
+                        .small()
+                        .label("Cancel")
+                        .disabled(installing.stage == Stage::Stopping)
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_install(cx))),
+                )
                 .into_any_element(),
             Setup::Missing => v_flex()
                 .items_center()
@@ -180,16 +204,16 @@ impl AgentPanel {
     fn render_login(&self, ix: usize, login: &Login, cx: &mut Context<Self>) -> AnyElement {
         let command = self.login_launch(login, cx).map(|launch| as_text(&launch));
         let is_protocol = login.means == Means::Protocol;
-        if let (false, false, Some(command)) = (is_protocol, terminal::CAN_OPEN, &command) {
-            let copied = command.clone();
+        if !is_protocol && !terminal::CAN_OPEN && command.is_some() {
+            let chosen = login.clone();
             return Button::new(("agent-login", ix))
                 .outline()
                 .small()
                 .icon(Icon::new(IconName::Copy))
-                .label(format!("Copy “{command}”"))
-                .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                })
+                .label(format!("Copy Command: {}", login.name))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.run_errand(Errand::SignIn, &chosen, window, cx);
+                }))
                 .into_any_element();
         }
         let is_possible = is_protocol || command.is_some();

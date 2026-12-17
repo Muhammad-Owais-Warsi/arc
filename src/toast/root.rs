@@ -75,6 +75,16 @@ impl ToastRoot {
         );
     }
 
+    pub fn show_choice(
+        cx: &mut App,
+        variant: ToastVariant,
+        message: SharedString,
+        action: ToastAction,
+    ) {
+        let placement = Anchor::BottomRight;
+        Self::show_placed(cx, variant, message, None, Some(action), placement);
+    }
+
     pub fn show_placed(
         cx: &mut App,
         variant: ToastVariant,
@@ -87,6 +97,7 @@ impl ToastRoot {
             return;
         };
         let entity = global.0.clone();
+        let has_choice = action.is_some();
         let seq = entity.update(cx, |this, cx| {
             this.seq = this.seq.wrapping_add(1);
             this.current = Some(ToastData {
@@ -100,7 +111,7 @@ impl ToastRoot {
             this.seq
         });
 
-        if matches!(variant, ToastVariant::Error) {
+        if has_choice || matches!(variant, ToastVariant::Error) {
             return;
         }
         cx.spawn(async move |cx| {
@@ -174,11 +185,11 @@ impl ToastRoot {
                             ToastVariant::Error => Toast::error(data.message.clone()),
                         }
                         .detail(data.detail.clone())
-                        .action(data.action, |window, cx| {
-                            window.dispatch_action(
-                                Box::new(crate::actions::arc::OpenSettings),
-                                cx,
-                            );
+                        .action(data.action, move |window, cx| {
+                            if let Some(action) = data.action {
+                                Self::hide(cx);
+                                action.dispatch(window, cx);
+                            }
                         });
                         el.child(toast.on_close(|_, cx| {
                             Self::hide(cx);

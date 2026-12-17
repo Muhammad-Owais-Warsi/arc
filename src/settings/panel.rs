@@ -3,6 +3,7 @@ use crate::{
     ApiClient,
     theme::{get_active_theme, get_theme_config, get_themes},
     ui::IconName,
+    update::Version,
 };
 use gpui_kit::component::{
     Icon, IndexPath, Sizable, Size, Theme,
@@ -17,6 +18,8 @@ use gpui_kit::{
     App, AppContext, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled, Window, px,
 };
+
+const SIDEBAR_WIDTH: Pixels = px(280.);
 
 #[derive(Clone)]
 struct FontItem {
@@ -219,7 +222,7 @@ impl SettingsPanel {
                             .w(rems(13.))
                     }),
                 )
-                .description("Labels, buttons, tabs and menus.")
+                .description("Labels, buttons and menus.")
                 .disabled(false),
                 SettingItem::new(
                     "Editor Font",
@@ -230,7 +233,7 @@ impl SettingsPanel {
                             .w(rems(13.))
                     }),
                 )
-                .description("Request bodies, responses and code.")
+                .description("Bodies, responses and code.")
                 .disabled(false),
                 SettingItem::new(
                     "Font Size",
@@ -271,7 +274,25 @@ impl SettingsPanel {
                 .description("Between 8 and 72.")
                 .disabled(false),
             ]),
+            Self::update_settings(),
         ]
+    }
+
+    fn update_settings() -> SettingGroup {
+        SettingGroup::new().title("Updates").item(
+            SettingItem::new(
+                "Update Automatically",
+                SettingField::<bool>::switch(
+                    |cx: &App| AppSettings::global(cx).auto_update,
+                    |val: bool, cx: &mut App| {
+                        AppSettings::global_mut(cx).auto_update = val;
+                        AppSettings::save(cx);
+                    },
+                )
+                .default_value(true),
+            )
+            .description("Find and download new versions. They install when you choose to restart."),
+        )
     }
 
     fn panels_settings(&self) -> SettingPage {
@@ -462,6 +483,7 @@ impl SettingsPanel {
                             .items_center()
                             .justify_center()
                             .child(Icon::new(IconName::Info))
+                            .child(format!("Arc {}", Version::current()))
                             .child("Arc is a minimal and GPU-rendered API client built for speed")
                             .into_any_element()
                     })),
@@ -496,6 +518,7 @@ impl Render for SettingsPanel {
         });
 
         Settings::new("arc-settings")
+            .sidebar_width(SIDEBAR_WIDTH)
             .with_size(Size::default())
             .with_group_variant(GroupBoxVariant::Outline)
             .header_style(&header_style)

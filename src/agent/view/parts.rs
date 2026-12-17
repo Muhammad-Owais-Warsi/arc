@@ -3,10 +3,12 @@ use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::InputToken;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, v_flex};
 use gpui_kit::*;
 
 use crate::agent::attachment::{Attachment, Source};
+use crate::agent::progress::Stage;
 use crate::ui::IconName;
 
 const CODE_TEXT_SCALE: f32 = 0.75;
@@ -112,6 +114,22 @@ pub fn icon_button_with(
             }
         });
     icon_button
+}
+
+pub fn install_progress(id: impl Into<ElementId>, stage: Stage, cx: &App) -> Div {
+    let bar = Progress::new(id)
+        .xsmall()
+        .accessibility_label("Install progress");
+    let bar = match stage.percent() {
+        Some(percent) => bar.value(percent),
+        None => bar.loading(true),
+    };
+    v_flex().w_full().gap_1p5().child(bar).child(
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(stage.text()),
+    )
 }
 
 pub fn working_dots(frame: usize, cx: &App) -> Div {

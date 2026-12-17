@@ -2,11 +2,13 @@ use gpui_kit::component::command::CommandState;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
+use super::app_menu::AppMenu;
 use crate::env::{EnvPanel, save_report};
 use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::prepare_picker;
+use crate::update::Updater;
 
 pub enum TitleBarEvent {
     WorkspaceSwitched { name: String, path: String },
@@ -26,6 +28,7 @@ pub struct TitleBarView {
     env_palette: Entity<CommandState>,
     workspace_palette_open: bool,
     env_palette_open: bool,
+    app_menu: Entity<AppMenu>,
 }
 
 impl TitleBarView {
@@ -33,7 +36,12 @@ impl TitleBarView {
         workspace_palette: Entity<CommandState>,
         env_palette: Entity<CommandState>,
         env_panel: Entity<EnvPanel>,
+        cx: &mut Context<Self>,
     ) -> Self {
+        let updater = Updater::global(cx);
+        cx.observe(&updater, |_, _, cx| cx.notify()).detach();
+        let app_menu = cx.new(|_| AppMenu::default());
+        cx.observe(&app_menu, |_, _, cx| cx.notify()).detach();
         Self {
             workspaces: Vec::new(),
             selected_workspace: None,
@@ -42,6 +50,7 @@ impl TitleBarView {
             env_palette,
             workspace_palette_open: false,
             env_palette_open: false,
+            app_menu,
         }
     }
 
@@ -202,6 +211,10 @@ impl TitleBarView {
 
     pub fn workspace_palette(&self) -> Entity<CommandState> {
         self.workspace_palette.clone()
+    }
+
+    pub fn app_menu(&self) -> Entity<AppMenu> {
+        self.app_menu.clone()
     }
 
     pub fn env_palette(&self) -> Entity<CommandState> {

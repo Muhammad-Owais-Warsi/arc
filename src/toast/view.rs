@@ -1,3 +1,4 @@
+use crate::actions::arc::{OpenSettings, ShowWhatsNew};
 use crate::ui::GhostButton;
 use gpui_kit::base::{Toast as BaseToast, ToastTransitionStatus};
 use gpui_kit::component::button::Button;
@@ -16,18 +17,29 @@ pub enum ToastVariant {
 #[derive(Clone, Copy, PartialEq)]
 pub enum ToastAction {
     OpenSettings,
+    ShowWhatsNew,
 }
 
 impl ToastAction {
     pub fn label(self) -> &'static str {
         match self {
             Self::OpenSettings => "Open Settings",
+            Self::ShowWhatsNew => "What's New",
         }
     }
 
-    pub fn icon(self) -> IconName {
+    pub fn dispatch(self, window: &mut Window, cx: &mut App) {
+        let action: Box<dyn Action> = match self {
+            Self::OpenSettings => Box::new(OpenSettings),
+            Self::ShowWhatsNew => Box::new(ShowWhatsNew),
+        };
+        window.dispatch_action(action, cx);
+    }
+
+    pub fn icon(self) -> Option<IconName> {
         match self {
-            Self::OpenSettings => IconName::Settings,
+            Self::OpenSettings => Some(IconName::Settings),
+            Self::ShowWhatsNew => None,
         }
     }
 }
@@ -110,15 +122,16 @@ impl RenderOnce for Toast {
         };
         let on_close = self.on_close.clone();
         let on_action = self.on_action.clone();
-        let wide = self.detail.is_some() || self.action.is_some();
+        let wide = self.detail.is_some();
+        let roomy = wide || self.action.is_some();
 
         BaseToast::new("toast")
             .transition_status(ToastTransitionStatus::Present)
             .v_flex()
             .when(wide, |this| this.w(rems(26.25)))
             .when(!wide, |this| this.min_w(rems(15.)).max_w(rems(26.25)))
-            .when(wide, |this| this.p_4())
-            .when(!wide, |this| this.px_3().py_2())
+            .when(roomy, |this| this.p_4())
+            .when(!roomy, |this| this.px_3().py_2())
             .rounded_lg()
             .bg(theme.popover)
             .border_1()
@@ -172,7 +185,7 @@ impl RenderOnce for Toast {
                             .text_sm()
                             .text_color(muted)
                             .hover(|this| this.bg(hover_fill).text_color(foreground))
-                            .child(Icon::new(action.icon()).small())
+                            .children(action.icon().map(|icon| Icon::new(icon).small()))
                             .child(action.label())
                             .on_click(move |_, window, cx| {
                                 if let Some(f) = on_action.clone() {

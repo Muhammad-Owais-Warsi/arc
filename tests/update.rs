@@ -1,0 +1,141 @@
+#![allow(dead_code)]
+
+mod update {
+    #[path = "../../src/update/feed.rs"]
+    pub mod feed;
+    #[path = "../../src/update/swap.rs"]
+    pub mod swap;
+    #[path = "../../src/update/version.rs"]
+    pub mod version;
+}
+
+#[path = "../src/http/download.rs"]
+mod download;
+
+use std::fs;
+use std::path::PathBuf;
+
+use update::feed::Feed;
+use update::swap;
+use update::version::Version;
+
+const FEED: &str = r#"{
+    "releases": [
+        {
+            "version": "0.2.0",
+            "date": "2026-12-01",
+            "fixed": ["A fix"],
+            "downloads": { "windows-x86_64": { "url": "https://x.dev/2", "sha256": "two" } }
+        },
+        {
+            "version": "0.10.0",
+            "date": "2026-12-20",
+            "new": ["A feature"],
+            "fixed": ["Another fix"],
+            "downloads": { "macos-aarch64": { "url": "https://x.dev/10", "sha256": "ten" } }
+        },
+        { "version": "0.1.0", "date": "2026-11-01", "surprise": true }
+    ]
+}"#;
+
+fn version(text: &str) -> Version {
+    text.parse().unwrap()
+}
+
+fn feed() -> Feed {
+    Feed::parse(FEED).unwrap()
+}
+
+fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("arc-update-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn versions_compare_by_number() {
+    assert!(version("0.10.0") > version("0.9.9"));
+    assert!(version("1.0.0") > version("0.99.99"));
+    assert_eq!(version("v0.2.0"), version("0.2.0"));
+    assert_eq!(version("0.2.0").to_string(), "0.2.0");
+}
+
+#[test]
+fn unreadable_versions_are_refused() {
+    for text in ["", "1", "1.2", "1.2.3.4", "1.2.x", "1.2.3-beta"] {
+        assert!(text.parse::<Version>().is_err(), "{text}");
+    }
+}
+
+#[test]
+fn releases_are_listed_newest_first() {
+    let shown: Vec<String> = feed()
+        .releases()
+        .iter()
+        .map(|release| release.version.to_string())
+        .collect();
+    assert_eq!(shown, ["0.10.0", "0.2.0", "0.1.0"]);
+}
+
+#[test]
+fn the_update_is_the_newest_one_for_this_computer() {
+    let mac = feed().update_for("macos-aarch64", version("0.1.0")).unwrap();
+    assert_eq!(mac.version, version("0.10.0"));
+    let windows = feed().update_for("windows-x86_64", version("0.1.0")).unwrap();
+    assert_eq!(windows.version, version("0.2.0"));
+    assert_eq!(windows.package.sha256, "two");
+}
+
+#[test]
+fn nothing_older_or_equal_is_offered() {
+    assert_eq!(feed().update_for("windows-x86_64", version("0.2.0")), None);
+    assert_eq!(feed().update_for("macos-aarch64", version("1.0.0")), None);
+    assert_eq!(feed().update_for("linux-x86_64", version("0.1.0")), None);
+}
+
+#[test]
+fn empty_groups_of_notes_are_skipped() {
+    let feed = feed();
+    let headings: Vec<&str> = feed.releases()[1].notes().map(|(heading, _)| heading).collect();
+    assert_eq!(headings, ["Fixed"]);
+    assert_eq!(feed.releases()[2].notes().count(), 0);
+}
+
+#[test]
+fn swapping_keeps_the_old_program_until_it_is_cleared() {
+    let folder = folder("swap");
+    let (program, fresh) = (folder.join("arc.exe"), folder.join("fresh.exe"));
+    fs::write(&program, "old").unwrap();
+    fs::write(&fresh, "new").unwrap();
+    swap::replace(&program, &fresh).unwrap();
+    assert_eq!(fs::read_to_string(&program).unwrap(), "new");
+    assert_eq!(fs::read_to_string(folder.join("arc.exe.old")).unwrap(), "old");
+    swap::clear_previous(&program).unwrap();
+    swap::clear_previous(&program).unwrap();
+    assert!(!folder.join("arc.exe.old").exists());
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_failed_swap_leaves_the_program_alone() {
+    let folder = folder("failed-swap");
+    let program = folder.join("arc.exe");
+    fs::write(&program, "old").unwrap();
+    assert!(swap::replace(&program, &folder.join("missing.exe")).is_err());
+    assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn checksums_tell_a_damaged_file_apart() {
+    let folder = folder("checksum");
+    let file = folder.join("arc.exe");
+    fs::write(&file, "abc").unwrap();
+    let right = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert!(download::matches_checksum(&file, right));
+    assert!(download::matches_checksum(&file, &right.to_uppercase()));
+    assert!(!download::matches_checksum(&file, "ba78"));
+    assert!(!download::matches_checksum(&folder.join("missing"), right));
+    fs::remove_dir_all(folder).unwrap();
+}

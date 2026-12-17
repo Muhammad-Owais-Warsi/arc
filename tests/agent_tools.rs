@@ -57,6 +57,10 @@ fn labels_read_like_sentences() {
     assert_eq!(label("arc_delete_request", json!({"path": "Users/List"})), "Delete Users/List");
     assert_eq!(label("arc_list_agents", json!({})), "Look through agents");
     assert_eq!(label("arc_install_agent", json!({"id": "codex-acp"})), "Install codex-acp");
+    assert_eq!(label("arc_delete_folder", json!({"path": "Users"})), "Delete folder Users");
+    assert_eq!(label("arc_run_stress_test", json!({"path": "Users/List"})), "Stress test Users/List");
+    assert_eq!(label("arc_run_stress_test", json!({})), "Stress test request");
+    assert_eq!(label("arc_read_stress_test", json!({})), "Read stress test");
     assert_eq!(label("webfetch", json!({})), "webfetch");
 }
 

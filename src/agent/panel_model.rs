@@ -18,6 +18,7 @@ use super::attachment::Attachment;
 use super::composing::Suggestions;
 use super::message::Message;
 use super::picker::ChoiceList;
+use super::preview::FactKind;
 use super::redact::mask;
 use super::report;
 use super::history::{PastThread, UNTITLED};
@@ -32,7 +33,6 @@ use super::title_edit::TitleEdit;
 use super::account::Account;
 use super::titles::Titles;
 use super::hidden::HiddenThreads;
-use super::tools;
 use super::wire::{ChoiceKind, Permission, Update};
 use crate::env::EnvPanel;
 use crate::file_panel::FilePanel;
@@ -110,6 +110,8 @@ pub struct AgentPanel {
     awaiting_reply: bool,
     composer_expanded: bool,
     raw_input_open: bool,
+    approval_folded: bool,
+    open_facts: HashSet<FactKind>,
     picker: Option<OpenPicker>,
     pub(super) suggestions: Option<Suggestions>,
     pub(super) browsing_workspace: bool,
@@ -174,7 +176,7 @@ impl AgentPanel {
         })
         .detach();
         cx.observe(&tab_manager, |this, tabs, cx| {
-            let shown = tabs.read(cx).active_request_id(cx);
+            let shown = tabs.read(cx).shown_request_id(cx);
             if this.target.is_some() && shown != this.target {
                 this.stop_following(cx);
             }
@@ -214,6 +216,8 @@ impl AgentPanel {
             awaiting_reply: false,
             composer_expanded: false,
             raw_input_open: false,
+            approval_folded: false,
+            open_facts: HashSet::new(),
             picker: None,
             suggestions: None,
             browsing_workspace: false,
@@ -314,6 +318,26 @@ impl AgentPanel {
 
     pub fn toggle_raw_input(&mut self, cx: &mut Context<Self>) {
         self.raw_input_open = !self.raw_input_open;
+        cx.notify();
+    }
+
+    pub fn is_approval_folded(&self) -> bool {
+        self.approval_folded
+    }
+
+    pub fn toggle_approval(&mut self, cx: &mut Context<Self>) {
+        self.approval_folded = !self.approval_folded;
+        cx.notify();
+    }
+
+    pub fn is_fact_open(&self, kind: FactKind) -> bool {
+        self.open_facts.contains(&kind)
+    }
+
+    pub fn toggle_fact(&mut self, kind: FactKind, cx: &mut Context<Self>) {
+        if !self.open_facts.remove(&kind) {
+            self.open_facts.insert(kind);
+        }
         cx.notify();
     }
 
@@ -1144,13 +1168,12 @@ impl AgentPanel {
                 request,
             } => {
                 let is_shown = self.shows(&session);
-                let own_tool = tools::own_tool(&request.tool).and_then(|_| {
-                    request
-                        .choices
-                        .iter()
-                        .find(|choice| choice.kind == ChoiceKind::AllowOnce)
-                });
-                if let (Some(choice), true) = (own_tool, is_shown) {
+                let allow_once = request
+                    .choices
+                    .iter()
+                    .find(|choice| choice.kind == ChoiceKind::AllowOnce)
+                    .filter(|_| self.thread.asks_for_own_tool(&request));
+                if let (Some(choice), true) = (allow_once, is_shown) {
                     let outcome = json!({"outcome": "selected", "optionId": choice.id});
                     connection.respond(id, json!({"outcome": outcome}));
                 } else if is_shown {

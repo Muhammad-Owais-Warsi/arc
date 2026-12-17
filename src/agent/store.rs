@@ -4,11 +4,14 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use super::catalog::{Agent, Habits, LOCAL_AGENTS, NO_AGENT, SavedAccount};
 use super::install;
 use super::login::Login;
 use super::launch::{Installed, Launch, find_program, search_path};
+use super::progress::{Installing, Stage};
 use super::registry::{self, Listing, REGISTRY_URL};
 use crate::fs;
 use crate::http::HttpClient;
@@ -16,6 +19,7 @@ use crate::settings::{AgentServer, AppSettings};
 use crate::ui::IconName;
 
 const FRESH_FOR: Duration = Duration::from_secs(60 * 60);
+const SHOW_PROGRESS_EVERY: Duration = Duration::from_millis(150);
 const FETCH_LIMIT: Duration = Duration::from_secs(30);
 const ICON_LIMIT: usize = 64 * 1024;
 const REGISTRY_FILE: &str = "registry.json";
@@ -34,7 +38,7 @@ pub enum Setup {
     Unchosen,
     Ready,
     Missing,
-    Installing(String),
+    Installing(Installing),
     Failed(String),
 }
 
@@ -43,9 +47,14 @@ pub struct AgentStore {
     icons: HashMap<String, Icon>,
     catalogue: Catalogue,
     refreshed: Option<Instant>,
-    installing: HashMap<String, String>,
+    installing: HashMap<String, Underway>,
     failures: HashMap<String, String>,
     local: HashSet<String>,
+}
+
+struct Underway {
+    shown: Installing,
+    stop: CancellationToken,
 }
 
 struct Shared(Entity<AgentStore>);
@@ -76,6 +85,7 @@ impl AgentStore {
             },
         });
         cx.set_global(Shared(store.clone()));
+        clear_leftovers(cx);
         store
     }
 
@@ -158,8 +168,8 @@ impl AgentStore {
         if id == NO_AGENT {
             return Setup::Unchosen;
         }
-        if let Some(version) = self.installing.get(id) {
-            return Setup::Installing(version.clone());
+        if let Some(underway) = self.installing.get(id) {
+            return Setup::Installing(underway.shown.clone());
         }
         if let Some(reason) = self.failures.get(id) {
             return Setup::Failed(reason.clone());
@@ -232,17 +242,24 @@ impl AgentStore {
 
     fn download(&mut self, id: String, cx: &mut Context<Self>) {
         let known = self.listing(&id).map(|listing| listing.version.clone());
-        self.installing
-            .insert(id.clone(), known.clone().unwrap_or_default());
         let refreshing = known.is_none().then(|| self.fetch(cx));
+        let stop = CancellationToken::new();
+        let underway = Underway {
+            shown: Installing {
+                version: known.unwrap_or_default(),
+                stage: Stage::Starting,
+            },
+            stop: stop.clone(),
+        };
+        self.installing.insert(id.clone(), underway);
         cx.spawn(async move |this, cx| {
             if let Some(refreshing) = refreshing {
                 refreshing.await;
             }
             let Ok(listing) = this.update(cx, |this, cx| {
                 let listing = this.listing(&id).cloned();
-                if let Some(listing) = &listing {
-                    this.installing.insert(id.clone(), listing.version.clone());
+                if let (Some(listing), Some(underway)) = (&listing, this.installing.get_mut(&id)) {
+                    underway.shown.version = listing.version.clone();
                     cx.notify();
                 }
                 listing
@@ -250,10 +267,13 @@ impl AgentStore {
                 return;
             };
             let installed = match listing {
-                Some(listing) => HttpClient::runtime()
-                    .spawn(install::install(listing, agent_folder(&id)))
-                    .await
-                    .unwrap_or_else(|err| Err(err.to_string())),
+                Some(listing) => {
+                    let (report, stages) = watch::channel(Stage::Starting);
+                    let installed = HttpClient::runtime()
+                        .spawn(install::install(listing, agent_folder(&id), report, stop.clone()));
+                    Self::follow(&this, &id, stages, cx).await;
+                    installed.await.unwrap_or_else(|err| Err(err.to_string()))
+                }
                 None => Err(
                     "Arc couldn't read the agent registry. Check your connection and try again."
                         .into(),
@@ -261,13 +281,43 @@ impl AgentStore {
             };
             let _ = this.update(cx, |this, cx| {
                 this.installing.remove(&id);
-                if let Err(reason) = installed {
+                if stop.is_cancelled() {
+                    this.remove(&id, cx);
+                } else if let Err(reason) = installed {
                     this.failures.insert(id, reason);
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    async fn follow(
+        this: &WeakEntity<Self>,
+        id: &str,
+        mut stages: watch::Receiver<Stage>,
+        cx: &mut AsyncApp,
+    ) {
+        while stages.changed().await.is_ok() {
+            let stage = *stages.borrow_and_update();
+            let _ = this.update(cx, |this, cx| {
+                if let Some(underway) = this.installing.get_mut(id)
+                    && !underway.stop.is_cancelled()
+                {
+                    underway.shown.stage = stage;
+                    cx.notify();
+                }
+            });
+            cx.background_executor().timer(SHOW_PROGRESS_EVERY).await;
+        }
+    }
+
+    pub fn cancel(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(underway) = self.installing.get_mut(id) {
+            underway.stop.cancel();
+            underway.shown.stage = Stage::Stopping;
+            cx.notify();
+        }
     }
 
     pub fn remove(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -422,6 +472,18 @@ fn agents_folder() -> PathBuf {
 
 fn agent_folder(id: &str) -> PathBuf {
     agents_folder().join(id)
+}
+
+fn clear_leftovers(cx: &App) {
+    let kept: Vec<String> = AppSettings::global(cx)
+        .agent_servers
+        .keys()
+        .cloned()
+        .chain([ICONS_FOLDER.to_string()])
+        .collect();
+    HttpClient::runtime().spawn(async move {
+        install::clear_leftovers(&agents_folder(), &kept).await;
+    });
 }
 
 fn read_shelf() -> Shelf {

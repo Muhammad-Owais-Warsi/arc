@@ -79,7 +79,7 @@ impl HttpClient {
         Ok(form)
     }
 
-    async fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
+    pub async fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
         let http_method = reqwest::Method::from_bytes(request.method.as_bytes())?;
         let url = interpolate(&request.url);
         let mut req = self.client.request(http_method, &url);
@@ -212,14 +212,8 @@ impl HttpClient {
         })
     }
 
-    pub async fn execute_lean(&self, request: &HttpRequest) -> anyhow::Result<(u16, f64, usize)> {
-        let req = self.build_request(request).await?;
-        let start = std::time::Instant::now();
-        let resp = self.client.execute(req).await?;
-        let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
-        let status = resp.status().as_u16();
-        let bytes = resp.bytes().await?.len();
-        Ok((status, latency_ms, bytes))
+    pub async fn execute(&self, request: reqwest::Request) -> reqwest::Result<reqwest::Response> {
+        self.client.execute(request).await
     }
 
     pub fn send(&self, request: &HttpRequest) -> PendingSend {

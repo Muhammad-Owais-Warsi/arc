@@ -5,7 +5,6 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tab::{self, Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme, ColorName, Icon, Sizable, StyledExt, h_flex, v_flex};
@@ -15,7 +14,7 @@ use gpui_kit::*;
 use super::model::ResponsePanel;
 
 use crate::http::Response;
-use crate::ui::IconName;
+use crate::ui::{IconName, Spinner};
 
 impl ResponsePanel {
     fn render_status_tag(data: &Response) -> impl IntoElement {
@@ -68,7 +67,7 @@ impl ResponsePanel {
                                 .text_color(theme.muted_foreground)
                                 .child(label),
                         )
-                        .child(div().text_xs().font_medium().child(value))
+                        .child(div().text_xs().child(value))
                 };
 
                 v_flex()

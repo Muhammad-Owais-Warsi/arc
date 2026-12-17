@@ -35,7 +35,7 @@ impl Default for ThemeSettings {
     fn default() -> Self {
         Self {
             name: "One Dark".into(),
-            mode: "dark".into(),
+            mode: "system".into(),
         }
     }
 }
@@ -212,6 +212,7 @@ impl AgentServer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
+    pub auto_update: bool,
     pub theme: ThemeSettings,
     pub font: FontSettings,
     pub panel: PanelSettings,
@@ -223,6 +224,7 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            auto_update: true,
             theme: ThemeSettings::default(),
             font: FontSettings::default(),
             panel: PanelSettings::default(),

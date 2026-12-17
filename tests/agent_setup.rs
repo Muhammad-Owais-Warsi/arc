@@ -1,5 +1,10 @@
 #![allow(dead_code)]
 
+mod http {
+    #[path = "../../src/http/download.rs"]
+    pub mod download;
+}
+
 mod fs {
     #[path = "../../src/fs/atomic.rs"]
     pub mod atomic;
@@ -12,6 +17,10 @@ mod agent {
     pub mod history;
     pub mod install;
     pub mod launch;
+    pub mod package_size;
+    #[cfg(windows)]
+    mod process_tree;
+    pub mod progress;
     pub mod providers;
     pub mod login;
     pub mod registry;
@@ -24,15 +33,19 @@ use std::path::{Path, PathBuf};
 
 use agent::autonomy::unattended;
 use agent::history::PastThread;
-use agent::install::{entry_script, install};
+use agent::install::{clear_leftovers, entry_script, install};
 use agent::account::Account;
 use agent::providers;
 use agent::launch::{Installed, Launch, find_program};
-use agent::login::{Login, Means, as_text};
+use agent::login::{Login, Means, as_text, for_terminal};
+use agent::package_size::{Platform, manifests};
+use agent::progress::Stage;
 use agent::registry::{Download, Listing, Source, Variables, parse};
 use agent::thread_index::ThreadIndex;
 use agent::wire::ConfigOption;
 use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 const WINDOWS: &str = "windows-x86_64";
 
@@ -212,9 +225,34 @@ fn login_commands_that_could_run_something_else_are_refused() {
     assert_eq!(logins, []);
 }
 
+#[test]
+fn a_copied_command_has_the_full_path_and_survives_spaces() {
+    let folder = scratch("it's here");
+    let program = folder.join("claude-agent-acp");
+    std::fs::write(&program, "").unwrap();
+    let launch = Launch {
+        program: program.clone(),
+        args: vec!["--cli".into(), "auth login".into()],
+        env: Variables::from_iter([("MODE".to_string(), "a b".to_string())]),
+    };
+    let path = program.to_string_lossy().replace('\'', r"'\''");
+    assert_eq!(for_terminal(&launch), format!("MODE='a b' '{path}' --cli 'auth login'"));
+}
+
+#[test]
+fn install_progress_reads_in_megabytes() {
+    let half = Stage::Downloading { received: 95_000_000, total: Some(190_000_000) };
+    assert_eq!(half.percent(), Some(50.));
+    assert_eq!(half.text(), "95 of 190 MB");
+    let unknown = Stage::Downloading { received: 2_500_000, total: None };
+    assert_eq!(unknown.percent(), None);
+    assert_eq!(unknown.text(), "2.5 MB downloaded so far");
+}
+
 fn option(id: &str, current: &str) -> ConfigOption {
     ConfigOption {
         id: id.into(),
+        category: None,
         name: id.into(),
         current: current.into(),
         choices: Vec::new(),
@@ -366,14 +404,87 @@ async fn a_download_is_installed_only_when_its_checksum_matches() {
     const HELLO: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
     let folder = scratch("install");
     let link = serve(b"hello").await;
-    let refused = install(downloadable(link.clone(), &"0".repeat(64)), folder.clone()).await;
-    assert!(refused.unwrap_err().contains("checksum"));
+    let refused = install(downloadable(link.clone(), &"0".repeat(64)), folder.clone(), watch::channel(Stage::Starting).0, CancellationToken::new()).await;
+    assert!(refused.unwrap_err().contains("doesn't match"));
     assert_eq!(Installed::read(&folder), None);
     assert!(!folder.join("1.0.0").exists());
 
     std::fs::create_dir_all(folder.join("0.9.0")).unwrap();
-    let installed = install(downloadable(link, HELLO), folder.clone()).await.unwrap();
+    let (report, stages) = watch::channel(Stage::Starting);
+    let installed = install(downloadable(link, HELLO), folder.clone(), report, CancellationToken::new()).await.unwrap();
+    assert_eq!(*stages.borrow(), Stage::Downloading { received: 5, total: Some(5) });
     assert_eq!(std::fs::read(&installed.launch.program).unwrap(), b"hello");
     assert_eq!(Installed::read(&folder), Some(installed));
     assert!(!folder.join("0.9.0").exists());
+}
+
+#[tokio::test]
+async fn stopping_an_install_leaves_nothing_behind() {
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let link = format!("http://{}/agent.exe", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\npart").await;
+        std::future::pending::<()>().await;
+    });
+    let folder = scratch("stopped");
+    let (report, mut stages) = watch::channel(Stage::Starting);
+    let stop = CancellationToken::new();
+    let installing = tokio::spawn(install(downloadable(link, ""), folder.clone(), report, stop.clone()));
+    stages.changed().await.unwrap();
+    assert!(folder.join("1.0.0").exists());
+    stop.cancel();
+    assert!(installing.await.unwrap().is_err());
+    assert!(!folder.join("1.0.0").exists());
+    assert_eq!(Installed::read(&folder), None);
+}
+
+#[test]
+fn only_packages_for_this_computer_are_weighed() {
+    let package = |name: &str, limits: Value| {
+        let mut package = json!({"version": "1.0.0", "resolved": format!("https://npm.test/{name}/-/x-1.0.0.tgz")});
+        package.as_object_mut().unwrap().extend(limits.as_object().unwrap().clone());
+        package
+    };
+    let lock = json!({"packages": {
+        "": {"dependencies": {}},
+        "a": package("@scope/any", json!({})),
+        "b": package("windows", json!({"os": ["win32"], "cpu": ["x64"]})),
+        "c": package("mac", json!({"os": ["darwin"]})),
+        "d": package("not-windows", json!({"os": ["!win32"]})),
+        "e": package("not-mac", json!({"os": ["!darwin"]})),
+        "f": package("arm", json!({"os": ["win32"], "cpu": ["arm64"]})),
+        "g": {"version": "1.0.0", "resolved": "file:../local"},
+    }});
+    let platform = Platform { os: "win32", cpu: "x64", libc: "glibc" };
+    assert_eq!(
+        manifests(&lock.to_string(), &platform).unwrap(),
+        [
+            "https://npm.test/@scope/any/1.0.0",
+            "https://npm.test/windows/1.0.0",
+            "https://npm.test/not-mac/1.0.0",
+        ]
+    );
+    assert_eq!(manifests("not a lock file", &platform), None);
+}
+
+#[tokio::test]
+async fn only_half_deleted_agents_are_cleared() {
+    let agents = scratch("leftovers");
+    for name in ["icons", "added", "half-deleted", "whole"] {
+        std::fs::create_dir_all(agents.join(name).join("1.0.0")).unwrap();
+    }
+    let program = agents.join("whole").join("1.0.0").join("agent.exe");
+    std::fs::write(&program, "").unwrap();
+    let launch = Launch { program, args: Vec::new(), env: Variables::new() };
+    let whole = Installed { name: "Whole".into(), version: "1.0.0".into(), launch };
+    whole.write(&agents.join("whole")).unwrap();
+    clear_leftovers(&agents, &["icons".into(), "added".into()]).await;
+    let mut left: Vec<String> = std::fs::read_dir(&agents)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["added", "icons", "whole"]);
 }

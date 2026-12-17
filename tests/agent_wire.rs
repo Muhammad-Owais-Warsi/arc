@@ -87,6 +87,44 @@ fn grouped_and_flat_choices_both_load() {
 }
 
 #[test]
+fn an_option_is_titled_unless_its_value_already_says_it() {
+    let title = |id: &str, name: &str, value: &str| {
+        let config = parse_config(&json!({"configOptions": [{
+            "id": id, "name": name, "currentValue": "v", "options": [{"value": "v", "name": value}]
+        }]}));
+        config[0].title().map(str::to_string)
+    };
+    assert_eq!(title("fast", "Fast mode", "Off").as_deref(), Some("Fast mode"));
+    assert_eq!(title("fast", "Fast mode", "Fast Mode On"), None);
+    assert_eq!(title("model", "Model", "Opus"), None);
+}
+
+#[test]
+fn a_choice_sent_twice_is_listed_once() {
+    let config = parse_config(&json!({"configOptions": [{
+        "id": "model", "name": "Model", "currentValue": "auto",
+        "options": [
+            {"value": "auto", "name": "Auto"},
+            {"name": "More", "options": [{"value": "auto", "name": "Auto"}, {"value": "fast", "name": "Fast"}]},
+        ],
+    }]}));
+    let values: Vec<&str> = config[0].choices.iter().map(|choice| choice.value.as_str()).collect();
+    assert_eq!(values, ["auto", "fast"]);
+}
+
+#[test]
+fn only_the_mode_and_the_model_stay_in_view() {
+    let config = parse_config(&json!({"configOptions": [
+        {"id": "model", "name": "Model", "currentValue": "a"},
+        {"id": "permissions", "category": "mode", "name": "Mode", "currentValue": "a"},
+        {"id": "effort", "category": "thought_level", "name": "Effort", "currentValue": "a"},
+        {"id": "fast", "name": "Fast mode", "currentValue": "a"},
+    ]}));
+    let main: Vec<bool> = config.iter().map(|option| option.is_main()).collect();
+    assert_eq!(main, [true, true, false, false]);
+}
+
+#[test]
 fn an_unknown_permission_kind_counts_as_reject() {
     let permission = parse_permission(&json!({
         "toolCall": {"toolCallId": "a", "title": "Run tests", "kind": "execute", "rawInput": {"command": "rm -rf x"}},
@@ -96,6 +134,26 @@ fn an_unknown_permission_kind_counts_as_reject() {
     assert_eq!(permission.detail, "rm -rf x");
     assert_eq!(permission.choices[0].kind, ChoiceKind::AllowOnce);
     assert_eq!(permission.choices[1].kind, ChoiceKind::Reject);
+}
+
+#[test]
+fn a_question_about_arcs_own_tool_is_recognised_by_its_call() {
+    let mut thread = Thread::default();
+    thread.apply(parse_update(&json!({
+        "sessionUpdate": "tool_call", "toolCallId": "a", "title": "arc-edit_request"
+    })));
+    let asked = |call: &str, title: &str, input: serde_json::Value| {
+        thread.asks_for_own_tool(&parse_permission(&json!({
+            "toolCall": {"toolCallId": call, "title": title, "kind": "other", "rawInput": input},
+            "options": []
+        })))
+    };
+    let edit = json!({"path": "untitled-283", "url": "{{base_url}}/post"});
+    assert!(asked("a", "Edit request", edit.clone()));
+    assert!(asked("b", "arc/edit_request", edit.clone()));
+    assert!(!asked("b", "Edit request", edit));
+    assert!(!asked("a", "arc/edit_request", json!({"command": "rm -rf x"})));
+    assert!(!asked("a", "arc/edit_request", json!({"fileName": "notes.txt", "diff": ""})));
 }
 
 #[test]

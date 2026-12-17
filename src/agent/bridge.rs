@@ -7,9 +7,11 @@ use tokio::sync::{mpsc, oneshot};
 use super::agent_installs;
 use super::approval::{Outgoing, concerns, host_from_variable, host_of};
 use super::ask::{Approval, Decision};
+use super::preview::{Fact, facts};
 use super::panel_model::AgentPanel;
 use super::redact::{HIDDEN, Mask, request_for_agent, restore};
 use super::report;
+use super::stress_tests;
 use super::tool_server::{ToolInvocation, ToolOutcome};
 use super::tools::{self, AuthEdit, BodyEdit, CreateFolder, CreateRequest, EditRequest, Field, ToolRequest};
 use crate::auth::AuthType;
@@ -33,15 +35,45 @@ struct Change {
     content: Value,
 }
 
-struct Departure {
-    playground: Entity<RequestPlayground>,
-    content: RequestFileContent,
-    outgoing: Outgoing,
+pub(super) struct Departure {
+    pub playground: Entity<RequestPlayground>,
+    pub content: RequestFileContent,
+    pub outgoing: Outgoing,
+    pub facts: Vec<Fact>,
+}
+
+#[derive(PartialEq)]
+struct FolderContents {
+    requests: Vec<usize>,
+    folders: usize,
+    unsaved: usize,
+}
+
+impl FolderContents {
+    fn summary(&self) -> String {
+        let counted = |count: usize, thing: &str| match count {
+            1 => format!("1 {thing}"),
+            count => format!("{count} {thing}s"),
+        };
+        if self.requests.is_empty() && self.folders == 0 {
+            return "It is empty".into();
+        }
+        let mut summary = format!("Contains {}", counted(self.requests.len(), "request"));
+        if self.folders > 0 {
+            summary.push_str(&format!(" and {}", counted(self.folders, "folder")));
+        }
+        if self.unsaved > 0 {
+            summary.push_str(&format!(". {} with unsaved changes", self.unsaved));
+        }
+        summary
+    }
 }
 
 impl Departure {
-    fn matches(&self, other: &Self) -> bool {
-        self.content == other.content && self.outgoing == other.outgoing
+    pub fn matches(&self, other: &Self) -> bool {
+        self.content == other.content
+            && self.outgoing == other.outgoing
+            && self.facts == other.facts
     }
 }
 
@@ -82,12 +114,17 @@ async fn run(
         }),
         ToolRequest::SaveRequest(target) => save_request(panel, target.path, cx).await,
         ToolRequest::DeleteRequest(target) => delete_request(panel, target.path, cx).await,
+        ToolRequest::DeleteFolder(target) => delete_folder(panel, target.path, cx).await,
         ToolRequest::EditRequest(edit) => edit_request(panel, edit, cx).await,
         ToolRequest::SendRequest(target) => send_request(panel, target.path, cx).await,
         ToolRequest::ReadResponse(read) => on_panel(panel, cx, |panel, window, cx| {
             let playground = panel.bring_up(read.path.as_deref(), window, cx)?;
             read_response(&playground, read.offset, cx)
         }),
+        ToolRequest::RunStressTest(run) => stress_tests::run_stress_test(panel, run, cx).await,
+        ToolRequest::ReadStressTest(read) => {
+            on_panel(panel, cx, |panel, _, cx| panel.read_stress_test(read, cx))
+        }
         ToolRequest::SwitchEnvironment(switch) => on_panel(panel, cx, |panel, window, cx| {
             panel.switch_environment(&switch.name, window, cx)
         }),
@@ -228,8 +265,19 @@ pub(super) async fn confirm(
     detail: String,
     cx: &mut AsyncWindowContext,
 ) -> Result<(), String> {
+    confirm_showing(panel, title, detail, Vec::new(), cx).await
+}
+
+pub(super) async fn confirm_showing(
+    panel: &WeakEntity<AgentPanel>,
+    title: String,
+    detail: String,
+    facts: Vec<Fact>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
     let answer = on_panel(panel, cx, |panel, _, cx| {
-        let (approval, answer) = Approval::for_change(title, detail);
+        let (mut approval, answer) = Approval::for_change(title, detail);
+        approval.facts = facts;
         panel.ask(approval, cx);
         Ok(answer)
     })?;
@@ -285,6 +333,41 @@ async fn delete_request(
     })
 }
 
+async fn delete_folder(
+    panel: &WeakEntity<AgentPanel>,
+    path: String,
+    cx: &mut AsyncWindowContext,
+) -> Reply {
+    let wanted = path.trim_matches('/').to_string();
+    let (id, detail) = on_panel(panel, cx, |panel, _, cx| {
+        if wanted.is_empty() {
+            return Err("Pass a folder inside the workspace, not the workspace itself".into());
+        }
+        let id = panel
+            .locate_folder(Some(&wanted), cx)
+            .map_err(|_| format!("There is no folder at {wanted}"))?;
+        Ok((id, panel.contents_of(&wanted, cx)))
+    })?;
+    let title = "Move this folder to the recycle bin?".to_string();
+    confirm(panel, title, format!("{wanted}\n{}", detail.summary()), cx).await?;
+    on_panel(panel, cx, |panel, window, cx| {
+        if panel.contents_of(&wanted, cx) != detail {
+            return Err("The folder changed while it waited, so it was not deleted".into());
+        }
+        panel
+            .file_panel()
+            .clone()
+            .update(cx, |files, cx| files.trash_node(id, cx))
+            .map_err(|err| err.to_string())?;
+        panel.tab_manager().clone().update(cx, |tabs, cx| {
+            for request in detail.requests {
+                tabs.close_request(request, window, cx);
+            }
+        });
+        Ok("Moved to the recycle bin".into())
+    })
+}
+
 async fn send_request(
     panel: &WeakEntity<AgentPanel>,
     path: Option<String>,
@@ -296,7 +379,12 @@ async fn send_request(
         let concerns = concerns(&departure.outgoing, panel.allowed());
         let question = (!concerns.is_empty()).then(|| {
             let (approval, answer) =
-                Approval::for_sending(&departure.outgoing, &departure.content.url, &concerns);
+                Approval::for_sending(
+                    &departure.outgoing,
+                    &departure.content.url,
+                    &concerns,
+                    departure.facts.clone(),
+                );
             panel.ask(approval, cx);
             (answer, concerns)
         });
@@ -335,7 +423,7 @@ async fn wait_for(settled: oneshot::Receiver<()>) -> Result<(), String> {
         .map_err(|_| "The tab was closed before the response arrived".into())
 }
 
-fn departure(playground: &Entity<RequestPlayground>, cx: &App) -> Result<Departure, String> {
+pub(super) fn departure(playground: &Entity<RequestPlayground>, cx: &App) -> Result<Departure, String> {
     let request = playground.read(cx);
     if request.is_sending() {
         return Err("This request is already being sent".into());
@@ -355,7 +443,9 @@ fn departure(playground: &Entity<RequestPlayground>, cx: &App) -> Result<Departu
     .collect();
     let host = host_of(&address)
         .ok_or("The URL needs to start with http:// or https:// and name a host")?;
+    let facts = facts(&content, &fs::env::read_active(), fs::env::lookup);
     Ok(Departure {
+        facts,
         playground: playground.clone(),
         outgoing: Outgoing {
             method: content.method.clone(),
@@ -388,7 +478,7 @@ fn read_response(playground: &Entity<RequestPlayground>, offset: usize, cx: &App
         .ok_or_else(|| "This request has no response yet".into())
 }
 
-fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
+pub(super) fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
     let username = fs::env::interpolate(&content.auth.username);
     let password = fs::env::interpolate(&content.auth.password);
     let mut masks = report::variable_masks();
@@ -460,13 +550,13 @@ impl AgentPanel {
         .to_string()
     }
 
-    fn locate(&self, path: Option<&str>, cx: &App) -> Result<usize, String> {
+    pub(super) fn locate(&self, path: Option<&str>, cx: &App) -> Result<usize, String> {
         let tabs = self.tab_manager().read(cx);
         let Some(path) = path else {
             return self
                 .target()
                 .filter(|id| tabs.request_tab(*id, cx).is_some())
-                .or_else(|| tabs.active_request_id(cx))
+                .or_else(|| tabs.shown_request_id(cx))
                 .ok_or_else(|| "No request is open. Pass a path from list_requests".into());
         };
         let wanted = path.trim_matches('/').trim_end_matches(".json");
@@ -489,7 +579,7 @@ impl AgentPanel {
             .ok_or_else(|| format!("There is no request at {path}"))
     }
 
-    fn bring_up(
+    pub(super) fn bring_up(
         &mut self,
         path: Option<&str>,
         window: &mut Window,
@@ -582,6 +672,27 @@ impl AgentPanel {
                 .map(|(id, _, _)| id),
         }
         .ok_or_else(|| "That folder does not exist. create_folder can make it".into())
+    }
+
+    fn contents_of(&self, folder: &str, cx: &App) -> FolderContents {
+        let inside = format!("{folder}/");
+        let (requests, folders): (Vec<_>, Vec<_>) =
+            report::tree_paths(&self.file_panel().read(cx).snapshot())
+                .into_iter()
+                .filter(|(_, path, _)| path.starts_with(&inside))
+                .partition(|(_, _, is_file)| *is_file);
+        let requests: Vec<usize> = requests.into_iter().map(|(id, _, _)| id).collect();
+        let tabs = self.tab_manager().read(cx);
+        let unsaved = requests
+            .iter()
+            .filter_map(|id| tabs.request_tab(*id, cx))
+            .filter(|request| request.read(cx).is_dirty())
+            .count();
+        FolderContents {
+            requests,
+            folders: folders.len(),
+            unsaved,
+        }
     }
 
     fn switch_environment(

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+version="$1"
+stage="$(mktemp -d)"
+app="$stage/Arc.app/Contents"
+icons="$stage/Arc.iconset"
+
+mkdir -p "$app/MacOS" "$app/Resources" "$icons" dist
+lipo -create -output "$app/MacOS/arc" \
+    target/aarch64-apple-darwin/release/arc \
+    target/x86_64-apple-darwin/release/arc
+sed "s/VERSION/$version/" installer/mac/Info.plist > "$app/Info.plist"
+cp LICENSE CREDITS.md dist/LIBRARY-LICENSES.txt "$app/Resources/"
+
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" assets/logo/app-icon.png --out "$icons/icon_${size}x${size}.png" > /dev/null
+    double=$((size * 2))
+    sips -z "$double" "$double" assets/logo/app-icon.png --out "$icons/icon_${size}x${size}@2x.png" > /dev/null
+done
+iconutil -c icns "$icons" -o "$app/Resources/Arc.icns"
+rm -r "$icons"
+
+codesign --force --deep --sign - "$stage/Arc.app"
+cp "$app/MacOS/arc" "dist/arc-$version-macos-universal"
+ln -s /Applications "$stage/Applications"
+hdiutil create -volname Arc -srcfolder "$stage" -ov -format UDZO "dist/Arc-$version-macos.dmg"

@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::launch::Launch;
+use super::launch::{Launch, find_program, search_path};
 use super::registry::Variables;
 
 const PROTECTED: &[&str] = &[
@@ -140,6 +140,28 @@ fn is_protected(name: &str) -> bool {
         || PROTECTED_PREFIXES
             .iter()
             .any(|prefix| name.starts_with(prefix))
+}
+
+pub fn for_terminal(launch: &Launch) -> String {
+    let name = launch.program.to_string_lossy();
+    let program = find_program(&name, &search_path()).unwrap_or_else(|| launch.program.clone());
+    let variables = launch
+        .env
+        .iter()
+        .map(|(name, value)| format!("{name}={}", quoted(value)));
+    variables
+        .chain(std::iter::once(quoted(&program.to_string_lossy())))
+        .chain(launch.args.iter().map(|arg| quoted(arg)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn quoted(word: &str) -> String {
+    if is_plain(word) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
 }
 
 pub fn as_text(launch: &Launch) -> String {

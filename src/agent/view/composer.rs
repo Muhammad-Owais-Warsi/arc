@@ -26,7 +26,6 @@ const WORKSPACE_LABEL: &str = "Requests & Folders";
 const PICKER_WIDTH: Rems = rems(20.);
 const PICKER_HEIGHT: Rems = rems(24.);
 const PICKER_LABEL_WIDTH: Rems = rems(11.);
-const CROWDED_LABEL_WIDTH: Rems = rems(5.);
 const PICKER_LABEL_SIZE: Rems = rems(0.75);
 const SUGGESTIONS_WIDTH: Rems = rems(18.);
 const SUGGESTIONS_HEIGHT: Rems = rems(18.);
@@ -152,11 +151,14 @@ impl AgentPanel {
             .filter(|option| option.choices.len() > 1)
             .rev()
             .collect();
-        let crowded = options.len() > ROOMY_PICKERS;
-        let pickers: Vec<AnyElement> = options
+        let (shown, folded): (Vec<_>, Vec<_>) =
+            options.into_iter().partition(|option| option.is_main());
+        let crowded = shown.len() + folded.len() > ROOMY_PICKERS;
+        let pickers: Vec<AnyElement> = shown
             .into_iter()
             .map(|option| self.render_picker(option, crowded, cx))
             .collect();
+        let folded = (!folded.is_empty()).then(|| self.render_folded_options(folded, cx));
         let usage = self
             .thread()
             .usage
@@ -177,10 +179,11 @@ impl AgentPanel {
                 h_flex()
                     .flex_1()
                     .min_w_0()
-                    .flex_wrap()
+                    .overflow_hidden()
                     .gap_1()
                     .justify_end()
                     .children(usage.map(|usage| div().flex_none().child(usage)))
+                    .children(folded.map(|folded| div().flex_none().child(folded)))
                     .children(pickers),
             )
             .child(div().flex_none().child(self.render_send(cx)))
@@ -256,6 +259,41 @@ impl AgentPanel {
             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
     }
 
+    fn render_folded_options(
+        &self,
+        options: Vec<&ConfigOption>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let current: Vec<String> = options
+            .iter()
+            .map(|option| format!("{}: {}", option.name, option.current_name()))
+            .collect();
+        let icon = tinted(IconName::SlidersHorizontal, cx.theme().muted_foreground);
+        let options: Vec<ConfigOption> = options.into_iter().cloned().collect();
+        let panel = cx.weak_entity();
+        MenuButton::new(
+            "agent-folded-options",
+            icon_button("agent-more-options", icon, current.join(", "), cx),
+            Anchor::BottomLeft,
+            move |menu, _, _| {
+                options.iter().enumerate().fold(menu, |menu, (ix, option)| {
+                    let menu = if ix > 0 { menu.separator() } else { menu };
+                    let menu = menu.heading(option.name.clone());
+                    option.choices.iter().fold(menu, |menu, choice| {
+                        let (panel, id) = (panel.clone(), option.id.clone());
+                        let value = choice.value.clone();
+                        let item = MenuItem::new(choice.name.clone(), move |_, cx| {
+                            let _ = panel.update(cx, |panel, cx| {
+                                panel.choose(id.clone(), value.clone(), cx);
+                            });
+                        });
+                        menu.item(item.checked(choice.value == option.current))
+                    })
+                })
+            },
+        )
+    }
+
     fn render_picker(
         &self,
         option: &ConfigOption,
@@ -287,6 +325,9 @@ impl AgentPanel {
             .ghost_on_panel(cx)
             .small()
             .selected(is_open)
+            .flex_shrink_1()
+            .min_w_0()
+            .overflow_hidden()
             .px_1()
             .child(
                 h_flex()
@@ -294,14 +335,20 @@ impl AgentPanel {
                     .gap_1()
                     .text_size(PICKER_LABEL_SIZE)
                     .text_color(color)
+                    .children(option.title().map(|title| {
+                        div()
+                            .flex_none()
+                            .max_w(PICKER_LABEL_WIDTH)
+                            .truncate()
+                            .child(format!("{title}:"))
+                    }))
                     .child(
                         div()
                             .min_w_0()
-                            .max_w(if crowded {
-                                CROWDED_LABEL_WIDTH
-                            } else {
-                                PICKER_LABEL_WIDTH
+                            .when(option.title().is_some(), |this| {
+                                this.text_color(cx.theme().foreground)
                             })
+                            .max_w(PICKER_LABEL_WIDTH)
                             .truncate()
                             .child(label.to_string()),
                     )

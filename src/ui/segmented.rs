@@ -31,7 +31,7 @@ pub fn segmented(
                 .id((id, ix))
                 .px_3()
                 .py_1()
-                .text_sm()
+                .text_xs()
                 .cursor_pointer()
                 .when(ix > 0, |this| this.border_l_1().border_color(border))
                 .map(|this| match ix == chosen {

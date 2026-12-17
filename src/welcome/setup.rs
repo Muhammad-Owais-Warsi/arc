@@ -1,19 +1,19 @@
-use gpui_kit::component::ThemeMode;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::theme_preview::ThemePreview;
+use super::theme_preview::FamilyPreview;
 use super::welcome::render_brand;
 use crate::actions::arc::FinishSetup;
+use crate::agent::StarterAgents;
 use crate::theme_choice::{self, Appearance, FAMILIES, Family};
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::{FormControl, segmented};
 
 pub const SETUP_CONTEXT: &str = "Setup";
-const COLUMN_WIDTH: Rems = rems(40.);
+const COLUMN_WIDTH: Rems = rems(52.);
 const IMPORT_COLUMNS: usize = 3;
 const IMPORT_SOURCES: [&str; 6] = [
     "Postman",
@@ -25,21 +25,19 @@ const IMPORT_SOURCES: [&str; 6] = [
 ];
 
 pub struct SetupPage {
-    dark: Vec<Option<ThemePreview>>,
-    light: Vec<Option<ThemePreview>>,
+    previews: Vec<FamilyPreview>,
+    agents: Entity<StarterAgents>,
 }
 
 impl SetupPage {
-    pub fn new(cx: &App) -> Self {
-        let previews = |mode: ThemeMode| {
-            FAMILIES
-                .iter()
-                .map(|family| ThemePreview::of(family.theme(mode), cx))
-                .collect()
-        };
+    pub fn new(cx: &mut App) -> Self {
+        let agents = cx.new(StarterAgents::new);
         Self {
-            dark: previews(ThemeMode::Dark),
-            light: previews(ThemeMode::Light),
+            previews: FAMILIES
+                .iter()
+                .map(|family| FamilyPreview::of(family, cx))
+                .collect(),
+            agents,
         }
     }
 
@@ -52,16 +50,12 @@ impl SetupPage {
             .child(render_header(window, cx))
             .child(divider(cx))
             .child(self.render_themes(cx))
+            .child(self.agents.clone())
             .child(render_import(cx))
     }
 
     fn render_themes(&self, cx: &App) -> Div {
         let appearance = Appearance::current(cx);
-        let previews = if appearance.mode(cx).is_dark() {
-            &self.dark
-        } else {
-            &self.light
-        };
         let chosen = Family::current(cx).map(|family| family.name);
         let switch = segmented(
             "setup-appearance",
@@ -81,17 +75,23 @@ impl SetupPage {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(div().font_medium().child("Theme"))
+                    .child(div().text_sm().child("Theme"))
                     .child(switch),
             )
             .child(
                 h_flex().gap_4().items_start().children(
                     FAMILIES
                         .iter()
-                        .zip(previews)
+                        .zip(&self.previews)
                         .enumerate()
                         .map(|(ix, (family, preview))| {
-                            render_theme(ix, family, preview, chosen == Some(family.name), cx)
+                            render_theme(
+                                ix,
+                                family,
+                                preview.render(appearance),
+                                chosen == Some(family.name),
+                                cx,
+                            )
                         }),
                 ),
             )
@@ -101,7 +101,7 @@ impl SetupPage {
 fn render_theme(
     ix: usize,
     family: &'static Family,
-    preview: &Option<ThemePreview>,
+    preview: Option<Div>,
     is_chosen: bool,
     cx: &App,
 ) -> impl IntoElement {
@@ -124,11 +124,11 @@ fn render_theme(
                 } else {
                     theme.transparent
                 })
-                .children(preview.as_ref().map(ThemePreview::render)),
+                .children(preview),
         )
         .child(
             div()
-                .text_sm()
+                .text_xs()
                 .when(!is_chosen, |this| this.text_color(theme.muted_foreground))
                 .child(family.name),
         )
@@ -145,11 +145,10 @@ fn render_header(window: &Window, cx: &App) -> Div {
             .child(
                 h_flex()
                     .gap_2()
-                    .text_sm()
+                    .text_xs()
                     .child("Finish Setup")
                     .children(shortcut.map(|shortcut| {
                         div()
-                            .text_xs()
                             .text_color(cx.theme().muted_foreground)
                             .child(shortcut.appearance(false))
                     })),
@@ -165,10 +164,10 @@ fn render_import(cx: &App) -> Div {
         .gap_3()
         .child(
             v_flex()
-                .child(div().font_medium().child("Import Collections"))
+                .child(div().text_sm().child("Import Collections"))
                 .child(
                     div()
-                        .text_sm()
+                        .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child("Bring your requests over from another API client"),
                 ),
@@ -189,7 +188,7 @@ fn render_import(cx: &App) -> Div {
                                 .min_w_0()
                                 .justify_center()
                                 .py_1p5()
-                                .text_sm()
+                                .text_xs()
                                 .cursor_pointer()
                                 .when(column > 0, |this| this.border_l_1().border_color(border))
                                 .hover(|this| this.bg(hovered))
@@ -205,6 +204,6 @@ fn announce_import(source: &str, cx: &mut App) {
     ToastRoot::show(cx, ToastVariant::Info, message.into());
 }
 
-fn divider(cx: &App) -> Div {
+pub(super) fn divider(cx: &App) -> Div {
     div().w_full().h_px().bg(cx.theme().border)
 }

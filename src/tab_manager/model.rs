@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use crate::code_gen::CodeScreen;
 use crate::dock::shell::DockShell;
-use crate::dock::tabs::EmptyTab;
+use crate::dock::tabs::{EmptyTab, Playground as _};
 use crate::env::{EnvPanel, EnvPlayground, EnvPlaygroundEvent};
 use crate::fs;
 use crate::fs::request::RequestFileContent;
@@ -20,6 +20,7 @@ use crate::response::ResponsePanel;
 use crate::settings::{AppSettings, SettingsFileScreen};
 use crate::stress::StressTesting;
 use crate::toast::{ToastRoot, ToastVariant};
+use crate::update::WhatsNewPage;
 use crate::welcome::welcome::WelcomeScreen;
 
 // ---------------------------------------------------------------------------
@@ -89,6 +90,8 @@ pub struct TabManager {
     welcome_panel: Option<PanelId>,
     settings_file: Option<SettingsFileTab>,
     agent_registry_panel: Option<PanelId>,
+    whats_new_panel: Option<PanelId>,
+    stress_tests: Vec<WeakEntity<StressTesting>>,
     /// Recently closed request tabs, newest last. Powers ReopenClosedTab.
     /// Request tabs only — env/code/welcome tabs rebuild from disk or state.
     closed_tabs: Vec<ClosedTab>,
@@ -117,6 +120,8 @@ impl TabManager {
             welcome_panel: None,
             settings_file: None,
             agent_registry_panel: None,
+            whats_new_panel: None,
+            stress_tests: Vec::new(),
             closed_tabs: Vec::new(),
             tab_nav: Vec::new(),
             tab_nav_ix: 0,
@@ -306,12 +311,62 @@ impl TabManager {
         loses_request || self.env_tabs.iter().any(|meta| meta.view.read(cx).is_dirty())
     }
 
+    pub fn unsaved_count(&self, cx: &App) -> usize {
+        let requests = self
+            .request_tabs
+            .values()
+            .map(|meta| meta.view.read(cx))
+            .filter(|request| request.is_dirty())
+            .filter(|request| !saves_on_close(cx) || request.path().is_none())
+            .count();
+        let environments = self
+            .env_tabs
+            .iter()
+            .map(|meta| meta.view.read(cx))
+            .filter(|environment| environment.is_dirty())
+            .count();
+        let settings = self
+            .settings_file
+            .iter()
+            .filter(|tab| self.panel_alive(tab.panel, cx))
+            .map(|tab| tab.view.read(cx))
+            .filter(|settings| settings.is_dirty())
+            .count();
+        requests + environments + settings
+    }
+
+    pub fn save_before_leaving(&self, cx: &mut App) {
+        if !saves_on_close(cx) {
+            return;
+        }
+        for meta in self.request_tabs.values() {
+            let request = meta.view.read(cx);
+            let content = request.current_content(cx);
+            if let Some(path) = request.path().filter(|_| request.is_dirty()) {
+                save_closing_request(Path::new(&path), &content, cx);
+            }
+        }
+    }
+
     pub fn active_request_id(&self, cx: &App) -> Option<usize> {
         let panel = self.active_center_panel(cx)?;
         self.request_tabs
             .iter()
             .find(|(_, meta)| meta.panel == panel)
             .map(|(id, _)| *id)
+    }
+
+    pub fn shown_request_id(&self, cx: &App) -> Option<usize> {
+        self.active_request_id(cx).or_else(|| {
+            let test = self.active_stress_test(cx)?;
+            self.request_tabs
+                .iter()
+                .find(|(_, meta)| {
+                    let path = meta.view.read(cx).path();
+                    test.read(cx).is_for(Some(&meta.view), path.as_deref())
+                })
+                .map(|(id, _)| *id)
+        })
     }
 
     pub fn reveal_request(&mut self, node_id: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -722,6 +777,19 @@ impl TabManager {
         self.activate_dock_panel(panel, window, cx);
     }
 
+    pub fn open_whats_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self
+            .whats_new_panel
+            .filter(|panel| self.panel_alive(*panel, cx));
+        let panel = open.unwrap_or_else(|| {
+            let page = cx.new(WhatsNewPage::new);
+            self.add_center_panel(page, None, window, cx)
+        });
+        self.whats_new_panel = Some(panel);
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
     pub fn close_env_tab_by_name(
         &mut self,
         name: &str,
@@ -754,10 +822,74 @@ impl TabManager {
             .values()
             .find(|meta| meta.view.read(cx).path().as_deref() == Some(path.as_str()))
             .map(|meta| meta.view.downgrade());
-        let view = cx.new(|cx| StressTesting::new(source, path, node_name, window, cx));
-        let pid = self.add_center_panel(view, None, window, cx);
+        self.mount_stress_test(source, path, node_name, window, cx);
+    }
+
+    fn mount_stress_test(
+        &mut self,
+        source: Option<WeakEntity<RequestPlayground>>,
+        path: String,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<StressTesting> {
+        let view = cx.new(|cx| StressTesting::new(source, path, name, window, cx));
+        self.stress_tests.retain(|test| test.upgrade().is_some());
+        self.stress_tests.push(view.downgrade());
+        let pid = self.add_center_panel(view.clone(), None, window, cx);
         self.nav_push(pid);
         self.activate_dock_panel(pid, window, cx);
+        view
+    }
+
+    pub fn open_stress_test(
+        &mut self,
+        request: &Entity<RequestPlayground>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<StressTesting> {
+        let path = request.read(cx).path();
+        if let Some(test) = self.stress_test_of(Some(request), path.as_deref(), cx) {
+            let pid = PanelId::from(test.entity_id());
+            self.nav_push(pid);
+            self.activate_dock_panel(pid, window, cx);
+            return test;
+        }
+        let name = request.read(cx).tab_label(cx).to_string();
+        self.mount_stress_test(
+            Some(request.downgrade()),
+            path.unwrap_or_default(),
+            name,
+            window,
+            cx,
+        )
+    }
+
+    pub fn stress_tests(&self, cx: &App) -> Vec<Entity<StressTesting>> {
+        self.stress_tests
+            .iter()
+            .rev()
+            .filter_map(WeakEntity::upgrade)
+            .filter(|test| self.panel_alive(PanelId::from(test.entity_id()), cx))
+            .collect()
+    }
+
+    pub fn stress_test_of(
+        &self,
+        request: Option<&Entity<RequestPlayground>>,
+        path: Option<&str>,
+        cx: &App,
+    ) -> Option<Entity<StressTesting>> {
+        self.stress_tests(cx)
+            .into_iter()
+            .find(|test| test.read(cx).is_for(request, path))
+    }
+
+    pub fn active_stress_test(&self, cx: &App) -> Option<Entity<StressTesting>> {
+        let panel = self.active_center_panel(cx)?;
+        self.stress_tests(cx)
+            .into_iter()
+            .find(|test| PanelId::from(test.entity_id()) == panel)
     }
 
     pub fn open_welcome_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {

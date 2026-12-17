@@ -1,5 +1,5 @@
 use gpui_kit::base::dock::{Panel, PanelEvent};
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::tooltip::Tooltip;
@@ -7,22 +7,22 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_fle
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::progress::Stage;
 use super::registry::{Listing, Source};
 use super::store::{AgentStore, Catalogue, Setup, is_added};
+use super::view::parts::install_progress;
 use crate::actions::agent::UseAgent;
 use crate::dock::tabs::Playground;
 use crate::settings::{AgentServer, AppSettings};
 use crate::ui::metrics::button;
 use crate::ui::tokens::{Tokens, alpha};
-use crate::ui::{GhostButton, IconName, segmented};
+use crate::ui::{GhostButton, IconName, TintedButton, external_mark, segmented};
 
 const TITLE: &str = "ACP Registry";
 const LEARN_MORE: &str = "https://agentclientprotocol.com/get-started/registry";
 const LINK_HINT_WIDTH: Rems = rems(24.);
-const TINT: f32 = 0.1;
 const CARD_SHADE: f32 = 0.5;
 const LEARN_MORE_HEIGHT: Rems = rems(1.75);
-const TINT_HOVER: f32 = 0.2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Filter {
@@ -89,11 +89,10 @@ impl RegistryPage {
                     .small()
                     .h(LEARN_MORE_HEIGHT)
                     .child(
-                        h_flex().gap_1().child("Learn More").child(
-                            Icon::new(IconName::ArrowUpRight)
-                                .xsmall()
-                                .text_color(cx.theme().muted_foreground),
-                        ),
+                        h_flex()
+                            .gap_1()
+                            .child("Learn More")
+                            .child(external_mark(cx)),
                     )
                     .on_click(|_, _, cx| cx.open_url(LEARN_MORE)),
             )
@@ -228,6 +227,17 @@ impl RegistryPage {
             .when_some(note, |this, (note, color)| {
                 this.child(div().text_xs().text_color(color).child(note))
             })
+            .when_some(self.stage(&listing, cx), |this, stage| {
+                let id = SharedString::from(format!("registry-progress-{}", listing.id));
+                this.child(install_progress(id, stage, cx))
+            })
+    }
+
+    fn stage(&self, listing: &Listing, cx: &App) -> Option<Stage> {
+        match self.store.read(cx).setup(&listing.id, cx) {
+            Setup::Installing(installing) => Some(installing.stage),
+            _ => None,
+        }
     }
 
     fn note(&self, listing: &Listing, cx: &App) -> Option<(String, Hsla)> {
@@ -255,10 +265,16 @@ impl RegistryPage {
         let setup = server.map(|_| self.store.read(cx).setup(&id, cx));
         let button = match setup {
             _ if matches!(listing.source, Source::Unavailable(_)) => {
-                button.outline().label("Unavailable").disabled(true)
+                button.outline().label("Install").disabled(true)
             }
             _ if is_custom => button.outline().label("Installed").disabled(true),
-            Some(Setup::Installing(_)) => button.outline().label("Installing…").disabled(true),
+            Some(Setup::Installing(installing)) => button
+                .outline()
+                .label("Cancel")
+                .disabled(installing.stage == Stage::Stopping)
+                .on_click(move |_, _, cx| {
+                    store.update(cx, |store, cx| store.cancel(&id, cx));
+                }),
             Some(Setup::Ready) => button.outline().label("Remove").on_click(move |_, _, cx| {
                 store.update(cx, |store, cx| store.remove(&id, cx));
             }),
@@ -279,8 +295,7 @@ impl RegistryPage {
                 return h_flex().gap_2().child(again).child(remove).into_any_element();
             }
             None | Some(Setup::Missing | Setup::Unchosen) => button
-                .custom(install_look(cx))
-                .bg(alpha(cx.theme().primary, TINT))
+                .tinted(cx)
                 .icon(Icon::new(IconName::Download).xsmall())
                 .label("Install")
                 .on_click(move |_, window, cx| {
@@ -297,14 +312,6 @@ fn action_button(id: String) -> Button {
         .small()
         .h(button::size())
         .px_1p5()
-}
-
-fn install_look(cx: &App) -> ButtonCustomVariant {
-    let primary = cx.theme().primary;
-    ButtonCustomVariant::new(cx)
-        .foreground(cx.theme().foreground)
-        .hover(alpha(primary, TINT_HOVER))
-        .active(alpha(primary, TINT_HOVER))
 }
 
 fn link_button(
@@ -326,7 +333,7 @@ fn link_button(
         Tooltip::element(move |_, cx| {
             v_flex()
                 .max_w(LINK_HINT_WIDTH)
-                .child(div().text_sm().child(label))
+                .child(h_flex().gap_1().text_sm().child(label).child(external_mark(cx)))
                 .child(
                     div()
                         .text_xs()

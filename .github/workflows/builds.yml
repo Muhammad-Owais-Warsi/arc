@@ -1,0 +1,99 @@
+name: Builds
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the version
+        run: echo "VERSION=$(cargo pkgid | sed 's/.*[#@]//')" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - run: python tools/opens.py target/release/arc.exe
+      - run: python tools/license_texts.py x86_64-pc-windows-msvc
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$env:VERSION" installer\windows\arc.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\release\arc.exe "dist\arc-$env:VERSION-windows-x86_64.exe"
+      - name: Install it, open it, remove it
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist\Arc-*-setup.exe
+          Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          $folder = "$env:LOCALAPPDATA\Programs\Arc"
+          python tools/opens.py "$folder\arc.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process "$folder\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+          Start-Sleep 5
+          if (Test-Path "$folder\arc.exe") { throw "Arc is still there after removing it" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*rc-*
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the version
+        run: echo "VERSION=$(cargo pkgid | sed 's/.*[#@]//')" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: python3 tools/license_texts.py aarch64-apple-darwin x86_64-apple-darwin
+      - run: bash installer/mac/bundle.sh "$VERSION"
+      - name: Open it from the disk image
+        run: |
+          hdiutil attach "dist/Arc-$VERSION-macos.dmg" -mountpoint /tmp/arc-disk
+          codesign --verify --deep /tmp/arc-disk/Arc.app
+          python3 tools/opens.py /tmp/arc-disk/Arc.app/Contents/MacOS/arc
+          hdiutil detach /tmp/arc-disk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*rc-*
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev mesa-vulkan-drivers xvfb
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the version
+        run: echo "VERSION=$(cargo pkgid | sed 's/.*[#@]//')" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - run: python3 tools/license_texts.py x86_64-unknown-linux-gnu
+      - run: bash installer/linux/bundle.sh "$VERSION"
+      - name: Install it, open it, remove it
+        run: |
+          tar -xzf "dist/Arc-$VERSION-linux-x64.tar.gz" -C /tmp
+          "/tmp/Arc-$VERSION-linux-x64/install.sh"
+          xvfb-run -a python3 tools/opens.py "$HOME/.local/bin/arc"
+          "$HOME/.local/lib/arc/install.sh" --uninstall
+          test ! -e "$HOME/.local/lib/arc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*rc-*
+          if-no-files-found: error

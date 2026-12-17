@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![recursion_limit = "2048"]
 mod actions;
 mod agent;
@@ -15,6 +16,7 @@ mod headers;
 mod http;
 mod id;
 mod keymap;
+mod leaving;
 mod overlay;
 mod playground;
 mod query_params;
@@ -28,20 +30,22 @@ mod threads;
 mod titlebar;
 mod toast;
 mod ui;
+mod update;
 mod welcome;
 mod workspace_flow;
 use std::path::Path;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
+    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
+    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
     ActivateTab, CloseTab, NewRequestTab, NextTab, PrevTab, ReopenClosedTab,
 };
 use crate::actions::agent::{AllowAlways, AllowOnce, OpenAgentRegistry, Reject, UseAgent};
+use crate::leaving::Leaving;
 use crate::agent::{AgentPanel, AgentPanelEvent, ChoiceKind, PastThread};
 use crate::assets::Assets;
 use crate::dock::shell::{DockShell, DockShellEvent, FixedPanel, Side};
@@ -111,6 +115,7 @@ impl ApiClient {
         registry.register::<crate::code_gen::CodeScreen>("code");
         registry.register::<crate::settings::SettingsFileScreen>("settings-file");
         registry.register::<crate::agent::RegistryPage>("agent-registry");
+        registry.register::<crate::update::WhatsNewPage>("whats-new");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -137,7 +142,7 @@ impl ApiClient {
         });
 
         let titlebar =
-            cx.new(|_| TitleBarView::new(workspace_palette, env_palette, env_panel.clone()));
+            cx.new(|cx| TitleBarView::new(workspace_palette, env_palette, env_panel.clone(), cx));
 
         let toast_root = cx.new(|_| toast::ToastRoot::new());
         cx.set_global(toast::GlobalToastRoot(toast_root));
@@ -253,14 +258,7 @@ impl ApiClient {
                     this.request_create(name.clone(), window, cx);
                 }
                 TitleBarEvent::WorkspaceCreated => this.start_first_request(window, cx),
-                TitleBarEvent::MainWindowClosing => {
-                    if let Some((_, settings_handle)) = this.settings_window.clone() {
-                        cx.update_window(settings_handle, |_root, window, _cx| {
-                            window.remove_window();
-                        })
-                        .ok();
-                    }
-                }
+                TitleBarEvent::MainWindowClosing => this.leave(Leaving::Quitting, window, cx),
             },
         )
         .detach();
@@ -747,6 +745,16 @@ impl ApiClient {
         });
     }
 
+    fn handle_show_welcome(
+        &mut self,
+        _: &ShowWelcome,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.open_welcome_tab(window, cx));
+    }
+
     fn handle_open_agent_registry(
         &mut self,
         _: &OpenAgentRegistry,
@@ -761,10 +769,6 @@ impl ApiClient {
         self.show_agent_panel(window, cx);
         self.agent_panel
             .update(cx, |agent, cx| agent.use_agent(&action.0, window, cx));
-    }
-
-    fn handle_quit_arc(&mut self, _: &QuitArc, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.quit();
     }
 
     fn handle_copy_settings(
@@ -936,6 +940,10 @@ impl ApiClient {
         global!(DockAgentPanelLeft, handle_dock_agent_panel_left);
         global!(DockAgentPanelRight, handle_dock_agent_panel_right);
         global!(QuitArc, handle_quit_arc);
+        global!(RestartToUpdate, handle_restart_to_update);
+        global!(CheckForUpdates, handle_check_for_updates);
+        global!(ShowWhatsNew, handle_show_whats_new);
+        global!(ShowWelcome, handle_show_welcome);
         global!(crate::playground::actions::SendRequest, handle_send_request);
         global!(crate::playground::actions::SaveRequest, handle_save_request);
         global!(crate::playground::actions::CancelRequest, handle_cancel_request);
@@ -1033,6 +1041,10 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_focus_url))
             .on_action(cx.listener(Self::handle_copy_settings))
             .on_action(cx.listener(Self::handle_quit_arc))
+            .on_action(cx.listener(Self::handle_restart_to_update))
+            .on_action(cx.listener(Self::handle_check_for_updates))
+            .on_action(cx.listener(Self::handle_show_whats_new))
+            .on_action(cx.listener(Self::handle_show_welcome))
             .on_action(cx.listener(Self::handle_open_settings))
             .on_action(cx.listener(Self::handle_open_workspace))
             .on_action(cx.listener(Self::handle_create_workspace))
@@ -1182,6 +1194,8 @@ fn main() {
 
                     view.update(cx, |client, cx| client.install_add_tab(cx));
                     ApiClient::register_global_actions(&view, window, cx);
+                    ApiClient::ask_before_closing(&view, window, cx);
+                    crate::update::Updater::start(cx);
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

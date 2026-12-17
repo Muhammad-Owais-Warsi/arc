@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +44,12 @@ pub struct PlanStep {
     pub running: bool,
 }
 
+const OUTSIDE_INPUTS: &[&str] = &[
+    "command", "commands", "fileName", "filePath", "file_path", "diff",
+];
+const MODE: &str = "mode";
+const MODEL: &str = "model";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigChoice {
     pub value: String,
@@ -51,6 +59,7 @@ pub struct ConfigChoice {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigOption {
     pub id: String,
+    pub category: Option<String>,
     pub name: String,
     pub current: String,
     pub choices: Vec<ConfigChoice>,
@@ -63,6 +72,24 @@ impl ConfigOption {
             .find(|choice| choice.value == self.current)
             .map(|choice| choice.name.as_str())
             .unwrap_or(&self.current)
+    }
+
+    fn kind(&self) -> &str {
+        self.category.as_deref().unwrap_or(&self.id)
+    }
+
+    pub fn is_main(&self) -> bool {
+        matches!(self.kind(), MODE | MODEL)
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        let title = self.name.trim();
+        let is_said = self.kind() == MODEL
+            || self
+                .current_name()
+                .to_lowercase()
+                .contains(&title.to_lowercase());
+        (!is_said).then_some(title)
     }
 }
 
@@ -139,7 +166,9 @@ pub struct Choice {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Permission {
+    pub call: String,
     pub tool: String,
+    pub reaches_outside: bool,
     pub title: String,
     pub detail: String,
     pub raw_input: Option<String>,
@@ -243,9 +272,10 @@ pub fn parse_config(holder: &Value) -> Vec<ConfigOption> {
     list(holder.get("configOptions"), |option| {
         Some(ConfigOption {
             id: text(option, "id")?,
+            category: text(option, "category"),
             name: text(option, "name")?,
             current: text(option, "currentValue")?,
-            choices: parse_choices(option.get("options")),
+            choices: without_repeats(parse_choices(option.get("options"))),
         })
     })
 }
@@ -255,6 +285,14 @@ fn without_account(name: &str) -> &str {
         .map(|(_, model)| model)
         .filter(|model| model.contains('/'))
         .unwrap_or(name)
+}
+
+fn without_repeats(choices: Vec<ConfigChoice>) -> Vec<ConfigChoice> {
+    let mut seen = HashSet::new();
+    choices
+        .into_iter()
+        .filter(|choice| seen.insert(choice.value.clone()))
+        .collect()
 }
 
 fn parse_choices(options: Option<&Value>) -> Vec<ConfigChoice> {
@@ -304,7 +342,10 @@ pub fn parse_permission(params: &Value) -> Permission {
         })
     });
     Permission {
+        call: text(call, "toolCallId").unwrap_or_default(),
         tool: text(call, "title").unwrap_or_default(),
+        reaches_outside: call.get("kind").and_then(Value::as_str) == Some("fetch")
+            || OUTSIDE_INPUTS.iter().any(|key| input.get(key).is_some()),
         title: title.into(),
         detail,
         raw_input: (!is_blank(input))

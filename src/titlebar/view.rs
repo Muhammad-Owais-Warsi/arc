@@ -6,17 +6,14 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
-use crate::actions::arc::{CopySettings, OpenSettings, OpenSettingsFile, QuitArc, ThemeChange};
-use crate::agent::icon_button;
 use crate::env::save_report;
 use crate::fs;
 use crate::ui::metrics::button;
 use crate::ui::{
-    GhostButton, IconName, MenuButton, MenuItem, PICKER_WIDTH, picker_add_button, picker_footer,
+    GhostButton, IconName, PICKER_WIDTH, picker_add_button, picker_footer,
     picker_panel, prepare_picker,
 };
-
-const REPOSITORY: &str = "https://github.com/Muhammad-Owais-Warsi/arc";
+use crate::update::update_button;
 
 impl Render for TitleBarView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -28,6 +25,9 @@ impl Render for TitleBarView {
         // Palette handles live here — read directly from self.
         let workspace_palette = self.workspace_palette();
         let env_palette = self.env_palette();
+
+        let app_menu = self.app_menu();
+        let is_menu_open = app_menu.read(cx).is_open();
 
         let active_env = fs::env::read_active();
         let this = cx.entity(); // Entity<TitleBarView> — for popover-open mutations
@@ -49,27 +49,8 @@ impl Render for TitleBarView {
                     .h_full()
                     .items_center()
                     .gap_0p5()
-                    .child(MenuButton::new(
-                        "application-menu",
-                        icon_button("menu", IconName::Menu, "Open Application Menu", cx)
-                            .ghost_on_bar(cx),
-                        Anchor::TopLeft,
-                        |menu, _, _| {
-                            menu.item(MenuItem::link("About Arc", REPOSITORY))
-                                .separator()
-                                .item(MenuItem::action("Open Settings", Box::new(OpenSettings)))
-                                .item(MenuItem::action(
-                                    "Open Settings File",
-                                    Box::new(OpenSettingsFile),
-                                ))
-                                .item(MenuItem::action("Copy Settings", Box::new(CopySettings)))
-                                .separator()
-                                .item(MenuItem::action("Select Theme...", Box::new(ThemeChange)))
-                                .separator()
-                                .item(MenuItem::action("Quit Arc", Box::new(QuitArc)))
-                        },
-                    ))
-                    .child({
+                    .child(app_menu)
+                    .when(!is_menu_open, |bar| bar.child({
                         let this = this.clone();
                         let palette = workspace_palette.clone();
                         Popover::new("workspace-picker")
@@ -167,8 +148,8 @@ impl Render for TitleBarView {
                                     .into_any_element()
                                 }
                             })
-                    })
-                    .when(selected_workspace.is_some(), |builder| {
+                    }))
+                    .when(selected_workspace.is_some() && !is_menu_open, |builder| {
                         let this = this.clone();
                         let palette = env_palette.clone();
                         let ep = env_panel.clone();
@@ -287,6 +268,7 @@ impl Render for TitleBarView {
                         )
                     }),
             )
+            .child(h_flex().h_full().pr_2().children(update_button(cx)))
             .into_any_element()
     }
 }
