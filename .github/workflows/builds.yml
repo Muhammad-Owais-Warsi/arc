@@ -89,8 +89,8 @@ jobs:
       - name: Open it from the disk image
         run: |
           hdiutil attach dist/Arc-macos.dmg -mountpoint /tmp/arc-disk
-          codesign --verify --deep /tmp/arc-disk/Arc.app
-          python3 tools/opens.py /tmp/arc-disk/Arc.app/Contents/MacOS/arc
+          codesign --verify --deep "/tmp/arc-disk/Arc API Client.app"
+          python3 tools/opens.py "/tmp/arc-disk/Arc API Client.app/Contents/MacOS/arc"
           hdiutil detach /tmp/arc-disk
       - uses: actions/upload-artifact@v4
         with:

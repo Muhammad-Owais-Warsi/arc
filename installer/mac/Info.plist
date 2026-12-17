@@ -5,7 +5,7 @@
     <key>CFBundleName</key>
     <string>Arc</string>
     <key>CFBundleDisplayName</key>
-    <string>Arc</string>
+    <string>Arc API Client</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.muhammad-owais-warsi.arc</string>
     <key>CFBundleExecutable</key>

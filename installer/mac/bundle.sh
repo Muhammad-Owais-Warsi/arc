@@ -4,7 +4,8 @@ cd "$(dirname "$0")/../.."
 
 version="$1"
 stage="$(mktemp -d)"
-app="$stage/Arc.app/Contents"
+bundle="$stage/Arc API Client.app"
+app="$bundle/Contents"
 icons="$stage/Arc.iconset"
 
 mkdir -p "$app/MacOS" "$app/Resources" "$icons" dist
@@ -22,7 +23,7 @@ done
 iconutil -c icns "$icons" -o "$app/Resources/Arc.icns"
 rm -r "$icons"
 
-codesign --force --deep --sign - "$stage/Arc.app"
+codesign --force --deep --sign - "$bundle"
 cp "$app/MacOS/arc" "dist/arc-macos-universal"
 ln -s /Applications "$stage/Applications"
 hdiutil create -volname Arc -srcfolder "$stage" -ov -format UDZO "dist/Arc-macos.dmg"
