@@ -1,5 +1,6 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -8,6 +9,7 @@ use super::theme_preview::FamilyPreview;
 use super::welcome::render_brand;
 use crate::actions::arc::FinishSetup;
 use crate::agent::StarterAgents;
+use crate::settings::{AUTO_UPDATE_DESCRIPTION, AUTO_UPDATE_TITLE, AppSettings};
 use crate::theme_choice::{self, Appearance, FAMILIES, Family};
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::{FormControl, segmented};
@@ -52,6 +54,7 @@ impl SetupPage {
             .child(self.render_themes(cx))
             .child(self.agents.clone())
             .child(render_import(cx))
+            .child(render_updates(cx))
     }
 
     fn render_themes(&self, cx: &App) -> Div {
@@ -196,6 +199,31 @@ fn render_import(cx: &App) -> Div {
                                 .on_click(|_, _, cx| announce_import(source, cx))
                         }))
                 })),
+        )
+}
+
+fn render_updates(cx: &App) -> Div {
+    h_flex()
+        .justify_between()
+        .gap_4()
+        .child(
+            v_flex()
+                .child(div().text_sm().child(AUTO_UPDATE_TITLE))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(AUTO_UPDATE_DESCRIPTION),
+                ),
+        )
+        .child(
+            Switch::new("setup-auto-update")
+                .checked(AppSettings::global(cx).auto_update)
+                .on_click(|is_on, window, cx| {
+                    AppSettings::global_mut(cx).auto_update = *is_on;
+                    AppSettings::save(cx);
+                    window.refresh();
+                }),
         )
 }
 

@@ -1,4 +1,4 @@
-use super::model::{AppSettings, SidebarDock};
+use super::model::{AUTO_UPDATE_DESCRIPTION, AUTO_UPDATE_TITLE, AppSettings, SidebarDock};
 use crate::{
     ApiClient,
     theme::{get_active_theme, get_theme_config, get_themes},
@@ -281,7 +281,7 @@ impl SettingsPanel {
     fn update_settings() -> SettingGroup {
         SettingGroup::new().title("Updates").item(
             SettingItem::new(
-                "Update Automatically",
+                AUTO_UPDATE_TITLE,
                 SettingField::<bool>::switch(
                     |cx: &App| AppSettings::global(cx).auto_update,
                     |val: bool, cx: &mut App| {
@@ -291,7 +291,7 @@ impl SettingsPanel {
                 )
                 .default_value(true),
             )
-            .description("Find and download new versions. They install when you choose to restart."),
+            .description(AUTO_UPDATE_DESCRIPTION),
         )
     }
 

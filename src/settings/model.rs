@@ -209,6 +209,10 @@ impl AgentServer {
     }
 }
 
+pub const AUTO_UPDATE_TITLE: &str = "Update Automatically";
+pub const AUTO_UPDATE_DESCRIPTION: &str =
+    "Arc downloads new versions in the background and asks you to restart to install them.";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
