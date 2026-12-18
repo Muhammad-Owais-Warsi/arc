@@ -4,6 +4,8 @@
 mod update {
     #[path = "../src/update/feed.rs"]
     pub mod feed;
+    #[path = "../src/update/signature.rs"]
+    pub mod signature;
     #[path = "../src/update/swap.rs"]
     pub mod swap;
     #[path = "../src/update/version.rs"]
@@ -148,4 +150,63 @@ fn the_newest_release_notes_are_for_this_version() {
     let newest = &feed.releases()[0];
     assert_eq!(newest.version, env!("CARGO_PKG_VERSION").parse().unwrap());
     assert!(newest.notes().next().is_some());
+}
+
+mod signed_updates {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    use super::update::signature::is_signed_by;
+
+    const LIST: &[u8] = br#"{"releases":[{"version":"0.2.0"}]}"#;
+
+    fn key_pair() -> Ed25519KeyPair {
+        let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap()
+    }
+
+    fn public_key(pair: &Ed25519KeyPair) -> String {
+        STANDARD.encode(pair.public_key().as_ref())
+    }
+
+    fn signature(pair: &Ed25519KeyPair, text: &[u8]) -> String {
+        STANDARD.encode(pair.sign(text).as_ref())
+    }
+
+    #[test]
+    fn a_list_signed_by_the_key_is_accepted() {
+        let pair = key_pair();
+        let signed = format!("{}\n", signature(&pair, LIST));
+        assert!(is_signed_by(&public_key(&pair), LIST, &signed));
+    }
+
+    #[test]
+    fn a_changed_list_is_refused() {
+        let pair = key_pair();
+        let changed = br#"{"releases":[{"version":"9.9.9"}]}"#;
+        assert!(!is_signed_by(&public_key(&pair), changed, &signature(&pair, LIST)));
+    }
+
+    #[test]
+    fn a_list_signed_by_another_key_is_refused() {
+        let (ours, theirs) = (key_pair(), key_pair());
+        assert!(!is_signed_by(&public_key(&ours), LIST, &signature(&theirs, LIST)));
+    }
+
+    #[test]
+    fn a_missing_or_garbled_signature_is_refused() {
+        let key = public_key(&key_pair());
+        assert!(!is_signed_by(&key, LIST, ""));
+        assert!(!is_signed_by(&key, LIST, "not a signature"));
+        assert!(!is_signed_by("not a key", LIST, "AAAA"));
+    }
+
+    #[test]
+    fn arc_ships_a_valid_public_key() {
+        let key = include_str!("../assets/update/arc-updates.pub");
+        let bytes = STANDARD.decode(key.trim()).expect("the public key is base64");
+        assert_eq!(bytes.len(), 32);
+    }
 }

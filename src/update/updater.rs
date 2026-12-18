@@ -5,6 +5,7 @@ use gpui_kit::*;
 use tokio::sync::watch;
 
 use super::feed::{Feed, Update, platform};
+use super::signature;
 use super::swap;
 use super::version::Version;
 use crate::fs;
@@ -17,6 +18,10 @@ const PUBLIC_FEED: &str =
     "https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/updates.json";
 const FEED_BUILT_IN: Option<&str> = option_env!("ARC_FEED");
 const TEST_FEED: &str = "ARC_UPDATE_FEED";
+const PUBLIC_KEY: &str = include_str!("../../assets/update/arc-updates.pub");
+const KEY_BUILT_IN: Option<&str> = option_env!("ARC_UPDATE_KEY");
+const TEST_KEY: &str = "ARC_UPDATE_KEY";
+const NOT_GENUINE: &str = "Arc couldn't confirm this update is genuine, so it won't install it";
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(3);
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 const CONNECT_LIMIT: Duration = Duration::from_secs(20);
@@ -313,16 +318,37 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 async fn fetch_feed(link: String) -> Result<Feed, String> {
-    let text = client()?
+    let client = client()?;
+    let text = fetch_text(&client, &link)
+        .await
+        .map_err(|_| "Couldn't reach the update server. Check your connection.")?;
+    let signature = fetch_text(&client, &format!("{link}.sig"))
+        .await
+        .map_err(|_| NOT_GENUINE)?;
+    if !signature::is_signed_by(&update_key(), text.as_bytes(), &signature) {
+        return Err(NOT_GENUINE.into());
+    }
+    Feed::parse(&text).map_err(|err| format!("Couldn't read the list of updates: {err}"))
+}
+
+async fn fetch_text(client: &reqwest::Client, link: &str) -> Result<String, String> {
+    let bytes = client
         .get(link)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| "Couldn't reach the update server. Check your connection.")?
-        .text()
+        .map_err(|err| err.to_string())?
+        .bytes()
         .await
         .map_err(|err| err.to_string())?;
-    Feed::parse(&text).map_err(|err| format!("Couldn't read the list of updates: {err}"))
+    String::from_utf8(bytes.to_vec()).map_err(|err| err.to_string())
+}
+
+fn update_key() -> String {
+    let test_key = cfg!(debug_assertions)
+        .then(|| std::env::var(TEST_KEY).ok())
+        .flatten();
+    test_key.unwrap_or_else(|| KEY_BUILT_IN.unwrap_or(PUBLIC_KEY).into())
 }
 
 fn updates_folder() -> PathBuf {

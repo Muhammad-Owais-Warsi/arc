@@ -7,6 +7,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from signing import sign, test_key
+
 PORT = 8733
 SYSTEMS = {"Windows": "windows", "Darwin": "macos", "Linux": "linux"}
 
@@ -38,7 +40,10 @@ def main():
     folder = options.program.resolve().parent
     updates = update_list(options.version, options.program)
     (folder / "updates.json").write_text(json.dumps(updates, indent=2), encoding="utf-8")
-    print(f"Offering Arc {options.version}. Press Ctrl+C when you're done.", flush=True)
+    private, public = test_key()
+    sign(private, folder / "updates.json")
+    print(f"Offering Arc {options.version}, signed with the test key {public}")
+    print("Build the older Arc with ARC_UPDATE_KEY set to that key. Press Ctrl+C when you're done.", flush=True)
     handler = partial(SimpleHTTPRequestHandler, directory=folder)
     try:
         ThreadingHTTPServer(("127.0.0.1", PORT), handler).serve_forever()

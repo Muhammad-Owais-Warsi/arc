@@ -1,6 +1,7 @@
 pub mod button;
 pub mod feed;
 pub mod page;
+pub mod signature;
 pub mod swap;
 pub mod updater;
 pub mod version;

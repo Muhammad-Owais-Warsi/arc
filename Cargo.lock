@@ -215,6 +215,7 @@ dependencies = [
  "lsp-types",
  "reqwest",
  "rfd",
+ "ring",
  "rust-embed",
  "schemars",
  "serde",

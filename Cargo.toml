@@ -30,6 +30,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 url = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 sha2 = "0.10"
+ring = "0.17"
 rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
 
 [target.'cfg(windows)'.dependencies]

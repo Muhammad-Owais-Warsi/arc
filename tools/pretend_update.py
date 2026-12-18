@@ -11,6 +11,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from signing import sign, test_key
+
 PROJECT = Path(__file__).resolve().parent.parent
 FOLDER = PROJECT / "target" / "pretend-update"
 SUFFIX = ".exe" if os.name == "nt" else ""
@@ -28,6 +30,8 @@ STORIES = {
     "latest": "Arc is already up to date",
     "damaged": "the download doesn't match its checksum",
     "offline": "the update server can't be reached",
+    "unsigned": "the update list has no signature",
+    "forged": "the update list is signed by someone else",
 }
 
 RELEASES = [
@@ -106,12 +110,24 @@ def make_feed(story):
     return json.dumps({"releases": releases}).encode()
 
 
-def make_handler(feed):
+def signature_for(feed, story):
+    if story == "unsigned":
+        return None
+    private, _ = test_key("someone-else" if story == "forged" else "test")
+    listed = FOLDER / "updates.json"
+    listed.write_bytes(feed)
+    return sign(private, listed).read_bytes()
+
+
+def make_handler(feed, signature):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/updates.json":
                 self.reply(len(feed), "application/json")
                 self.wfile.write(feed)
+            elif self.path == "/updates.json.sig" and signature:
+                self.reply(len(signature), "text/plain")
+                self.wfile.write(signature)
             elif self.path == "/arc":
                 self.send_slowly()
             else:
@@ -146,10 +162,12 @@ def main():
     options = parser.parse_args()
     prepare(options.rebuild)
     if options.story != "offline":
-        handler = make_handler(make_feed(options.story))
+        feed = make_feed(options.story)
+        handler = make_handler(feed, signature_for(feed, options.story))
         server = ThreadingHTTPServer(("127.0.0.1", PORT), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    env = dict(os.environ, ARC_UPDATE_FEED=f"http://127.0.0.1:{PORT}/updates.json")
+    _, public_key = test_key()
+    env = dict(os.environ, ARC_UPDATE_FEED=f"http://127.0.0.1:{PORT}/updates.json", ARC_UPDATE_KEY=public_key)
     subprocess.Popen([str(INSTALLED)], env=env, cwd=INSTALLED.parent)
     print(f"\nPretend story: {STORIES[options.story]}.")
     print("Press Ctrl+C here when you're done.", flush=True)
