@@ -13,14 +13,14 @@ def img(n,t,alt,cls="",inline=False):
     if inline: src,extra=data(picture(n,t).read_bytes()),""
     else: src,extra=f"{n}-{t}.webp",f' style="background-image:url({pack(i.resize((28,max(2,28*h//w)),Image.LANCZOS),quality=50)})"'
     return f'<img class="{cls}{t[0]}" src="{src}" width="{w}" height="{h}" alt="{alt}"{extra}>'
-def big(n,sn,alt,inline=False): return "".join(img(n,t,alt,"big ",inline)+img(sn,t,alt,"small ",inline) for t in("light","dark"))
+def big(n,sn,alt,inline=False): return "".join(img(n,t,alt,"big ",inline)+(img(sn,t,alt,"small ",inline) if sn else "") for t in("light","dark"))
 ALTS=dict(asks="The card Arc shows before an agent sends a POST: the address, the body, the environment and three choices, Allow once, Allow for this thread and Reject.",edits="A request tab with the body an agent just filled in. A dot shows it is not saved yet.",secrets="The environment list with api_token shown as dots and base_url shown in full.")
 shots="".join(f'<figure class="pair{"" if n=="edits" else " narrow"}" data-shot{"" if n=="asks" else " hidden"}>'+"".join(img(n,t,a) for t in("light","dark"))+"</figure>" for n,a in ALTS.items())
 n=len({r[0] for r in json.loads((SITE/"licenses.json").read_text(encoding="utf-8"))})
 s=R("page.html")
 release=json.loads(R("release.json"))
 for k,v in dict(VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
- BIG_ARC=big("arc","arc-agent",inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
+ BIG_ARC=big("arc",None,inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
  BIG_STRESS=big("stress","stress-charts","A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
 import re
