@@ -250,6 +250,8 @@ impl ApiClient {
     }
 
     fn init(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let updater = crate::update::Updater::global(cx);
+        cx.observe(&updater, |_, _, cx| cx.notify()).detach();
         cx.on_focus_lost(window, |this, window, cx| {
             window.focus(&this.focus_handle, cx);
         })
@@ -1119,6 +1121,7 @@ impl Render for ApiClient {
             )
             .child(crate::toast::ToastRoot::overlay(cx))
             .child(crate::overlay::OverlayRoot::overlay(window, cx))
+            .children(crate::update::update_cover(cx))
             .children(ui::ContextMenuLayer::element(cx))
     }
 }
@@ -1152,6 +1155,9 @@ fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
 }
 
 fn main() {
+    if crate::update::handover::is_check_run() {
+        return;
+    }
     let app = gpui_kit::application().with_assets(Assets);
 
     app.run(move |cx| {
@@ -1229,6 +1235,7 @@ fn main() {
                     ApiClient::ask_before_closing(&view, window, cx);
                     crate::update::Updater::start(cx);
                     window.activate_window();
+                    window.on_next_frame(|_, _| crate::update::handover::announce_ready());
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

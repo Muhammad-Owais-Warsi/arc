@@ -117,6 +117,13 @@ fn notice(updater: &Updater, cx: &App) -> Option<Notice> {
             action: Some(Box::new(ShowWhatsNew)),
             can_dismiss: false,
         },
+        Stage::Restarting(update) => Notice {
+            icon: spinner(),
+            label: "Opening the New Version…",
+            hint: Some(format!("Update to Version: {}", update.version)),
+            action: None,
+            can_dismiss: false,
+        },
         Stage::Installing(update) => Notice {
             icon: spinner(),
             label: "Installing Arc Update…",

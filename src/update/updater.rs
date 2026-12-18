@@ -6,6 +6,7 @@ use tokio::sync::watch;
 
 use super::feed::{Feed, Update, platform};
 use super::focus;
+use super::handover::{Handover, Progress};
 use super::signature;
 use super::swap;
 use super::version::Version;
@@ -29,6 +30,8 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(20);
 const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 const SHOW_PROGRESS_EVERY: Duration = Duration::from_millis(150);
 const SHOW_UP_TO_DATE_FOR: Duration = Duration::from_secs(4);
+const LOOK_FOR_NEW_WINDOW_EVERY: Duration = Duration::from_millis(100);
+const DID_NOT_START: &str = "The new version of Arc didn't open, so Arc kept the version you had";
 const BUILT_FROM_SOURCE: &str = "Updates are off because this copy of Arc was built from source";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +43,7 @@ pub enum Stage {
     Downloading(Update, f32),
     Ready(Update),
     Installing(Update),
+    Restarting(Update),
     Failed(String),
 }
 
@@ -141,7 +145,10 @@ impl Updater {
 
     fn check(&mut self, reason: Reason, cx: &mut Context<Self>) {
         match self.stage {
-            Stage::Downloading(..) | Stage::Ready(_) | Stage::Installing(_) => return,
+            Stage::Downloading(..)
+            | Stage::Ready(_)
+            | Stage::Installing(_)
+            | Stage::Restarting(_) => return,
             Stage::Checking => {
                 if self.reason != Reason::Asked {
                     self.reason = reason;
@@ -257,23 +264,51 @@ impl Updater {
         };
         self.stage = Stage::Installing(update.clone());
         cx.notify();
-        let installed = cx.background_spawn(async move { install(&update) });
+        let installed = cx.background_spawn({
+            let update = update.clone();
+            async move { install(&update) }
+        });
         cx.spawn(async move |this, cx| {
-            let installed = installed.await;
-            let _ = this.update(cx, |this, cx| match installed {
-                Ok(program) => {
-                    focus::let_next_version_come_forward();
-                    cx.set_restart_path(program);
-                    cx.restart();
-                }
-                Err(reason) => {
-                    this.stage = Stage::Failed(reason);
-                    this.is_dismissed = false;
-                    cx.notify();
-                }
+            let started = installed.await.and_then(|program| {
+                focus::let_next_version_come_forward();
+                Handover::start(&program).map_err(|err| {
+                    let _ = swap::undo(&program);
+                    format!("Couldn't open the new version: {err}")
+                })
             });
+            let mut handover = match started {
+                Ok(handover) => handover,
+                Err(reason) => return this.update(cx, |this, cx| this.fail(reason, cx)).ok(),
+            };
+            this.update(cx, |this, cx| {
+                this.stage = Stage::Restarting(update);
+                cx.notify();
+            })
+            .ok()?;
+            loop {
+                cx.background_executor().timer(LOOK_FOR_NEW_WINDOW_EVERY).await;
+                match handover.progress() {
+                    Progress::Starting => continue,
+                    Progress::Ready => {
+                        cx.update(|cx| cx.quit());
+                        return Some(());
+                    }
+                    Progress::Exited => {
+                        if let Ok(program) = std::env::current_exe() {
+                            let _ = swap::undo(&program);
+                        }
+                        return this.update(cx, |this, cx| this.fail(DID_NOT_START.into(), cx)).ok();
+                    }
+                }
+            }
         })
         .detach();
+    }
+
+    fn fail(&mut self, reason: String, cx: &mut Context<Self>) {
+        self.stage = Stage::Failed(reason);
+        self.is_dismissed = false;
+        cx.notify();
     }
 
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
@@ -289,18 +324,31 @@ fn clear_finished_update(current: Version) -> bool {
     };
     let was_replaced = swap::was_replaced(&program);
     let _ = swap::clear_previous(&program);
+    let _ = swap::clear_staged(&program);
     was_replaced
 }
 
 fn install(update: &Update) -> Result<PathBuf, String> {
-    let fresh = update_file(update.version);
-    if !matches_checksum(&fresh, &update.package.sha256) {
-        return Err("The downloaded update is damaged".into());
-    }
     let program = std::env::current_exe().map_err(|err| err.to_string())?;
-    swap::replace(&program, &fresh)
-        .map_err(|err| format!("Couldn't replace the old version: {err}"))?;
+    let checksum = &update.package.sha256;
+    if !matches_checksum(&swap::staged(&program), checksum) {
+        let fresh = update_file(update.version);
+        if !matches_checksum(&fresh, checksum) {
+            return Err("The downloaded update is damaged".into());
+        }
+        swap::stage(&program, &fresh)
+            .map_err(|err| format!("Couldn't prepare the new version: {err}"))?;
+    }
+    swap::replace(&program).map_err(|err| format!("Couldn't replace the old version: {err}"))?;
     Ok(program)
+}
+
+fn prepare(file: &std::path::Path) -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|err| err.to_string())?;
+    let staged = swap::stage(&program, file)
+        .map_err(|err| format!("Couldn't prepare the new version: {err}"))?;
+    super::handover::check_run(&staged);
+    Ok(())
 }
 
 pub fn feed_link() -> Option<String> {
@@ -370,7 +418,7 @@ async fn fetch_update(update: Update, report: watch::Sender<f32>) -> Result<(), 
         move || matches_checksum(&file, &checksum)
     });
     if is_downloaded.await.unwrap_or(false) {
-        return Ok(());
+        return prepare_in_background(file).await;
     }
     let _ = tokio::fs::remove_dir_all(updates_folder()).await;
     tokio::fs::create_dir_all(updates_folder())
@@ -390,5 +438,12 @@ async fn fetch_update(update: Update, report: watch::Sender<f32>) -> Result<(), 
     }
     tokio::fs::rename(&partial, &file)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?;
+    prepare_in_background(file).await
+}
+
+async fn prepare_in_background(file: PathBuf) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || prepare(&file))
+        .await
+        .map_err(|err| err.to_string())?
 }

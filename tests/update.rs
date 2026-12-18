@@ -4,6 +4,8 @@
 mod update {
     #[path = "../src/update/feed.rs"]
     pub mod feed;
+    #[path = "../src/update/handover.rs"]
+    pub mod handover;
     #[path = "../src/update/signature.rs"]
     pub mod signature;
     #[path = "../src/update/swap.rs"]
@@ -19,6 +21,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use update::feed::Feed;
+use update::handover;
 use update::swap;
 use update::version::Version;
 
@@ -111,8 +114,11 @@ fn swapping_keeps_the_old_program_until_it_is_cleared() {
     let (program, fresh) = (folder.join("arc.exe"), folder.join("fresh.exe"));
     fs::write(&program, "old").unwrap();
     fs::write(&fresh, "new").unwrap();
-    swap::replace(&program, &fresh).unwrap();
+    swap::stage(&program, &fresh).unwrap();
+    assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+    swap::replace(&program).unwrap();
     assert_eq!(fs::read_to_string(&program).unwrap(), "new");
+    assert!(!swap::staged(&program).exists());
     assert_eq!(fs::read_to_string(folder.join("arc.exe.old")).unwrap(), "old");
     swap::clear_previous(&program).unwrap();
     swap::clear_previous(&program).unwrap();
@@ -125,9 +131,58 @@ fn a_failed_swap_leaves_the_program_alone() {
     let folder = folder("failed-swap");
     let program = folder.join("arc.exe");
     fs::write(&program, "old").unwrap();
-    assert!(swap::replace(&program, &folder.join("missing.exe")).is_err());
+    assert!(swap::replace(&program).is_err());
     assert_eq!(fs::read_to_string(&program).unwrap(), "old");
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_version_that_will_not_open_is_swapped_back() {
+    let folder = folder("undo-swap");
+    let (program, fresh) = (folder.join("arc.exe"), folder.join("fresh.exe"));
+    fs::write(&program, "old").unwrap();
+    fs::write(&fresh, "new").unwrap();
+    swap::stage(&program, &fresh).unwrap();
+    swap::replace(&program).unwrap();
+    swap::undo(&program).unwrap();
+    assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+    assert!(!swap::was_replaced(&program));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn nothing_is_undone_without_an_old_version() {
+    let folder = folder("no-undo");
+    let program = folder.join("arc.exe");
+    fs::write(&program, "current").unwrap();
+    assert!(swap::undo(&program).is_err());
+    assert_eq!(fs::read_to_string(&program).unwrap(), "current");
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_staged_version_can_be_cleared() {
+    let folder = folder("clear-staged");
+    let (program, fresh) = (folder.join("arc.exe"), folder.join("fresh.exe"));
+    fs::write(&program, "old").unwrap();
+    fs::write(&fresh, "new").unwrap();
+    swap::stage(&program, &fresh).unwrap();
+    swap::clear_staged(&program).unwrap();
+    swap::clear_staged(&program).unwrap();
+    assert!(!swap::staged(&program).exists());
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_new_version_finds_where_to_say_it_is_ready() {
+    let args = |list: &[&str]| list.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+    assert_eq!(
+        handover::ready_file(args(&["arc", "--arc-ready-file", "ready-1"])),
+        Some(PathBuf::from("ready-1"))
+    );
+    assert_eq!(handover::ready_file(args(&["arc"])), None);
+    assert_eq!(handover::ready_file(args(&["arc", "--arc-ready-file"])), None);
+    assert_eq!(handover::ready_file(args(&["--arc-ready-file", "x"])), None);
 }
 
 #[test]

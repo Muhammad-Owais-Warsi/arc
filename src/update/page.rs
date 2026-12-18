@@ -48,7 +48,9 @@ impl WhatsNewPage {
             Stage::Ready(update) => {
                 format!("Arc {} is ready to install. You have {current}.", update.version)
             }
-            Stage::Installing(update) => format!("Installing Arc {}.", update.version),
+            Stage::Installing(update) | Stage::Restarting(update) => {
+                format!("Installing Arc {}.", update.version)
+            }
             Stage::Resting | Stage::Checking | Stage::UpToDate | Stage::Failed(_) => {
                 format!("You have Arc {current}.")
             }
@@ -66,7 +68,7 @@ impl WhatsNewPage {
                         .update(cx, |updater, cx| updater.fetch_available(cx));
                 }))
                 .into_any_element(),
-            Stage::Installing(_) => Spinner::new().small().into_any_element(),
+            Stage::Installing(_) | Stage::Restarting(_) => Spinner::new().small().into_any_element(),
             Stage::Downloading(_, percent) => div()
                 .flex_none()
                 .w(PROGRESS_WIDTH)
