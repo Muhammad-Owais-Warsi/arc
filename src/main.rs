@@ -1196,6 +1196,7 @@ fn main() {
                     ApiClient::register_global_actions(&view, window, cx);
                     ApiClient::ask_before_closing(&view, window, cx);
                     crate::update::Updater::start(cx);
+                    window.activate_window();
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )

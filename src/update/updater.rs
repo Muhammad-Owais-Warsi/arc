@@ -5,6 +5,7 @@ use gpui_kit::*;
 use tokio::sync::watch;
 
 use super::feed::{Feed, Update, platform};
+use super::focus;
 use super::signature;
 use super::swap;
 use super::version::Version;
@@ -261,6 +262,7 @@ impl Updater {
             let installed = installed.await;
             let _ = this.update(cx, |this, cx| match installed {
                 Ok(program) => {
+                    focus::let_next_version_come_forward();
                     cx.set_restart_path(program);
                     cx.restart();
                 }
