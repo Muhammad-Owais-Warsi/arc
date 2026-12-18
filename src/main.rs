@@ -42,7 +42,7 @@ use crate::actions::arc::{
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
-    ActivateTab, CloseTab, NewRequestTab, NextTab, PrevTab, ReopenClosedTab,
+    ActivateTab, CloseTab, GoBack, GoForward, NewRequestTab, NextTab, PrevTab, ReopenClosedTab,
 };
 use crate::actions::agent::{AllowAlways, AllowOnce, OpenAgentRegistry, Reject, UseAgent};
 use crate::leaving::Leaving;
@@ -57,6 +57,8 @@ use crate::response::ResponsePanel;
 use crate::settings::{AppSettings, SidebarDock};
 use crate::settings::SettingsWindow;
 use crate::tab_manager::{SavableTab, TabManager, TabManagerEvent};
+use gpui_kit::component::button::Button;
+use crate::ui::GhostButton as _;
 use crate::threads::{ThreadsEvent, ThreadsSidebar};
 use crate::titlebar::{TitleBarEvent, TitleBarView};
 use crate::welcome::welcome::WelcomeScreen;
@@ -210,7 +212,6 @@ impl ApiClient {
     /// Install the strip [+] action. Deferred until the entity exists so
     /// the closure can upgrade a weak handle and route through the tracked
     /// tab helpers (dedup/activate stay correct for +-created tabs).
-    /// (Tab prefix left alone for now — no bar_prefix installed.)
     pub fn install_add_tab(&mut self, cx: &mut Context<Self>) {
         use crate::dock::skin::AddTabAction;
         let weak = cx.weak_entity();
@@ -224,6 +225,27 @@ impl ApiClient {
         });
         self.shell.update(cx, |shell, cx| {
             shell.set_add_tab(Some(action), cx);
+        });
+        self.install_history_arrows(cx);
+    }
+
+    fn install_history_arrows(&mut self, cx: &mut Context<Self>) {
+        let tabs = self.tab_manager.downgrade();
+        let arrows: crate::dock::skin::BarSlotFn = Rc::new(move |_window, cx| {
+            let tabs = tabs.upgrade()?;
+            let back = tabs.read(cx).can_go_back(cx);
+            let forward = tabs.read(cx).can_go_forward(cx);
+            Some(
+                h_flex()
+                    .px_1()
+                    .gap_0p5()
+                    .child(history_arrow("tabs-go-back", IconName::ArrowLeft, "Go Back", &GoBack, back, cx))
+                    .child(history_arrow("tabs-go-forward", IconName::ArrowRight, "Go Forward", &GoForward, forward, cx))
+                    .into_any_element(),
+            )
+        });
+        self.shell.update(cx, |shell, cx| {
+            shell.set_bar_prefix(Some(arrows), cx);
         });
     }
 
@@ -833,6 +855,14 @@ impl ApiClient {
             .update(cx, |tabs, cx| tabs.activate_next_tab(window, cx));
     }
 
+    fn handle_go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager.update(cx, |tabs, cx| tabs.nav_back(window, cx));
+    }
+
+    fn handle_go_forward(&mut self, _: &GoForward, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager.update(cx, |tabs, cx| tabs.nav_forward(window, cx));
+    }
+
     fn handle_prev_tab(
         &mut self,
         _: &PrevTab,
@@ -915,6 +945,8 @@ impl ApiClient {
         global!(ReopenClosedTab, handle_reopen_closed_tab);
         global!(NextTab, handle_next_tab);
         global!(PrevTab, handle_prev_tab);
+        global!(GoBack, handle_go_back);
+        global!(GoForward, handle_go_forward);
         global!(ActivateTab, handle_activate_tab);
         global!(ThemeChange, handle_theme_change);
         global!(ToggleFilePanel, handle_toggle_file_panel);
@@ -1205,4 +1237,21 @@ fn main() {
         })
         .detach();
     });
+}
+
+fn history_arrow(
+    id: &'static str,
+    icon: IconName,
+    label: &'static str,
+    action: &'static dyn Action,
+    enabled: bool,
+    cx: &App,
+) -> Button {
+    Button::new(id)
+        .ghost_on_panel(cx)
+        .xsmall()
+        .icon(icon)
+        .disabled(!enabled)
+        .tooltip_with_action(label, action, None)
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }

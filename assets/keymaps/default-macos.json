@@ -7,6 +7,8 @@
       "cmd-shift-t": "tabs::ReopenClosedTab",
       "ctrl-tab": "tabs::NextTab",
       "ctrl-shift-tab": "tabs::PrevTab",
+      "ctrl--": "tabs::GoBack",
+      "ctrl-shift--": "tabs::GoForward",
       "cmd-1": [
         "tabs::ActivateTab",
         0

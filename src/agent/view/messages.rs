@@ -10,6 +10,7 @@ use crate::agent::panel_model::AgentPanel;
 use crate::agent::thread::{Entry, ToolCall};
 use crate::agent::tool_label::{ToolKind, describe};
 use crate::agent::wire::ToolStatus;
+use crate::theme::UI_FONT;
 use crate::ui::IconName;
 use crate::ui::tokens::alpha;
 
@@ -66,6 +67,7 @@ impl AgentPanel {
                 .px_4()
                 .py_2()
                 .text_sm()
+                .font_family(UI_FONT)
                 .child(TextView::markdown(("agent-message", ix), text.clone()).selectable(true))
                 .into_any_element(),
             Entry::Thought(text) => self.render_thought(ix, text, cx).into_any_element(),
@@ -226,7 +228,7 @@ impl AgentPanel {
             .gap_1p5()
             .child(self.render_row("agent-thought", ix, icon, "Thinking", cx))
             .when(self.is_expanded(ix), |this| {
-                this.child(indented(cx).text_sm().child(
+                this.child(indented(cx).text_sm().font_family(UI_FONT).child(
                     TextView::markdown(("agent-thought-text", ix), text.to_string())
                         .selectable(true),
                 ))

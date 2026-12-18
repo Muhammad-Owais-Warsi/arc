@@ -11,6 +11,8 @@ actions!(
         NextTab,
         PrevTab,
         ReopenClosedTab,
+        GoBack,
+        GoForward,
     ]
 );
 

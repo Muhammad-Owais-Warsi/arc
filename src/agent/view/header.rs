@@ -55,7 +55,7 @@ impl AgentPanel {
                     .min_w_0()
                     .truncate()
                     .text_sm()
-                    .when(untitled, |this| this.text_color(cx.theme().muted_foreground))
+                    .text_color(cx.theme().muted_foreground)
                     .child(title),
             })
             .child(

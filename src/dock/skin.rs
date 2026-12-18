@@ -348,6 +348,9 @@ impl TabGroupRenderer for CleanSkin {
             .enumerate()
             .filter(|(_, p)| p.panel_name(cx) != KEEP_ALIVE_NAME)
             .collect();
+        if visible.is_empty() {
+            return Empty.into_any_element();
+        }
         let selected_pos = visible.iter().position(|(ix, _)| *ix == active);
 
         let mut bar = TabBar::new(SharedString::from(format!("dock-tabbar:{}", node.as_u64())))
@@ -547,6 +550,7 @@ impl TabGroupRenderer for CleanSkin {
         Some(
             div()
                 .size_full()
+                .bg(cx.theme().title_bar)
                 .flex()
                 .items_center()
                 .justify_center()

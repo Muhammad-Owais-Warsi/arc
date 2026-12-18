@@ -7,6 +7,8 @@
       "ctrl-shift-t": "tabs::ReopenClosedTab",
       "ctrl-tab": "tabs::NextTab",
       "ctrl-shift-tab": "tabs::PrevTab",
+      "ctrl-alt--": "tabs::GoBack",
+      "ctrl-alt-shift--": "tabs::GoForward",
       "ctrl-1": [
         "tabs::ActivateTab",
         0

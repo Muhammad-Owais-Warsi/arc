@@ -280,7 +280,7 @@ impl Focusable for EmptyTab {
 impl Render for EmptyTab {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .bg(cx.theme().background)
+            .bg(cx.theme().title_bar)
             .size_full()
             .flex()
             .flex_col()

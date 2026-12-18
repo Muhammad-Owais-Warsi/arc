@@ -219,6 +219,9 @@ impl TabManager {
     // -----------------------------------------------------------------------
 
     fn nav_push(&mut self, panel: PanelId) {
+        if self.tab_nav.get(self.tab_nav_ix) == Some(&panel) {
+            return;
+        }
         if self.tab_nav.last() == Some(&panel) {
             self.tab_nav_ix = self.tab_nav.len().saturating_sub(1);
             return;
@@ -231,6 +234,19 @@ impl TabManager {
     fn drop_nav_panel(&mut self, panel: PanelId) {
         self.tab_nav.retain(|pid| *pid != panel);
         self.tab_nav_ix = self.tab_nav_ix.min(self.tab_nav.len().saturating_sub(1));
+    }
+
+    pub fn can_go_back(&self, cx: &App) -> bool {
+        self.tab_nav[..self.tab_nav_ix.min(self.tab_nav.len())]
+            .iter()
+            .any(|panel| self.panel_alive(*panel, cx))
+    }
+
+    pub fn can_go_forward(&self, cx: &App) -> bool {
+        self.tab_nav
+            .iter()
+            .skip(self.tab_nav_ix + 1)
+            .any(|panel| self.panel_alive(*panel, cx))
     }
 
     pub fn nav_back(&mut self, window: &mut Window, cx: &mut App) {
@@ -1126,6 +1142,9 @@ impl TabManager {
         let area = self.dock_area(cx);
         cx.subscribe(&area, |this: &mut Self, _, event: &DockEvent, cx| {
             if matches!(event, DockEvent::LayoutChanged) {
+                if let Some(panel) = this.active_center_panel(cx) {
+                    this.nav_push(panel);
+                }
                 this.sync_response_aux(cx);
                 cx.notify();
             }
