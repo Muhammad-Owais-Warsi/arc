@@ -21,7 +21,7 @@ s=R("page.html")
 release=json.loads(R("release.json"))
 for k,v in dict(VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
  BIG_ARC=big("arc",None,inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
- BIG_STRESS=big("stress","stress-charts","A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
+ BIG_STRESS=big("stress",None,"A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
 import re
 def coming_soon(page):
