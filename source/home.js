@@ -28,7 +28,7 @@ matchMedia('(min-width:801px)').addEventListener('change',e=>e.matches&&menu.clo
 const pal=$('pal'),q=$('palq'),ls=$('palls'),mac=/Mac OS/.test(navigator.userAgent);
 $('askkeys').textContent=mac?'⌘ + Shift + P':'Ctrl + Shift + P';
 const mode=m=>()=>document.querySelector(`.sw [data-mode=${m}]`).click();
-const go=h=>()=>{location.hash=h};
+const go=h=>()=>arcReach(h.replace(/^#/,''));
 const away=u=>()=>{location.href=u};
 const copyMark=async()=>{try{const t=await(await fetch('brand/arc-mark-blue.svg')).text();await navigator.clipboard.writeText(t);return 'Copied the mark'}catch{return 'Copy failed'}};
 const groups=()=>[['Switch theme',[[`Turn ${isDark()?'light':'dark'} mode on`,mode(isDark()?'light':'dark')],["Follow the system's settings",mode('auto')]]],
@@ -52,3 +52,13 @@ ls.onmousemove=e=>{const o=e.target.closest('[role=option]');if(o&&o.dataset.n!=
 ls.onclick=e=>{const o=e.target.closest('[role=option]');if(o)run(+o.dataset.n)};
 pal.onclick=e=>{if(e.target===pal)hide()};
 }
+{const $=i=>document.getElementById(i),repo='https://api.github.com/repos/Muhammad-Owais-Warsi/arc';
+const ease=t=>1-Math.pow(1-t,3),spell=n=>Math.round(n).toLocaleString('en-US');
+const roll=(el,to,last=0)=>{const start=performance.now(),length=1400;const step=now=>{const t=Math.min((now-start)/length,1);el.textContent=typeof to==='number'?spell(to*ease(t)):to.replace(/\d+$/,d=>Math.round(+d*ease(t)));if(t<1)requestAnimationFrame(step)};requestAnimationFrame(step)};
+const values={},seen=new Promise(go=>new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();go()}},{threshold:.4}).observe(document.querySelector('.stats')));
+const show=(id,value)=>seen.then(()=>roll($(id),value));
+const fill=async()=>{const [info,people,release]=await Promise.all([fetch(repo),fetch(repo+'/contributors?per_page=1&anon=1'),fetch(repo+'/releases/latest')]);
+if(info.ok){const r=await info.json();show('stars',r.stargazers_count);show('forks',r.forks_count)}
+if(people.ok){const last=/page=(\d+)>; rel="last"/.exec(people.headers.get('link')||'');show('people',last?+last[1]:(await people.json()).length)}
+if(release.ok)show('latest',(await release.json()).tag_name.replace(/^v/,''))};
+if($('stars')){for(const id of ['stars','forks','people'])$(id).textContent='0';$('latest').textContent='0.0.0';fill().catch(()=>{})}}

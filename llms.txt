@@ -7,20 +7,15 @@ Source code: https://github.com/Muhammad-Owais-Warsi/arc
 
 ## Agents
 
-Works with the agents you already use. Pick one, install it inside Arc and start a chat. It uses its own account, and Arc keeps no copy of your login.
+Works with the agents you already use. Pick one, install it inside Arc and start a chat. It works with the same requests, folders and environments you do, and Arc stands between it and anything that matters.
 
 Agents it works with: Claude Agent, Codex, GitHub Copilot, Gemini CLI, OpenCode, Cursor, goose, Qwen Code, Cline, Mistral Vibe.
 
-## Requests and agent safety
-
-You stay in charge of every request. The agent works with the same requests, folders and environments you do. Arc stands between it and anything that matters.
+## Agent safety
 
 - **It asks before it acts**: Sending anything that can change data, reaching a new host, saving and deleting all wait for your yes.
 - **You can watch it work**: Edits appear live in your tabs and stay unsaved until you save them.
 - **Secrets stay hidden**: Agents see variable names like {{token}}, and Arc masks the passwords and tokens it recognises.
-- **Every part of a request**: Params, headers, sign-in and the body, from JSON to a form with files.
-- **cURL in, code out**: Paste a cURL command to fill in a request, then copy it out as code.
-- **Environments that switch**: Keep local and production values apart and swap them in one step.
 
 ## Stress tests
 
@@ -29,6 +24,21 @@ See where your server slows down. Arc sends the requests from your computer and 
 - **Pick the pace**: Set how many requests a second, and for how long.
 - **Read every result**: Sort them, find the slowest and open the ones that failed.
 - **Let your agent run it**: It asks first, then reads the results and tells you what happened.
+
+## Features
+
+Everything a request needs. The rest of Arc, one line each.
+
+- **Code out**: Copy any request as cURL, fetch, axios, Python or Rust.
+- **cURL in**: Paste a cURL command and the request fills itself in.
+- **Sign-in**: Bearer tokens and Basic, set once per request.
+- **Bodies**: JSON with formatting, or a form with files.
+- **Environments**: Variables like {{token}}, switched in one step.
+- **Plain files**: Workspaces are folders on your computer. No account, no cloud.
+- **Saved threads**: Every agent chat is kept, so you can pick it up later.
+- **Themes**: One, Ayu and Gruvbox, in light and dark.
+- **Keyboard first**: Every action has a shortcut, and you can change them.
+- **Updates itself**: Signed updates that ask before Arc restarts.
 
 ## Download
 

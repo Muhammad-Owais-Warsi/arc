@@ -79,8 +79,9 @@ def build(page, script):
     lines = [f"# {title.split(':')[0]}", "", f"> {summary}", ""]
     lines += [f"Website: {SITE_URL}", f"Source code: {REPO}", ""]
     lines += section("Agents", found.get("agents", []), [f"Agents it works with: {', '.join(agents)}."])
-    lines += section("Requests and agent safety", found.get("features", []), safety)
+    lines += ["## Agent safety", ""] + safety + [""]
     lines += section("Stress tests", found.get("stress", []))
+    lines += section("Features", found.get("features", []))
     lines += ["## Download", ""]
     lines += [f"- [{platform(name)}]({link})" for link, name in dict.fromkeys(downloads)]
     if linux:

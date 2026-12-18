@@ -8,7 +8,12 @@ $('cols').onclick=async e=>{const b=e.target.closest('button');if(!b)return;cons
 $('kit').onclick=e=>{const f=e.target.closest('button')?.dataset.f;if(!f)return;const a=document.createElement('a');a.href=`brand/${f}`;a.download=f;a.click();$('saved').textContent=`Downloading ${f}`};
 const pages=['download','brand','licenses'];
 const show=()=>{const on=pages.find(p=>location.hash==='#'+p);pages.forEach(p=>$(p).hidden=p!==on);$('home').hidden=!!on;if(on)scrollTo(0,0);else if(location.hash.length>1)document.getElementById(location.hash.slice(1))?.scrollIntoView()};
-addEventListener('hashchange',show);if(pages.includes(location.hash.slice(1)))show();
+const loose=()=>{const id=location.hash.slice(1);if(!id||pages.includes(id))return show();history.replaceState(null,'',location.pathname+location.search);reach(id)};
+addEventListener('hashchange',loose);if(pages.includes(location.hash.slice(1)))show();
+const reach=id=>{if(pages.includes(id)){location.hash=id;return}if(location.hash)history.pushState(null,'',location.pathname+location.search);show();const to=id==='top'?null:$(id);to?to.scrollIntoView():scrollTo(0,0);dispatchEvent(new Event('hashchange'))};
+window.arcReach=reach;addEventListener('popstate',show);
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();reach(a.getAttribute('href').slice(1))});
+if(location.hash&&!pages.includes(location.hash.slice(1)))addEventListener('load',loose)
 const el=(t,s)=>{const e=document.createElement(t);e.textContent=s;return e};
 const row=([name,version,parts])=>{const li=document.createElement('li'),of=document.createElement('span');parts.forEach(([t,href],i)=>{const e=href?el('a',t):document.createTextNode(t);if(href){e.href=href;e.className='lk'}const p=parts[i-1]?.[0];if(i&&t!==')'&&p!=='(')of.append(' ');of.append(e)});li.append(el('b',name),el('span',version),of);return{li,name:name.toLowerCase(),license:parts.map(p=>p[0]).join(' ').toLowerCase()}};
 fetch('licenses.json').then(r=>{if(!r.ok)throw r;return r.json()}).then(d=>{const rows=d.map(row);$('libs').append(...rows.map(r=>r.li));
