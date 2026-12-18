@@ -33,3 +33,5 @@ def coming_soon(page):
     return page
 if not release["released"]: s=coming_soon(s)
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
+from llms import build as llms
+(SITE/"llms.txt").write_text(llms(s,R("home.js")),encoding="utf-8",newline="\n")

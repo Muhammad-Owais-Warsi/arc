@@ -1,0 +1,47 @@
+# Arc
+
+> Arc is an open source desktop app for building and sending API requests, by hand or with your coding agent.
+
+Website: https://muhammad-owais-warsi.github.io/arc/
+Source code: https://github.com/Muhammad-Owais-Warsi/arc
+
+## Agents
+
+Works with the agents you already use. Pick one, install it inside Arc and start a chat. It uses its own account, and Arc keeps no copy of your login.
+
+Agents it works with: Claude Agent, Codex, GitHub Copilot, Gemini CLI, OpenCode, Cursor, goose, Qwen Code, Cline, Mistral Vibe.
+
+## Requests and agent safety
+
+You stay in charge of every request. The agent works with the same requests, folders and environments you do. Arc stands between it and anything that matters.
+
+- **It asks before it acts**: Sending anything that can change data, reaching a new host, saving and deleting all wait for your yes.
+- **You can watch it work**: Edits appear live in your tabs and stay unsaved until you save them.
+- **Secrets stay hidden**: Agents see variable names like {{token}}, and Arc masks the passwords and tokens it recognises.
+- **Every part of a request**: Params, headers, sign-in and the body, from JSON to a form with files.
+- **cURL in, code out**: Paste a cURL command to fill in a request, then copy it out as code.
+- **Environments that switch**: Keep local and production values apart and swap them in one step.
+
+## Stress tests
+
+See where your server slows down. Arc sends the requests from your computer and draws what happens as the answers come in.
+
+- **Pick the pace**: Set how many requests a second, and for how long.
+- **Read every result**: Sort them, find the slowest and open the ones that failed.
+- **Let your agent run it**: It asks first, then reads the results and tells you what happened.
+
+## Download
+
+- [Windows installer](https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/Arc-windows-x64-setup.exe)
+- [macOS app](https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/Arc-macos.dmg)
+- [Linux package](https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/Arc-linux-x64.tar.gz)
+- Linux install command: `curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh`
+- [All releases and changelog](https://github.com/Muhammad-Owais-Warsi/arc/releases)
+
+## More
+
+- [README](https://github.com/Muhammad-Owais-Warsi/arc#readme)
+- [Contributing](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/CONTRIBUTING.md)
+- [Report an issue](https://github.com/Muhammad-Owais-Warsi/arc/issues)
+- [License: Apache 2.0](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/LICENSE)
+- [Brand kit](https://muhammad-owais-warsi.github.io/arc/#brand)

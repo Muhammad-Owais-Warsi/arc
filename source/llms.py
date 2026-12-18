@@ -1,0 +1,93 @@
+import html
+import json
+import re
+from html.parser import HTMLParser
+
+SITE_URL = "https://muhammad-owais-warsi.github.io/arc/"
+REPO = "https://github.com/Muhammad-Owais-Warsi/arc"
+PLATFORMS = {".exe": "Windows installer", ".dmg": "macOS app", ".tar.gz": "Linux package"}
+
+
+class Sections(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.section, self.tag, self.found = None, None, {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id") and (tag == "section" or (tag == "div" and "hidden" in attrs)):
+            self.section = attrs["id"]
+            self.found.setdefault(self.section, [])
+        if tag in ("h2", "h3", "p") and self.section and "tag" not in (attrs.get("class") or "").split():
+            self.tag = tag
+            self.found[self.section].append([tag, ""])
+
+    def handle_endtag(self, tag):
+        if tag == self.tag:
+            self.tag = None
+
+    def handle_data(self, data):
+        if self.tag and self.section:
+            self.found[self.section][-1][1] += data
+
+
+def tidy(text):
+    return re.sub(r"\s+", " ", text.replace("↗", "")).strip()
+
+
+def pairs(blocks):
+    blocks = [(tag, tidy(text)) for tag, text in blocks if tidy(text)]
+    lead = [text for tag, text in blocks if tag == "h2"][:1]
+    rows, heading = [], None
+    for tag, text in blocks:
+        if tag == "h3":
+            heading = text
+        elif tag == "p" and heading:
+            rows.append(f"- **{heading}**: {text}")
+            heading = None
+    return lead, [text for tag, text in blocks if tag == "p"][:1], rows
+
+
+def js_list(script, name):
+    found = re.search(rf"(?:const {name}=|\$\('{name}'\)\.innerHTML=)(\[.*?\])(?:;|\.map)", script)
+    return json.loads(found.group(1).replace("'", '"')) if found else []
+
+
+def platform(name):
+    return next((label for ending, label in PLATFORMS.items() if name.endswith(ending)), name)
+
+
+def section(title, blocks, extra=()):
+    lead, intro, rows = pairs(blocks)
+    lines = [f"## {title}", ""]
+    if lead:
+        lines.append(f"{lead[0]}. {intro[0]}" if intro else lead[0])
+        lines.append("")
+    return [line for line in lines + list(extra) + rows] + [""]
+
+
+def build(page, script):
+    found = Sections()
+    found.feed(page)
+    found = found.found
+    title = tidy(html.unescape(re.search(r"<title>(.*?)</title>", page).group(1)))
+    summary = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
+    agents = js_list(script, "n")
+    safety = [f"- **{name}**: {text}" for name, text in js_list(script, "parts")]
+    downloads = re.findall(r'href="(https://github\.com/[^"]+/releases/latest/download/([^"]+))"', page)
+    linux = re.search(r'<code id="curl">([^<]*)</code>', page)
+    lines = [f"# {title.split(':')[0]}", "", f"> {summary}", ""]
+    lines += [f"Website: {SITE_URL}", f"Source code: {REPO}", ""]
+    lines += section("Agents", found.get("agents", []), [f"Agents it works with: {', '.join(agents)}."])
+    lines += section("Requests and agent safety", found.get("features", []), safety)
+    lines += section("Stress tests", found.get("stress", []))
+    lines += ["## Download", ""]
+    lines += [f"- [{platform(name)}]({link})" for link, name in dict.fromkeys(downloads)]
+    if linux:
+        lines.append(f"- Linux install command: `{html.unescape(linux.group(1))}`")
+    lines += [f"- [All releases and changelog]({REPO}/releases)", ""]
+    lines += ["## More", ""]
+    lines += [f"- [README]({REPO}#readme)", f"- [Contributing]({REPO}/blob/master/CONTRIBUTING.md)"]
+    lines += [f"- [Report an issue]({REPO}/issues)", f"- [License: Apache 2.0]({REPO}/blob/master/LICENSE)"]
+    lines += [f"- [Brand kit]({SITE_URL}#brand)", ""]
+    return "\n".join(lines)
