@@ -16,8 +16,11 @@ if($('released'))showRelease().catch(()=>{});
 const mark=()=>document.querySelectorAll('nav a[href="#brand"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 addEventListener('hashchange',mark);mark();
 const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dark'),name=()=>$('flip').textContent=`Turn Dark Mode ${isDark()?'Off':'On'}`;
-const shut=()=>{if(!menu.open||menu.classList.contains('out'))return;menu.classList.add('out');menu.addEventListener('animationend',()=>{menu.classList.remove('out');menu.close()},{once:true})};
-$('more').onclick=()=>{name();menu.showModal()};$('shut').onclick=shut;
+const fold=(d,ms)=>{if(!d.open||d.classList.contains('out'))return;d.classList.add('out');d.timer=setTimeout(()=>d.close(),ms)};
+const unfold=d=>{clearTimeout(d.timer);d.classList.remove('out');d.showModal()};
+const settle=d=>d.addEventListener('close',()=>{clearTimeout(d.timer);d.classList.remove('out')});
+const shut=()=>fold(menu,220);settle(menu);
+$('more').onclick=()=>{name();unfold(menu)};$('shut').onclick=shut;
 menu.oncancel=e=>{e.preventDefault();shut()};
 menu.onclick=e=>{if(e.target===menu||e.target.closest('a'))shut()};
 $('flip').onclick=async()=>{document.querySelector(`.sw [data-mode=${isDark()?'light':'dark'}]`).click();await null;name()};
@@ -32,7 +35,7 @@ const groups=()=>[['Switch theme',[[`Turn ${isDark()?'light':'dark'} mode on`,mo
 ['Arc brand',[['Copy mark as SVG',copyMark],['View brand kit',go('#brand')]]],
 ['Navigation',[['Home',go('#top')],['Download',go('#download')],['Features',go('#features')],['Stress tests',go('#stress')],['Agents',go('#agents')],['Credits',go('#credits')],['Dependency licenses',go('#licenses')],['GitHub',away('https://github.com/Muhammad-Owais-Warsi/arc'),1],['Report an issue',away('https://github.com/Muhammad-Owais-Warsi/arc/issues'),1]]]];
 let shown=[],at=0;
-const hide=()=>{if(!pal.open||pal.classList.contains('out'))return;pal.classList.add('out');pal.addEventListener('animationend',()=>{pal.classList.remove('out');pal.close()},{once:true})};
+const hide=()=>fold(pal,120);settle(pal);
 pal.oncancel=e=>{e.preventDefault();hide()};
 const draw=()=>{const f=q.value.trim().toLowerCase();shown=[];ls.textContent='';
 for(const[h,rows]of groups()){const hit=rows.filter(([t])=>t.toLowerCase().includes(f));if(!hit.length)continue;const li=document.createElement('li');li.className='h';li.textContent=h;li.setAttribute('role','presentation');ls.append(li);
@@ -40,7 +43,7 @@ for(const[t,run,out]of hit){const o=document.createElement('li');o.setAttribute(
 if(!shown.length){const li=document.createElement('li');li.className='none';li.textContent='Nothing matches';ls.append(li)}at=0;sel()};
 const sel=()=>{ls.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected',o.dataset.n==at));const o=$('po'+at);if(o){o.scrollIntoView({block:'nearest'});q.setAttribute('aria-activedescendant',o.id)}};
 const run=async n=>{const r=shown[n];if(!r)return;const said=await r();if(said){$('palsay').textContent=said;setTimeout(()=>{$('palsay').textContent='';hide()},900)}else hide()};
-const open=()=>{if(pal.open)return hide();q.value='';$('palsay').textContent='';draw();pal.showModal();q.focus()};
+const open=()=>{if(pal.open)return hide();q.value='';$('palsay').textContent='';draw();unfold(pal);q.focus()};
 $('ask').onclick=open;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='p'){e.preventDefault();if(menu.open)menu.close();open()}},true);
 q.oninput=draw;
