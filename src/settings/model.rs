@@ -52,7 +52,7 @@ pub struct FontSettings {
 impl Default for FontSettings {
     fn default() -> Self {
         Self {
-            family: crate::theme::MONO_FONT.into(),
+            family: crate::theme::UI_FONT.into(),
             buffer_family: crate::theme::MONO_FONT.into(),
             size: 18.0,
             buffer_size: 16.0,

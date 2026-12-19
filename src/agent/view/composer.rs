@@ -26,7 +26,6 @@ const WORKSPACE_LABEL: &str = "Requests & Folders";
 const PICKER_WIDTH: Rems = rems(20.);
 const PICKER_HEIGHT: Rems = rems(24.);
 const PICKER_LABEL_WIDTH: Rems = rems(11.);
-const PICKER_LABEL_SIZE: Rems = rems(0.75);
 const SUGGESTIONS_WIDTH: Rems = rems(18.);
 const SUGGESTIONS_HEIGHT: Rems = rems(18.);
 const ROOMY_PICKERS: usize = 2;
@@ -333,7 +332,7 @@ impl AgentPanel {
                 h_flex()
                     .min_w_0()
                     .gap_1()
-                    .text_size(PICKER_LABEL_SIZE)
+                    .text_xs()
                     .text_color(color)
                     .children(option.title().map(|title| {
                         div()

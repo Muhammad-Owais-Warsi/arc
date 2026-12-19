@@ -2,6 +2,7 @@ use super::actions::{
     CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
     StressTestPlayground, TrashItem,
 };
+use super::moving::{self, Refusal};
 use crate::actions::arc::{CopyAsCode, CopyAsCurl};
 use crate::fs;
 use crate::id::next_id;
@@ -57,14 +58,6 @@ pub enum FilePanelEvent {
 }
 
 #[derive(Clone)]
-pub struct Workspace {
-    pub name: String,
-    pub path: String,
-    pub nodes: Rc<HashMap<usize, Node>>,
-    pub root_id: Vec<usize>,
-}
-
-#[derive(Clone)]
 pub struct Node {
     pub id: usize,
     pub path: String,
@@ -100,6 +93,9 @@ pub struct FilePanel {
     focus: FocusHandle,
     tree: Entity<TreeState>,
     expanded: HashSet<String>,
+    drop_target: Option<usize>,
+    claimed_at: Option<Point<Pixels>>,
+    opening: Option<Task<()>>,
 }
 
 /// Owned clone of the bits `view.rs` needs to render a frame.
@@ -199,6 +195,9 @@ impl FilePanel {
             focus: cx.focus_handle(),
             tree,
             expanded: HashSet::new(),
+            drop_target: None,
+            claimed_at: None,
+            opening: None,
         }
     }
 
@@ -523,7 +522,7 @@ impl FilePanel {
     pub fn handle_delete_item(
         &mut self,
         _: &DeleteItem,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.is_naming() {
@@ -532,6 +531,23 @@ impl FilePanel {
         let Some(node_id) = self.active_node_id else {
             return;
         };
+        let Some(name) = self.nodes.get(&node_id).map(|n| n.name.clone()) else {
+            return;
+        };
+        let panel = cx.entity().downgrade();
+        crate::ui::confirm(
+            window,
+            cx,
+            format!("Delete \"{name}\" permanently?"),
+            "It won't go to the Trash, and this can't be undone.",
+            "Delete",
+            move |_, cx| {
+                let _ = panel.update(cx, |panel, cx| panel.delete_node(node_id, cx));
+            },
+        );
+    }
+
+    fn delete_node(&mut self, node_id: usize, cx: &mut Context<Self>) {
         let Some(path) = self.nodes.get(&node_id).map(|n| n.path.clone()) else {
             return;
         };
@@ -682,13 +698,6 @@ impl FilePanel {
             None => return,
         };
 
-        let mut ws = Workspace {
-            name: self.name.clone(),
-            path: self.path.clone(),
-            nodes: self.nodes.clone(),
-            root_id: self.root_id.clone(),
-        };
-
         match pending {
             PendingAction::CreateFile { parent_id, input } => {
                 let name = input.read(cx).value().trim().to_string();
@@ -751,70 +760,28 @@ impl FilePanel {
             }
 
             PendingAction::Rename { node_id, input } => {
-                let new_name = input.read(cx).value().trim().to_string();
-
-                if new_name.is_empty() {
+                let typed = input.read(cx).value().trim().to_string();
+                if typed.is_empty() {
                     self.rebuild_tree(cx);
                     return cx.notify();
                 }
-
-                let Some(old_path) = ws.nodes.get(&node_id).map(|node| node.path.clone()) else {
-                    self.rebuild_tree(cx);
-                    return;
-                };
-                let is_file = ws.nodes.get(&node_id).map(|n| n.is_file).unwrap_or(true);
-
-                // Request files live on disk with a .json suffix: normalize so
-                // "y" and "y.json" resolve to the same target. Folders keep
-                // the typed name verbatim.
-                let (display_name, disk_name) = if is_file {
-                    let stem = new_name.strip_suffix(".json").unwrap_or(&new_name);
-                    (stem.to_string(), format!("{stem}.json"))
-                } else {
-                    (new_name.clone(), new_name.clone())
-                };
-                let new_path = format!(
-                    "{}/{}",
-                    Path::new(&old_path)
-                        .parent()
-                        .map(|path| path.to_string_lossy())
-                        .unwrap_or_default(),
-                    disk_name
-                );
-
-                // Never silently overwrite: a rename onto an existing path
-                // keeps the row open with an inline error instead.
-                if new_path != old_path && Path::new(&new_path).exists() {
-                    self.pending_error = Some(format!(
-                        "File or directory '{display_name}' already exists at location. Please choose a different name."
-                    ));
-                    self.pending_action = Some(PendingAction::Rename { node_id, input });
-                    self.rebuild_tree(cx);
-                    return cx.notify();
-                }
-
-                match fs::request::rename(&old_path, &new_path) {
-                    Ok(_) => {
-                        if let Some(node) = Rc::make_mut(&mut ws.nodes).get_mut(&node_id) {
-                            node.name = display_name.clone();
-                            node.path = new_path.clone();
-                        }
-                        self.pending_error = None;
-
-                        cx.emit(FilePanelEvent::FileRenamed {
-                            node_id,
-                            new_name: display_name,
-                            new_path,
-                        });
-                    }
+                match self.rename_node(node_id, &typed, cx) {
+                    Ok(()) => self.pending_error = None,
                     Err(err) => {
-                        self.pending_error = Some(format!("Failed to rename: {err}"));
+                        let is_file = self.nodes.get(&node_id).is_some_and(|n| n.is_file);
+                        let (shown, _) = moving::disk_name(&typed, is_file);
+                        self.pending_error = Some(
+                            if err.kind() == std::io::ErrorKind::AlreadyExists {
+                                format!(
+                                    "File or directory '{shown}' already exists at location. Please choose a different name."
+                                )
+                            } else {
+                                format!("Failed to rename: {err}")
+                            },
+                        );
                         self.pending_action = Some(PendingAction::Rename { node_id, input });
-                        cx.notify();
                     }
                 }
-
-                self.nodes = ws.nodes;
                 self.rebuild_tree(cx);
                 cx.notify();
             }
@@ -894,6 +861,205 @@ impl FilePanel {
         cx.write_to_clipboard(ClipboardItem::new_string(rel));
     }
 
+    pub fn root(&self) -> Option<usize> {
+        self.root_id.first().copied()
+    }
+
+    fn parent_of(&self, node_id: usize) -> Option<usize> {
+        self.nodes
+            .values()
+            .find(|node| node.children.contains(&node_id))
+            .map(|node| node.id)
+    }
+
+    pub fn move_node(
+        &mut self,
+        node_id: usize,
+        folder_id: usize,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<bool> {
+        if self.root() == Some(node_id) {
+            return Err(std::io::Error::other("The workspace folder itself cannot be moved"));
+        }
+        let folder = match self.nodes.get(&folder_id) {
+            Some(folder) if !folder.is_file => PathBuf::from(&folder.path),
+            _ => return Err(std::io::Error::other("Requests can only go into a folder")),
+        };
+        let from = PathBuf::from(self.node_path(node_id)?);
+        match moving::refusal(&from, &folder) {
+            Some(Refusal::AlreadyThere) => return Ok(false),
+            Some(Refusal::IntoItself) => {
+                return Err(std::io::Error::other("A folder cannot go inside itself"));
+            }
+            None => {}
+        }
+        let to = moving::destination(&from, &folder);
+        if to.exists() {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        fs::request::rename(&from.to_string_lossy(), &to.to_string_lossy())?;
+        self.relocate(node_id, &from, &to, cx);
+        self.reparent(node_id, folder_id);
+        self.expanded.insert(folder_id.to_string());
+        self.active_node_id = Some(node_id);
+        self.rebuild_tree(cx);
+        cx.notify();
+        Ok(true)
+    }
+
+    pub fn rename_node(
+        &mut self,
+        node_id: usize,
+        typed: &str,
+        cx: &mut Context<Self>,
+    ) -> std::io::Result<()> {
+        if self.root() == Some(node_id) {
+            return Err(std::io::Error::other("The workspace folder cannot be renamed here"));
+        }
+        let is_file = self.nodes.get(&node_id).is_some_and(|node| node.is_file);
+        let (shown, on_disk) = moving::disk_name(typed, is_file);
+        let from = PathBuf::from(self.node_path(node_id)?);
+        let to = moving::renamed_path(&from, &on_disk);
+        if to == from {
+            return Ok(());
+        }
+        if to.exists() && !same_entry_ignoring_case(&from, &to) {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        fs::request::rename(&from.to_string_lossy(), &to.to_string_lossy())?;
+        if let Some(node) = Rc::make_mut(&mut self.nodes).get_mut(&node_id) {
+            node.name = shown;
+        }
+        self.relocate(node_id, &from, &to, cx);
+        if let Some(parent) = self.parent_of(node_id) {
+            self.reparent(node_id, parent);
+        }
+        self.rebuild_tree(cx);
+        cx.notify();
+        Ok(())
+    }
+
+    fn relocate(&mut self, node_id: usize, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        let mut pending = vec![node_id];
+        let nodes = Rc::make_mut(&mut self.nodes);
+        while let Some(id) = pending.pop() {
+            let Some(node) = nodes.get_mut(&id) else {
+                continue;
+            };
+            if let Some(path) = moving::moved_path(Path::new(&node.path), from, to) {
+                node.path = path.to_string_lossy().into_owned();
+            }
+            pending.extend(node.children.iter().copied());
+            if node.is_file {
+                cx.emit(FilePanelEvent::FileRenamed {
+                    node_id: id,
+                    new_name: node.name.clone(),
+                    new_path: node.path.clone(),
+                });
+            }
+        }
+    }
+
+    fn reparent(&mut self, node_id: usize, folder_id: usize) {
+        let nodes = Rc::make_mut(&mut self.nodes);
+        for node in nodes.values_mut() {
+            node.children.retain(|&child| child != node_id);
+        }
+        Self::insert_child_sorted(nodes, folder_id, node_id);
+    }
+
+    pub fn drop_folder_for(&self, node_id: usize) -> Option<usize> {
+        match self.nodes.get(&node_id) {
+            Some(node) if !node.is_file => Some(node_id),
+            Some(_) => self.parent_of(node_id),
+            None => None,
+        }
+    }
+
+    pub fn drop_target(&self) -> Option<usize> {
+        self.drop_target
+    }
+
+    pub fn aim_drop(
+        &mut self,
+        hovered: usize,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.claimed_at = Some(at);
+        let target = self.drop_folder_for(hovered);
+        if self.drop_target == target {
+            return;
+        }
+        self.drop_target = target;
+        self.opening = None;
+        let closed_folder = target == Some(hovered)
+            && !self.expanded.contains(&hovered.to_string());
+        if closed_folder {
+            self.opening = Some(cx.spawn_in(window, async move |panel, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(500))
+                    .await;
+                let _ = panel.update(cx, |panel, cx| {
+                    if panel.drop_target == Some(hovered) {
+                        panel.expanded.insert(hovered.to_string());
+                        panel.rebuild_tree(cx);
+                        cx.notify();
+                    }
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    pub fn aim_drop_at_background(
+        &mut self,
+        at: Point<Pixels>,
+        inside: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let target = if !inside {
+            None
+        } else if self.claimed_at == Some(at) {
+            return;
+        } else {
+            self.root()
+        };
+        if self.drop_target != target {
+            self.drop_target = target;
+            self.opening = None;
+            cx.notify();
+        }
+    }
+
+    pub fn drop_onto(&mut self, dragged: usize, onto: Option<usize>, cx: &mut Context<Self>) {
+        self.drop_target = None;
+        self.claimed_at = None;
+        self.opening = None;
+        let folder = match onto {
+            Some(node) => self.drop_folder_for(node),
+            None => self.root(),
+        };
+        let Some(folder) = folder else {
+            return cx.notify();
+        };
+        let name = self
+            .nodes
+            .get(&dragged)
+            .map(|node| node.name.clone())
+            .unwrap_or_default();
+        if let Err(err) = self.move_node(dragged, folder, cx) {
+            let reason = if err.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("\"{name}\" already exists in that folder")
+            } else {
+                err.to_string()
+            };
+            crate::toast::ToastRoot::show(cx, crate::toast::ToastVariant::Error, reason.into());
+        }
+        cx.notify();
+    }
+
     fn folder_target(&self) -> Option<usize> {
         let id = self.active_node_id?;
         match self.nodes.get(&id) {
@@ -906,4 +1072,8 @@ impl FilePanel {
             None => None,
         }
     }
+}
+
+fn same_entry_ignoring_case(from: &Path, to: &Path) -> bool {
+    from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
 }

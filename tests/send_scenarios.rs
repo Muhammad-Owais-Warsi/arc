@@ -1,8 +1,8 @@
 #[path = "."]
 mod auth {
-    #[path = "../src/auth/auth_type.rs"]
-    pub mod auth_type;
-    pub use auth_type::AuthType;
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
 }
 
 #[path = "."]
@@ -37,7 +37,7 @@ mod http {
 #[path = "support/mock_server.rs"]
 mod mock_server;
 
-use fs::request::{Auth, Body, FormField, KeyValue, RequestFileContent};
+use fs::request::{Body, FormField, KeyValue, RequestFileContent};
 use http::client::HttpClient;
 use http::request::HttpRequest;
 use mock_server::MockServer;
@@ -58,7 +58,7 @@ fn request_for(url: &str, body: Body) -> RequestFileContent {
         method: "POST".into(),
         params: vec![],
         headers: vec![],
-        auth: Auth::default(),
+        auth: auth::Credentials::None,
         body,
     }
 }
@@ -235,10 +235,7 @@ fn headers_query_params_and_bearer_auth_all_arrive() {
         value: "abc123".into(),
         active: true,
     }];
-    content.auth = Auth {
-        auth_type: auth::AuthType::Bearer,
-        username: String::new(),
-        password: String::new(),
+    content.auth = auth::Credentials::Bearer {
         token: "secret-token".into(),
     };
 
@@ -447,7 +444,7 @@ fn a_multipart_request_with_a_file_survives_save_and_reload() {
         method: "POST".into(),
         params: vec![],
         headers: vec![],
-        auth: Auth::default(),
+        auth: auth::Credentials::None,
         body: Body {
             body_type: "Multipart".into(),
             body: String::new(),
@@ -489,4 +486,50 @@ fn a_damaged_request_file_is_an_error_not_a_blank_request() {
     let result = fs::request::read(&path);
     std::fs::remove_file(&path).unwrap();
     assert!(result.is_err());
+}
+
+#[test]
+fn basic_auth_with_only_a_username_is_sent() {
+    let server = MockServer::start();
+    let mut content = request_for(
+        &server.url,
+        Body {
+            body_type: "Text".into(),
+            body: String::new(),
+            form: vec![],
+        },
+    );
+    content.auth = auth::Credentials::Basic {
+        username: "sk_test_key".into(),
+        password: String::new(),
+    };
+
+    send(&HttpRequest::from_file_content(&content)).unwrap();
+
+    assert_eq!(server.next_request().header("authorization"), "Basic c2tfdGVzdF9rZXk6");
+}
+
+#[test]
+fn a_header_typed_by_hand_wins_over_the_auth_tab() {
+    let server = MockServer::start();
+    let mut content = request_for(
+        &server.url,
+        Body {
+            body_type: "Text".into(),
+            body: String::new(),
+            form: vec![],
+        },
+    );
+    content.auth = auth::Credentials::Bearer {
+        token: "from-auth-tab".into(),
+    };
+    content.headers = vec![KeyValue {
+        key: "Authorization".into(),
+        value: "Bearer typed".into(),
+        active: true,
+    }];
+
+    send(&HttpRequest::from_file_content(&content)).unwrap();
+
+    assert_eq!(server.next_request().header("authorization"), "Bearer typed");
 }

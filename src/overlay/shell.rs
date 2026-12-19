@@ -7,6 +7,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{IntoElement, MouseButton, MouseDownEvent};
 use gpui_kit::*;
 
+use crate::ui::surface::FloatingSurface;
+
 #[derive(Clone, Copy, Default)]
 pub enum OverlayPosition {
     #[default]
@@ -138,11 +140,7 @@ impl OverlayRoot {
                         div()
                             .w(request.width)
                             .occlude()
-                            .bg(cx.theme().popover)
-                            .border_1()
-                            .border_color(cx.theme().border)
-                            .rounded_lg()
-                            .shadow_lg()
+                            .modal_surface(cx)
                             .p_0()
                             .key_context("Dialog")
                             .on_action(|_: &Cancel, window, cx| {

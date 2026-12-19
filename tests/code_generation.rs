@@ -1,8 +1,8 @@
 #[path = "."]
 mod auth {
-    #[path = "../src/auth/auth_type.rs"]
-    pub mod auth_type;
-    pub use auth_type::AuthType;
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
 }
 
 #[path = "."]
@@ -31,7 +31,6 @@ mod http {
     #[path = "../src/http/response.rs"]
     pub mod response;
     pub use request::HttpRequest;
-    pub use response::AuthPayload;
 }
 
 #[path = "."]
@@ -44,7 +43,7 @@ mod code_gen {
 }
 
 use code_gen::model::CodeScreen;
-use fs::request::{Auth, Body, FormField, RequestFileContent};
+use fs::request::{Body, FormField, RequestFileContent};
 use http::HttpRequest;
 
 fn field(key: &str, value: &str, file: bool) -> FormField {
@@ -63,7 +62,7 @@ fn generated(body: Body) -> (String, String, String, String, String) {
         method: "POST".into(),
         params: vec![],
         headers: vec![],
-        auth: Auth::default(),
+        auth: auth::Credentials::None,
         body,
     };
     let out = CodeScreen::generate_all(&HttpRequest::from_file_content(&content));
@@ -167,4 +166,44 @@ fn no_language_leaks_a_stale_raw_body_into_a_form_request() {
     ] {
         assert!(!code.contains("left"), "{name} leaked the stale body:\n{code}");
     }
+}
+
+fn with_auth(auth: auth::Credentials) -> Vec<String> {
+    let content = RequestFileContent {
+        name: "gen".into(),
+        url: "https://api.example.com/me".into(),
+        method: "GET".into(),
+        auth,
+        ..Default::default()
+    };
+    CodeScreen::generate_all(&HttpRequest::from_file_content(&content))
+}
+
+#[test]
+fn every_language_sends_a_bearer_token_once() {
+    let out = with_auth(auth::Credentials::Bearer { token: "tok".into() });
+    for code in &out[..4] {
+        assert_eq!(code.matches("Bearer tok").count(), 1, "{code}");
+    }
+    assert!(out[4].contains(".bearer_auth(\"tok\")"));
+}
+
+#[test]
+fn every_language_sends_basic_auth_once() {
+    let out = with_auth(auth::Credentials::Basic {
+        username: "user".into(),
+        password: "pass".into(),
+    });
+    assert!(out[0].contains("-u \"user:pass\""));
+    assert_eq!(out[1].matches("btoa(\"user:pass\")").count(), 1);
+    assert!(out[2].contains("username: \"user\""));
+    assert!(!out[2].contains("btoa"), "axios should not also send a header");
+    assert!(out[3].contains("auth=(\"user\", \"pass\")"));
+    assert!(out[4].contains(".basic_auth(\"user\", Some(\"pass\"))"));
+}
+
+#[test]
+fn empty_auth_adds_nothing_to_the_code() {
+    let out = with_auth(auth::Credentials::Bearer { token: String::new() });
+    assert!(out.iter().all(|code| !code.contains("Bearer") && !code.contains("bearer_auth")));
 }

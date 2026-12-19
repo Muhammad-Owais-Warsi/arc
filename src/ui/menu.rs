@@ -2,19 +2,21 @@ use std::rc::Rc;
 
 use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::popover::{Popover, PopoverState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, ThemeStyled, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{GhostButton, external_mark};
 use super::icons::IconName;
+use super::shortcut::{Keys, shortcut_text};
+use super::surface::FloatingSurface;
+use crate::theme::UI_FONT;
 use super::tokens::Tokens;
 
 const KEY_CONTEXT: &str = "PopupMenu";
 const TALLEST: f32 = 0.7;
-const MIN_WIDTH: Rems = rems(11.25);
+const MIN_WIDTH: Pixels = px(200.);
 const ROW_HEIGHT: Rems = rems(1.4375);
 const HEADING_HEIGHT: Rems = rems(1.5);
 const HEADING_WIDTH: Rems = rems(20.);
@@ -69,6 +71,11 @@ impl MenuItem {
         });
         item.shortcut = Some(action);
         item
+    }
+
+    pub fn shortcut(mut self, action: Box<dyn Action>) -> Self {
+        self.shortcut = Some(action);
+        self
     }
 
     pub fn link(label: impl Into<SharedString>, url: &'static str) -> Self {
@@ -232,6 +239,31 @@ impl Menu {
         cx.emit(DismissEvent);
     }
 
+    fn shortcut_for(&self, action: &dyn Action, window: &Window) -> Option<String> {
+        let binding = match (self.shortcut_context, &self.returns_to) {
+            (Some(context), _) => KeyContext::parse(context).ok().and_then(|context| {
+                window.highest_precedence_binding_for_action_in_context(action, context)
+            }),
+            (None, Some(focus)) => window.highest_precedence_binding_for_action_in(action, focus),
+            (None, None) => window.highest_precedence_binding_for_action(action),
+        }?;
+        let chord: Vec<Keys> = binding
+            .keystrokes()
+            .iter()
+            .map(|keystroke| {
+                let held = keystroke.modifiers();
+                Keys {
+                    control: held.control,
+                    alt: held.alt,
+                    shift: held.shift,
+                    platform: held.platform,
+                    key: keystroke.key().to_string(),
+                }
+            })
+            .collect();
+        Some(shortcut_text(&chord, cfg!(target_os = "macos")))
+    }
+
     fn render_item(
         &self,
         ix: usize,
@@ -243,10 +275,7 @@ impl Menu {
         let shortcut = item
             .shortcut
             .as_ref()
-            .and_then(|action| {
-                Kbd::binding_for_action(action.as_ref(), self.shortcut_context, window)
-            })
-            .map(|shortcut| shortcut.appearance(false));
+            .and_then(|action| self.shortcut_for(action.as_ref(), window));
         h_flex()
             .id(ix)
             .flex_none()
@@ -329,7 +358,8 @@ impl Render for Menu {
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.close(window, cx)))
             .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close(window, cx)))
-            .popover_style(cx)
+            .floating_surface(cx)
+            .font_family(UI_FONT)
             .occlude()
             .min_w(MIN_WIDTH)
             .p_1()

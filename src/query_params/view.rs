@@ -44,6 +44,7 @@ impl Render for QueryParams {
                         Button::new(format!("del-qp-{i}"))
                             .ghost_on_panel(cx)
                             .small()
+                            .size(crate::ui::metrics::button::size())
                             .tooltip("Delete")
                             .icon(IconName::Trash)
                             .on_click(cx.listener(move |this: &mut Self, _, _window, cx| {

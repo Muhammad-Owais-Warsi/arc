@@ -2,10 +2,11 @@ use gpui_kit::component::input::Enter;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::command::CommandState;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, IndexPath, Sizable, ThemeStyled, h_flex,
+    ActiveTheme, Disableable, Icon, IndexPath, Sizable, h_flex,
 };
 use gpui_kit::*;
 
+use super::surface::FloatingSurface;
 use super::{GhostButton, IconName};
 
 const LINE_HEIGHT: Rems = rems(1.2);
@@ -24,7 +25,7 @@ pub fn picker_panel(
 ) -> Div {
     let state = state.clone();
     picker_rows(picker)
-        .popover_style(cx)
+        .floating_surface(cx)
         .overflow_hidden()
         .capture_action(move |_: &Enter, window, cx| {
             let nothing_to_pick = state.read(cx).matched_count() == 0;
@@ -87,7 +88,7 @@ pub fn picker_add_button(
             h_flex()
                 .w_full()
                 .gap_2()
-                .child(Icon::new(IconName::Plus).size_4())
+                .child(Icon::new(IconName::Plus).small())
                 .child(div().flex_1().min_w_0().truncate().child(label)),
         )
 }

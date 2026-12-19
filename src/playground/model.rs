@@ -15,7 +15,7 @@ use crate::body::{Body, BodyEvent};
 use crate::curl::curl::CurlRequest;
 use crate::dock::tabs::Playground;
 use crate::fs;
-use crate::fs::request::{Auth as AuthContent, Body as BodyContent, KeyValue, RequestFileContent};
+use crate::fs::request::{Body as BodyContent, KeyValue, RequestFileContent};
 use crate::headers::{Headers, HeadersEvent};
 use crate::query_params::{QueryParams, QueryParamsEvent};
 use crate::response::ResponsePanel;
@@ -46,6 +46,7 @@ pub enum RequestPlaygroundEvent {
     MethodChanged(String),
     ResponsePanelOpened,
     CopyAsCode,
+    StressTest,
     NameNeeded,
 }
 
@@ -242,6 +243,14 @@ impl RequestPlayground {
         self.path.clone()
     }
 
+    pub fn name(&self) -> String {
+        self.tab_name.clone()
+    }
+
+    pub fn stress_test(&mut self, cx: &mut Context<Self>) {
+        cx.emit(RequestPlaygroundEvent::StressTest);
+    }
+
     pub fn mark_dirty(&mut self, status: bool) {
         self.dirty = status
     }
@@ -344,7 +353,6 @@ impl RequestPlayground {
     }
 
     pub fn current_content(&self, cx: &App) -> RequestFileContent {
-        let (auth_type, username, password, token) = self.auth.read(cx).credentials(cx);
         RequestFileContent {
             name: self.snapshot.name.clone(),
             url: self.url.read(cx).value().to_string(),
@@ -363,12 +371,7 @@ impl RequestPlayground {
                 .into_iter()
                 .map(|(key, value, active)| KeyValue { key, value, active })
                 .collect(),
-            auth: AuthContent {
-                auth_type,
-                username,
-                password,
-                token,
-            },
+            auth: self.auth.read(cx).credentials(cx),
             body: BodyContent {
                 body_type: self.body.read(cx).body_type(cx),
                 body: self.body.read(cx).value(cx),

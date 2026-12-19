@@ -16,12 +16,10 @@ use crate::file_panel::FilePanel;
 use crate::fs::first_run;
 use crate::tab_manager::actions::NewRequestTab;
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::{GhostButton, IconName};
+use crate::ui::{FormControl, GhostButton, IconName};
 
 const COLUMN_WIDTH: Rems = rems(32.);
-const TAGLINE_TEXT: Rems = rems(0.7);
 const LOGO_SIZE: Rems = rems(3.25);
-const ROW_HEIGHT: Rems = rems(1.75);
 const WORKSPACE_LIMIT: usize = 5;
 const AGENT_PITCH: &str = "Connect an agent and watch it open, edit and send requests in your \
                            own tabs. It asks before saving, deleting, or sending anything that can \
@@ -133,7 +131,7 @@ pub(super) fn render_brand(cx: &App) -> Div {
                 .child(div().text_base().child("Welcome to Arc"))
                 .child(
                     div()
-                        .text_size(TAGLINE_TEXT)
+                        .text_xs()
                         .italic()
                         .text_color(cx.theme().muted_foreground)
                         .child("The API client your agent can drive"),
@@ -173,9 +171,8 @@ fn render_entry(entry: Entry, window: &Window, cx: &App) -> impl IntoElement {
     } = entry;
     Button::new(label.clone())
         .ghost_on_panel(cx)
-        .small()
+        .form_control()
         .w_full()
-        .h(ROW_HEIGHT)
         .px_1()
         .child(
             h_flex()
@@ -229,9 +226,8 @@ fn render_agent_card(window: &Window, cx: &App) -> impl IntoElement {
         .child(
             Button::new("welcome-agent")
                 .outline()
-                .small()
+                .form_control()
                 .w_full()
-                .h(ROW_HEIGHT)
                 .child(
                     h_flex()
                         .gap_2()
@@ -295,9 +291,8 @@ impl WelcomeScreen {
             .child(
                 Button::new("return-to-onboarding")
                     .ghost_on_panel(cx)
-                    .small()
+                    .form_control()
                     .w_full()
-                    .h(ROW_HEIGHT)
                     .child(div().text_xs().child("Return to Onboarding"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.return_to_onboarding(window, cx);

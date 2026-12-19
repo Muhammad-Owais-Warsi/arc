@@ -1,3 +1,11 @@
+#[path = "."]
+#[allow(dead_code)]
+mod auth {
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::Scheme;
+}
+
 #[path = "../src/agent/wire.rs"]
 mod wire;
 #[path = "../src/agent/attachment.rs"]

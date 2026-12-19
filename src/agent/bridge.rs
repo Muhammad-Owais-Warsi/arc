@@ -13,8 +13,11 @@ use super::redact::{HIDDEN, Mask, request_for_agent, restore};
 use super::report;
 use super::stress_tests;
 use super::tool_server::{ToolInvocation, ToolOutcome};
-use super::tools::{self, AuthEdit, BodyEdit, CreateFolder, CreateRequest, EditRequest, Field, ToolRequest};
-use crate::auth::AuthType;
+use super::tools::{
+    self, AuthEdit, BodyEdit, CreateFolder, CreateRequest, EditRequest, Field, MoveItem, RenameItem,
+    ToolRequest,
+};
+use crate::auth::Credentials;
 use crate::curl::curl::CurlRequest;
 use crate::env::save_report;
 use crate::fs;
@@ -115,6 +118,12 @@ async fn run(
         ToolRequest::SaveRequest(target) => save_request(panel, target.path, cx).await,
         ToolRequest::DeleteRequest(target) => delete_request(panel, target.path, cx).await,
         ToolRequest::DeleteFolder(target) => delete_folder(panel, target.path, cx).await,
+        ToolRequest::MoveItem(item) => {
+            on_panel(panel, cx, |panel, _, cx| panel.move_item(item, cx))
+        }
+        ToolRequest::RenameItem(item) => {
+            on_panel(panel, cx, |panel, _, cx| panel.rename_item(item, cx))
+        }
         ToolRequest::EditRequest(edit) => edit_request(panel, edit, cx).await,
         ToolRequest::SendRequest(target) => send_request(panel, target.path, cx).await,
         ToolRequest::ReadResponse(read) => on_panel(panel, cx, |panel, window, cx| {
@@ -248,15 +257,10 @@ fn rows(edited: Vec<Field>, current: &[KeyValue]) -> Vec<KeyValue> {
         .collect()
 }
 
-fn credentials(mut auth: AuthEdit, current: &RequestFileContent) -> Value {
-    restore(&mut auth.password, Some(&current.auth.password));
-    restore(&mut auth.token, Some(&current.auth.token));
-    json!({
-        "auth_type": auth.auth_type.as_str(),
-        "username": auth.username,
-        "password": auth.password,
-        "token": auth.token,
-    })
+fn credentials(mut auth: AuthEdit, current: &RequestFileContent) -> Credentials {
+    restore(&mut auth.password, Some(current.auth.password()));
+    restore(&mut auth.token, Some(current.auth.token()));
+    auth.auth_type.with(auth.username, auth.password, auth.token)
 }
 
 pub(super) async fn confirm(
@@ -479,15 +483,12 @@ fn read_response(playground: &Entity<RequestPlayground>, offset: usize, cx: &App
 }
 
 pub(super) fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
-    let username = fs::env::interpolate(&content.auth.username);
-    let password = fs::env::interpolate(&content.auth.password);
+    let auth = content.auth.resolved(fs::env::interpolate);
     let mut masks = report::variable_masks();
-    masks.extend(match content.auth.auth_type {
-        AuthType::None => None,
-        AuthType::Bearer => Mask::literal(&fs::env::interpolate(&content.auth.token)),
-        AuthType::Basic => Mask::literal(&password),
-    });
-    masks.extend(Mask::basic(&username, &password));
+    masks.extend(Mask::literal(auth.secret()));
+    if let Credentials::Basic { username, password } = &auth {
+        masks.extend(Mask::basic(username, password));
+    }
     masks.extend(
         content
             .headers
@@ -662,6 +663,45 @@ impl AgentPanel {
             .map_err(|err| err.to_string())
     }
 
+    fn locate_item(&self, path: &str, cx: &App) -> Result<usize, String> {
+        let wanted = path.trim_matches('/');
+        if wanted.is_empty() {
+            return Err("Pass a request or folder inside the workspace, not the workspace itself".into());
+        }
+        self.locate_file(wanted, cx)
+            .or_else(|_| self.locate_folder(Some(wanted), cx))
+            .map_err(|_| format!("There is no request or folder at {wanted}"))
+    }
+
+    fn move_item(&mut self, item: MoveItem, cx: &mut Context<Self>) -> Reply {
+        let id = self.locate_item(&item.path, cx)?;
+        let folder = self.locate_folder(item.folder.as_deref(), cx)?;
+        let place = match item.folder.as_deref().map(|folder| folder.trim_matches('/')) {
+            None | Some("") => "the workspace root".to_string(),
+            Some(folder) => folder.to_string(),
+        };
+        let moved = self
+            .file_panel()
+            .clone()
+            .update(cx, |files, cx| files.move_node(id, folder, cx))
+            .map_err(|err| refusal(err, &item.path, &place))?;
+        Ok(if moved {
+            format!("Moved {} into {place}", item.path)
+        } else {
+            format!("{} is already in {place}", item.path)
+        })
+    }
+
+    fn rename_item(&mut self, item: RenameItem, cx: &mut Context<Self>) -> Reply {
+        let id = self.locate_item(&item.path, cx)?;
+        let name = plain_name(item.name.trim())?;
+        self.file_panel()
+            .clone()
+            .update(cx, |files, cx| files.rename_node(id, &name, cx))
+            .map(|()| format!("Renamed {} to {name}", item.path))
+            .map_err(|err| refusal(err, &name, "that folder"))
+    }
+
     fn locate_folder(&self, path: Option<&str>, cx: &App) -> Result<usize, String> {
         let snapshot = self.file_panel().read(cx).snapshot();
         match path.map(|path| path.trim_matches('/')) {
@@ -716,6 +756,14 @@ impl AgentPanel {
             "variables": fs::env::active_var_names(),
         });
         Ok(switched.to_string())
+    }
+}
+
+fn refusal(err: std::io::Error, name: &str, place: &str) -> String {
+    if err.kind() == std::io::ErrorKind::AlreadyExists {
+        format!("Something called {name} already exists in {place}")
+    } else {
+        err.to_string()
     }
 }
 

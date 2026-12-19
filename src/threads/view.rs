@@ -12,14 +12,13 @@ use crate::ui::metrics::tab;
 use crate::ui::tokens::Tokens;
 use crate::ui::{IconName, bottom_bar, bottom_bar_group};
 
-const SEARCH_HEIGHT: Pixels = px(32.);
 const WINDOW_CONTROLS_WIDTH: Pixels = px(72.);
 
 impl ThreadsSidebar {
     fn render_search(&self, cx: &App) -> impl IntoElement {
         h_flex()
             .flex_none()
-            .h(SEARCH_HEIGHT)
+            .h(tab::height())
             .when(cfg!(target_os = "macos"), |this| {
                 this.pl(WINDOW_CONTROLS_WIDTH)
             })
@@ -55,7 +54,7 @@ impl ThreadsSidebar {
         h_flex()
             .flex_none()
             .min_h(tab::height())
-            .pl_2p5()
+            .pl_2()
             .pr_1()
             .gap_2()
             .border_color(cx.theme().border)

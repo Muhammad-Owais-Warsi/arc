@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
@@ -123,14 +124,14 @@ impl Render for NamePrompt {
                     .child(
                         Button::new("name-cancel")
                             .ghost_on_panel(cx)
-                            .form_control()
+                            .small()
                             .label("Cancel")
                             .on_click(|_, window, cx| OverlayRoot::hide(cx, window, true)),
                     )
                     .child(
                         Button::new("name-confirm")
                             .primary()
-                            .form_control()
+                            .small()
                             .label(self.question.confirm_label)
                             .on_click(cx.listener(|this, _, window, cx| this.confirm(window, cx))),
                     ),

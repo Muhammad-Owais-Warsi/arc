@@ -52,8 +52,12 @@ pub mod button {
         rems(HEIGHT_DEFAULT / text::UI_BASE)
     }
 
+    pub fn bare_size() -> Rems {
+        rems(HEIGHT_NONE / text::UI_BASE)
+    }
+
     pub fn spacing() -> Rems {
-        rems(0.3125)
+        rems(GAP / text::UI_BASE)
     }
 }
 

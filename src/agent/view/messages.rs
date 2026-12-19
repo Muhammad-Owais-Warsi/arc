@@ -10,13 +10,11 @@ use crate::agent::panel_model::AgentPanel;
 use crate::agent::thread::{Entry, ToolCall};
 use crate::agent::tool_label::{ToolKind, describe};
 use crate::agent::wire::ToolStatus;
-use crate::theme::UI_FONT;
 use crate::ui::IconName;
 use crate::ui::tokens::alpha;
 
 const DETAIL_HEIGHT: Rems = rems(16.);
 const PICTURE_HEIGHT: Rems = rems(8.);
-const LABEL_SIZE: Rems = rems(0.8125);
 const SHOW_SECONDS_AFTER: u64 = 10;
 
 impl AgentPanel {
@@ -53,7 +51,7 @@ impl AgentPanel {
                     div()
                         .px_4()
                         .py_2()
-                        .text_size(LABEL_SIZE)
+                        .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child("Loading thread…"),
                 )
@@ -67,7 +65,6 @@ impl AgentPanel {
                 .px_4()
                 .py_2()
                 .text_sm()
-                .font_family(UI_FONT)
                 .child(TextView::markdown(("agent-message", ix), text.clone()).selectable(true))
                 .into_any_element(),
             Entry::Thought(text) => self.render_thought(ix, text, cx).into_any_element(),
@@ -203,7 +200,7 @@ impl AgentPanel {
             .w_full()
             .gap_2()
             .cursor_pointer()
-            .text_size(LABEL_SIZE)
+            .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(icon)
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -228,7 +225,7 @@ impl AgentPanel {
             .gap_1p5()
             .child(self.render_row("agent-thought", ix, icon, "Thinking", cx))
             .when(self.is_expanded(ix), |this| {
-                this.child(indented(cx).text_sm().font_family(UI_FONT).child(
+                this.child(indented(cx).text_sm().child(
                     TextView::markdown(("agent-thought-text", ix), text.to_string())
                         .selectable(true),
                 ))
@@ -298,7 +295,7 @@ impl AgentPanel {
             .px_4()
             .py_2()
             .gap_2()
-            .text_size(LABEL_SIZE)
+            .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(working_dots(self.frame(), cx))
             .children(label)

@@ -40,6 +40,7 @@ impl Render for EnvPlayground {
                                 .icon(IconName::SquarePen)
                                 .ghost_on_panel(cx)
                                 .small()
+                                .size(crate::ui::metrics::button::size())
                                 .tooltip("Rename")
                                 .on_click(cx.listener(|this, _, _window, cx| {
                                     this.enable_editing(cx);
@@ -52,6 +53,7 @@ impl Render for EnvPlayground {
                                 .icon(IconName::Check)
                                 .ghost_on_panel(cx)
                                 .small()
+                                .size(crate::ui::metrics::button::size())
                                 .tooltip("Confirm")
                                 .on_click(cx.listener(|this, _, _window, cx| {
                                     this.commit_name(cx);
@@ -62,6 +64,7 @@ impl Render for EnvPlayground {
                                 .icon(IconName::X)
                                 .ghost_on_panel(cx)
                                 .small()
+                                .size(crate::ui::metrics::button::size())
                                 .tooltip("Cancel")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.disable_editing(window, cx);
@@ -72,7 +75,7 @@ impl Render for EnvPlayground {
             .child(div().flex_1())
             .child(
                 Button::new("add-var")
-                    .form_control()
+                    .small()
                     .label("Add Variable")
                     .tooltip("Add new variable")
                     .icon(IconName::Plus)
@@ -103,6 +106,7 @@ impl Render for EnvPlayground {
                 .gap_1p5()
                 .child(
                     div()
+                        .text_sm()
                         .text_color(cx.theme().foreground)
                         .child("No variables in this environment"),
                 )
@@ -145,6 +149,7 @@ impl Render for EnvPlayground {
                             Button::new(format!("del-var-{i}"))
                                 .ghost_on_panel(cx)
                                 .small()
+                                .size(crate::ui::metrics::button::size())
                                 .icon(IconName::Trash)
                                 .tooltip("Remove")
                                 .on_click(cx.listener(move |this, _, _window, cx| {

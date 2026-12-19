@@ -18,6 +18,7 @@ impl Render for EnvPanel {
                 .flex()
                 .items_center()
                 .justify_center()
+                .text_sm()
                 .text_color(cx.theme().muted_foreground)
                 .child("No environments")
                 .into_any_element()

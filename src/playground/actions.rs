@@ -6,6 +6,7 @@ actions!(
         CopyURL,
         SaveRequest,
         SendRequest,
+        StressTest,
         CancelRequest,
         FocusUrl,
     ]

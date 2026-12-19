@@ -1,11 +1,4 @@
 #[derive(Clone)]
-pub enum AuthPayload {
-    None,
-    Basic { username: String, password: String },
-    Bearer { token: String },
-}
-
-#[derive(Clone)]
 pub struct ResponseHeaders {
     pub headers: Vec<(String, String)>,
     pub response_size: usize,

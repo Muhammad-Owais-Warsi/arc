@@ -1,3 +1,5 @@
+use crate::auth::Credentials;
+
 pub struct CurlRequest;
 
 impl CurlRequest {
@@ -93,10 +95,10 @@ impl CurlRequest {
         if json_ct {
             Self::upsert_ct(&mut headers, "application/json");
         }
-        let (auth_type, username, password, token) = match (user, bearer) {
-            (Some((u, p)), _) => ("Basic", u, p, String::new()),
-            (_, Some(t)) => ("Bearer", String::new(), String::new(), t),
-            _ => ("None", String::new(), String::new(), String::new()),
+        let auth = match (user, bearer) {
+            (Some((username, password)), _) => Credentials::Basic { username, password },
+            (_, Some(token)) => Credentials::Bearer { token },
+            _ => Credentials::None,
         };
         let kv = |v: Vec<(String, String)>| {
             v.into_iter()
@@ -106,7 +108,7 @@ impl CurlRequest {
         Ok(serde_json::json!({
             "url": url, "method": m.to_uppercase(),
             "params": kv(query), "headers": kv(headers),
-            "auth": {"auth_type": auth_type, "username": username, "password": password, "token": token},
+            "auth": auth,
             "body": {"body_type": if body.trim_start().starts_with('{') {"JSON"} else {"Text"}, "body": body}
         }))
     }

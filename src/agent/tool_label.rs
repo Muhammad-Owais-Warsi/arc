@@ -23,7 +23,7 @@ fn kind_of(name: &str) -> ToolKind {
         "create_request" | "create_folder" => ToolKind::Create,
         "save_request" => ToolKind::Save,
         "delete_request" | "delete_folder" => ToolKind::Delete,
-        "edit_request" => ToolKind::Edit,
+        "edit_request" | "move_item" | "rename_item" => ToolKind::Edit,
         "send_request" | "run_stress_test" => ToolKind::Send,
         "switch_environment" => ToolKind::Switch,
         "install_agent" => ToolKind::Install,

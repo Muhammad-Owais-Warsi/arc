@@ -1,5 +1,5 @@
+use crate::auth::{AUTHORIZATION, Credentials};
 use crate::http::HttpRequest;
-use crate::http::AuthPayload;
 
 use super::model::CodeScreen;
 
@@ -47,6 +47,25 @@ impl CodeScreen {
         format!("{base}{sep}{qs}")
     }
 
+    fn headers(req: &HttpRequest) -> Vec<(String, String)> {
+        let mut headers = req.headers.clone();
+        if let Credentials::Bearer { token } = &req.auth {
+            if req.auth.is_set() {
+                headers.push((AUTHORIZATION.into(), format!("Bearer {token}")));
+            }
+        }
+        headers
+    }
+
+    fn basic(req: &HttpRequest) -> Option<(&str, &str)> {
+        match &req.auth {
+            Credentials::Basic { username, password } if req.auth.is_set() => {
+                Some((username, password))
+            }
+            _ => None,
+        }
+    }
+
     fn is_urlencoded(req: &HttpRequest) -> bool {
         req.body_type == "Form"
     }
@@ -90,24 +109,15 @@ impl CodeScreen {
             req.method,
             Self::esc_dq(&Self::full_url(req))
         )];
-        for (k, v) in &req.headers {
-            parts.push(format!("-H \"{}: {}\"", Self::esc_dq(k), Self::esc_dq(v)));
+        for (k, v) in Self::headers(req) {
+            parts.push(format!("-H \"{}: {}\"", Self::esc_dq(&k), Self::esc_dq(&v)));
         }
-        match &req.auth {
-            AuthPayload::None => {}
-            AuthPayload::Basic { username, password } => {
-                parts.push(format!(
-                    "-u \"{}:{}\"",
-                    Self::esc_dq(username),
-                    Self::esc_dq(password)
-                ));
-            }
-            AuthPayload::Bearer { token } => {
-                parts.push(format!(
-                    "-H \"Authorization: Bearer {}\"",
-                    Self::esc_dq(token)
-                ));
-            }
+        if let Some((username, password)) = Self::basic(req) {
+            parts.push(format!(
+                "-u \"{}:{}\"",
+                Self::esc_dq(username),
+                Self::esc_dq(password)
+            ));
         }
         match req.body_type.as_str() {
             "Form" => {
@@ -139,31 +149,10 @@ impl CodeScreen {
     }
 
     fn fetch_headers(req: &HttpRequest) -> Vec<String> {
-        let mut lines = Vec::new();
-        for (k, v) in &req.headers {
-            lines.push(format!(
-                "    \"{}\": \"{}\",",
-                Self::esc_dq(k),
-                Self::esc_dq(v)
-            ));
-        }
-        match &req.auth {
-            AuthPayload::None => {}
-            AuthPayload::Basic { username, password } => {
-                lines.push(format!(
-                    "    \"Authorization\": \"Basic \" + btoa(\"{}:{}\"),",
-                    Self::esc_dq(username),
-                    Self::esc_dq(password)
-                ));
-            }
-            AuthPayload::Bearer { token } => {
-                lines.push(format!(
-                    "    \"Authorization\": \"Bearer {}\",",
-                    Self::esc_dq(token)
-                ));
-            }
-        }
-        lines
+        Self::headers(req)
+            .iter()
+            .map(|(k, v)| format!("    \"{}\": \"{}\",", Self::esc_dq(k), Self::esc_dq(v)))
+            .collect()
     }
 
     fn to_fetch(req: &HttpRequest) -> String {
@@ -172,7 +161,14 @@ impl CodeScreen {
             Self::esc_dq(&Self::full_url(req)),
             req.method
         );
-        let headers = Self::fetch_headers(req);
+        let mut headers = Self::fetch_headers(req);
+        if let Some((username, password)) = Self::basic(req) {
+            headers.push(format!(
+                "    \"{AUTHORIZATION}\": \"Basic \" + btoa(\"{}:{}\"),",
+                Self::esc_dq(username),
+                Self::esc_dq(password)
+            ));
+        }
         if !headers.is_empty() {
             out.push_str("\n  headers: {\n");
             out.push_str(&headers.join("\n"));
@@ -230,7 +226,7 @@ impl CodeScreen {
             out.push_str(&headers.join("\n"));
             out.push_str("\n  }");
         }
-        if let AuthPayload::Basic { username, password } = &req.auth {
+        if let Some((username, password)) = Self::basic(req) {
             out.push_str(&format!(
                 ",\n  auth: {{\n    username: \"{}\",\n    password: \"{}\",\n  }}",
                 Self::esc_dq(username),
@@ -287,21 +283,16 @@ impl CodeScreen {
             "url = \"{}\"\n",
             Self::esc_dq(&Self::full_url(req))
         ));
-        if req.headers.is_empty() && !matches!(req.auth, AuthPayload::Bearer { .. }) {
+        let headers = Self::headers(req);
+        if headers.is_empty() {
             out.push_str("headers = {}\n");
         } else {
             out.push_str("headers = {\n");
-            for (k, v) in &req.headers {
+            for (k, v) in &headers {
                 out.push_str(&format!(
                     "    \"{}\": \"{}\",\n",
                     Self::esc_dq(k),
                     Self::esc_dq(v)
-                ));
-            }
-            if let AuthPayload::Bearer { token } = &req.auth {
-                out.push_str(&format!(
-                    "    \"Authorization\": \"Bearer {}\",\n",
-                    Self::esc_dq(token)
                 ));
             }
             out.push_str("}\n");
@@ -357,7 +348,7 @@ impl CodeScreen {
                 call.push_str(", data=data");
             }
         }
-        if let AuthPayload::Basic { username, password } = &req.auth {
+        if let Some((username, password)) = Self::basic(req) {
             call.push_str(&format!(
                 ", auth=(\"{}\", \"{}\")",
                 Self::esc_dq(username),
@@ -396,20 +387,17 @@ impl CodeScreen {
             ));
         }
         match &req.auth {
-            AuthPayload::None => {}
-            AuthPayload::Basic { username, password } => {
-                out.push_str(&format!(
-                    "    .basic_auth(\"{}\", Some(\"{}\"))\n",
-                    Self::esc_rust(username),
-                    Self::esc_rust(password)
-                ));
+            Credentials::Bearer { token } if req.auth.is_set() => {
+                out.push_str(&format!("    .bearer_auth(\"{}\")\n", Self::esc_rust(token)));
             }
-            AuthPayload::Bearer { token } => {
-                out.push_str(&format!(
-                    "    .bearer_auth(\"{}\")\n",
-                    Self::esc_rust(token)
-                ));
-            }
+            _ => {}
+        }
+        if let Some((username, password)) = Self::basic(req) {
+            out.push_str(&format!(
+                "    .basic_auth(\"{}\", Some(\"{}\"))\n",
+                Self::esc_rust(username),
+                Self::esc_rust(password)
+            ));
         }
         if Self::is_urlencoded(req) {
             out.push_str("    .form(&[\n");

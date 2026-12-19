@@ -1,3 +1,11 @@
+#[path = "."]
+#[allow(dead_code)]
+mod auth {
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::Scheme;
+}
+
 #[path = "../src/agent/account.rs"]
 mod account;
 #[path = "../src/agent/connection.rs"]
@@ -129,4 +137,33 @@ async fn the_agent_connection_answers_fails_and_closes() {
 fn a_new_tab_needs_no_name_or_folder() {
     assert_eq!(parse("new_tab", json!({})), Ok(ToolRequest::NewTab));
     assert_eq!(describe("arc_new_tab", None).1, "Open a new tab");
+}
+
+#[test]
+fn agents_can_move_and_rename_requests_and_folders() {
+    assert_eq!(
+        parse("move_item", json!({"path": "Users/get", "folder": "Posts"})),
+        Ok(ToolRequest::MoveItem(tools::MoveItem {
+            path: "Users/get".into(),
+            folder: Some("Posts".into()),
+        }))
+    );
+    assert_eq!(
+        parse("move_item", json!({"path": "Users"})),
+        Ok(ToolRequest::MoveItem(tools::MoveItem {
+            path: "Users".into(),
+            folder: None,
+        }))
+    );
+    assert_eq!(
+        parse("rename_item", json!({"path": "Users/get", "name": "list"})),
+        Ok(ToolRequest::RenameItem(tools::RenameItem {
+            path: "Users/get".into(),
+            name: "list".into(),
+        }))
+    );
+    assert!(parse("rename_item", json!({"path": "Users/get"})).is_err());
+    let label = |title: &str, input: Value| describe(title, Some(&input)).1;
+    assert_eq!(label("arc_move_item", json!({"path": "Users/get", "folder": "Posts"})), "Move Users/get");
+    assert_eq!(label("arc_rename_item", json!({"path": "Users", "name": "People"})), "Rename Users");
 }

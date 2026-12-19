@@ -1,41 +1,45 @@
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ColorName, Sizable};
+use gpui_kit::component::{ActiveTheme, ColorName, Sizable};
 use gpui_kit::*;
 
-pub fn method_tag(method: &str) -> impl IntoElement {
+use super::tokens::Tokens;
+
+#[derive(IntoElement)]
+pub struct MethodTag {
+    label: SharedString,
+}
+
+pub fn method_tag(method: &str) -> MethodTag {
+    MethodTag {
+        label: method.to_string().into(),
+    }
+}
+
+fn hue(method: &str) -> ColorName {
     match method {
-        "GET" => Tag::color(ColorName::Green).outline().child("GET").xsmall(),
+        "GET" => ColorName::Green,
+        "POST" => ColorName::Blue,
+        "PUT" => ColorName::Yellow,
+        "PATCH" => ColorName::Orange,
+        "DELETE" => ColorName::Red,
+        "HEAD" => ColorName::Purple,
+        "OPTIONS" => ColorName::Gray,
+        _ => ColorName::Neutral,
+    }
+}
 
-        "POST" => Tag::color(ColorName::Blue).outline().child("POST").xsmall(),
-
-        "PUT" => Tag::color(ColorName::Yellow)
+impl RenderOnce for MethodTag {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = Tokens::of(cx);
+        Tag::color(hue(&self.label))
             .outline()
-            .child("PUT")
-            .xsmall(),
-
-        "PATCH" => Tag::color(ColorName::Orange)
-            .outline()
-            .child("PATCH")
-            .xsmall(),
-
-        "DELETE" => Tag::color(ColorName::Red)
-            .outline()
-            .child("DELETE")
-            .xsmall(),
-
-        "HEAD" => Tag::color(ColorName::Purple)
-            .outline()
-            .child("HEAD")
-            .xsmall(),
-
-        "OPTIONS" => Tag::color(ColorName::Gray)
-            .outline()
-            .child("OPTIONS")
-            .xsmall(),
-
-        _ => Tag::color(ColorName::Neutral)
-            .outline()
-            .child(method.to_string())
-            .xsmall(),
+            .xsmall()
+            .flex_none()
+            .px_1()
+            .py_0()
+            .bg(tokens.element_background)
+            .border_color(tokens.border)
+            .font_family(cx.theme().mono_font_family.clone())
+            .child(self.label)
     }
 }

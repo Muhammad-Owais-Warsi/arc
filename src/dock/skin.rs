@@ -379,7 +379,8 @@ impl TabGroupRenderer for CleanSkin {
                 let panel = (*panel).clone();
                 let button = Button::new(("dock-close", ix))
                         .ghost_on_panel(cx)
-                        .xsmall()
+                        .small()
+                        .size(crate::ui::metrics::button::bare_size())
                         .tooltip("Close Tab")
                         .icon(IconName::Close)
                         .on_click(move |_, window, cx| {
@@ -526,6 +527,7 @@ impl TabGroupRenderer for CleanSkin {
                 Button::new(("dock-add-tab", node.as_u64()))
                     .ghost_on_panel(cx)
                     .small()
+                    .size(crate::ui::metrics::button::size())
                     .icon(IconName::Plus)
                     .tooltip("Add Tab")
                     .on_click(move |_, window, cx| {

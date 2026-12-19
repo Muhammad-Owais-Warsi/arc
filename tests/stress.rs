@@ -2,9 +2,9 @@
 
 #[path = "."]
 mod auth {
-    #[path = "../src/auth/auth_type.rs"]
-    pub mod auth_type;
-    pub use auth_type::AuthType;
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
 }
 
 #[path = "."]

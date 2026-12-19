@@ -7,21 +7,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::atomic;
-use crate::auth::AuthType;
+use crate::auth::Credentials;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
 pub struct KeyValue {
     pub key: String,
     pub value: String,
     pub active: bool,
-}
-
-#[derive(Serialize, Deserialize, Default, PartialEq, Clone)]
-pub struct Auth {
-    pub auth_type: AuthType,
-    pub username: String,
-    pub password: String,
-    pub token: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
@@ -48,8 +40,16 @@ pub struct RequestFileContent {
     pub method: String,
     pub params: Vec<KeyValue>,
     pub headers: Vec<KeyValue>,
-    pub auth: Auth,
+    #[serde(default)]
+    pub auth: Credentials,
     pub body: Body,
+}
+
+pub fn load(path: &Path) -> RequestFileContent {
+    read(path)
+        .ok()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default()
 }
 
 pub fn read(path: &Path) -> io::Result<serde_json::Value> {
@@ -130,12 +130,7 @@ pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
         method: "GET".to_string(),
         params: vec![],
         headers: default_headers,
-        auth: Auth {
-            auth_type: AuthType::None,
-            username: String::new(),
-            password: String::new(),
-            token: String::new(),
-        },
+        auth: Credentials::None,
         body: Body {
             body_type: "JSON".to_string(),
             body: String::new(),

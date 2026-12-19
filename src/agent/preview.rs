@@ -108,21 +108,16 @@ fn used_variables(content: &RequestFileContent) -> BTreeSet<String> {
         .iter()
         .chain(&content.headers)
         .filter(|row| row.active)
-        .flat_map(|row| [&row.key, &row.value]);
+        .flat_map(|row| [row.key.as_str(), row.value.as_str()]);
     let form = content
         .body
         .form
         .iter()
         .filter(|field| field.active)
-        .flat_map(|field| [&field.key, &field.value]);
-    [
-        &content.url,
-        &content.auth.username,
-        &content.auth.password,
-        &content.auth.token,
-        &content.body.body,
-    ]
-    .into_iter()
+        .flat_map(|field| [field.key.as_str(), field.value.as_str()]);
+    [content.url.as_str(), content.body.body.as_str()]
+        .into_iter()
+    .chain(content.auth.texts())
     .chain(rows)
     .chain(form)
     .flat_map(|text| all_variable_spans(text))

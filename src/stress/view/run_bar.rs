@@ -39,12 +39,16 @@ impl StressTesting {
                     .px_4()
                     .py_2()
                     .child(
-                        div().flex_1().min_w(rems(14.)).child(
-                            Input::new(&url)
-                                .small()
-                                .disabled(true)
-                                .prefix(method_tag(&request.method)),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w(rems(14.))
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .child(
+                                Input::new(&url)
+                                    .small()
+                                    .disabled(true)
+                                    .prefix(method_tag(&request.method)),
+                            ),
                     )
                     .child(counter("Per second", self.rate_input(), cx))
                     .child(counter("Seconds", self.seconds_input(), cx))

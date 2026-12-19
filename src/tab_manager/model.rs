@@ -1060,6 +1060,13 @@ impl TabManager {
                     .file_panel
                     .update(cx, |files, _| files.set_node_method(node_id, method)),
                 RequestPlaygroundEvent::CopyAsCode => this.open_code_tab(window, node_id, cx),
+                RequestPlaygroundEvent::StressTest => {
+                    let request = playground.read(cx);
+                    if let Some(path) = request.path() {
+                        let name = request.name();
+                        this.add_stress_test_tab(path, name, window, cx);
+                    }
+                }
                 RequestPlaygroundEvent::NameNeeded => {
                     cx.emit(TabManagerEvent::NameNeeded(playground.clone()));
                 }
@@ -1193,8 +1200,7 @@ impl TabManager {
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCurl { path } => {
                     let content: RequestFileContent =
-                        serde_json::from_value(fs::request::read(Path::new(path)).unwrap_or_default())
-                            .unwrap_or_default();
+                        fs::request::load(Path::new(path));
                     let snippet = crate::code_gen::CodeScreen::to_curl(
                         &HttpRequest::from_file_content(&content),
                     );
@@ -1207,8 +1213,7 @@ impl TabManager {
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCode { node_id, path } => {
                     let content: RequestFileContent =
-                        serde_json::from_value(fs::request::read(Path::new(path)).unwrap_or_default())
-                            .unwrap_or_default();
+                        fs::request::load(Path::new(path));
                     let req = HttpRequest::from_file_content(&content);
                     this.open_code_tab_with_request(*node_id, req, window, cx);
                 }

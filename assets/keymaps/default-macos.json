@@ -2,6 +2,7 @@
   {
     "use_key_equivalents": true,
     "bindings": {
+      "cmd-shift-g": "arc::CopyAsCode",
       "cmd-n": "tabs::NewRequestTab",
       "cmd-w": "tabs::CloseTab",
       "cmd-shift-t": "tabs::ReopenClosedTab",
@@ -65,6 +66,7 @@
     "bindings": {
       "cmd-s": "request::SaveRequest",
       "cmd-enter": "request::SendRequest",
+      "cmd-shift-enter": "request::StressTest",
       "cmd-.": "request::CancelRequest",
       "cmd-l": "request::FocusUrl"
     }
@@ -120,10 +122,15 @@
       "cmd-alt-n": "file_panel::CreateFolder",
       "enter": "file_panel::RenameItem",
       "f2": "file_panel::RenameItem",
-      "backspace": "file_panel::DeleteItem",
-      "delete": "file_panel::DeleteItem",
+      "backspace": "file_panel::TrashItem",
+      "delete": "file_panel::TrashItem",
       "cmd-backspace": "file_panel::TrashItem",
-      "cmd-alt-c": "file_panel::CopyPath"
+      "cmd-delete": "file_panel::DeleteItem",
+      "cmd-alt-backspace": "file_panel::DeleteItem",
+      "cmd-alt-c": "file_panel::CopyPath",
+      "cmd-alt-shift-c": "file_panel::CopyRelativePath",
+      "cmd-shift-enter": "file_panel::StressTestPlayground",
+      "cmd-shift-c": "arc::CopyAsCurl"
     }
   },
   {

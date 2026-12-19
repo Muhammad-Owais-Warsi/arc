@@ -176,8 +176,7 @@ impl StressTesting {
         match self.source.as_ref().and_then(WeakEntity::upgrade) {
             Some(source) => source.read(cx).current_content(cx),
             None => {
-                serde_json::from_value(fs::request::read(Path::new(&self.path)).unwrap_or_default())
-                    .unwrap_or_default()
+                fs::request::load(Path::new(&self.path))
             }
         }
     }

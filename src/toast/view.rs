@@ -159,7 +159,8 @@ impl RenderOnce for Toast {
                         Button::new("toast-close")
                             .flex_none()
                             .ghost_on_panel(cx)
-                            .xsmall()
+                            .small()
+                            .size(crate::ui::metrics::button::size())
                             .icon(IconName::Close)
                             .text_color(muted)
                             .on_click(move |_, window, cx| {

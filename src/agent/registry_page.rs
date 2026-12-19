@@ -1,5 +1,5 @@
 use gpui_kit::base::dock::{Panel, PanelEvent};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::tooltip::Tooltip;
@@ -16,13 +16,12 @@ use crate::dock::tabs::Playground;
 use crate::settings::{AgentServer, AppSettings};
 use crate::ui::metrics::button;
 use crate::ui::tokens::{Tokens, alpha};
-use crate::ui::{GhostButton, IconName, TintedButton, external_mark, segmented};
+use crate::ui::{FormControl, GhostButton, IconName, TintedButton, external_mark, segmented};
 
 const TITLE: &str = "ACP Registry";
 const LEARN_MORE: &str = "https://agentclientprotocol.com/get-started/registry";
 const LINK_HINT_WIDTH: Rems = rems(24.);
 const CARD_SHADE: f32 = 0.5;
-const LEARN_MORE_HEIGHT: Rems = rems(1.75);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Filter {
@@ -86,8 +85,7 @@ impl RegistryPage {
             .child(
                 Button::new("registry-learn-more")
                     .outline()
-                    .small()
-                    .h(LEARN_MORE_HEIGHT)
+                    .form_control()
                     .child(
                         h_flex()
                             .gap_1()
@@ -194,7 +192,7 @@ impl RegistryPage {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(icon.size_4().flex_none().text_color(muted))
+                    .child(icon.small().flex_none().text_color(muted))
                     .child(div().min_w_0().truncate().child(listing.name.clone()))
                     .child(
                         div()

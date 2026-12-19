@@ -64,6 +64,7 @@ impl StressTesting {
                         Button::new("stress-detail-close")
                             .ghost_on_panel(cx)
                             .small()
+                            .size(crate::ui::metrics::button::size())
                             .icon(IconName::X)
                             .on_click(cx.listener(|this, _, _, cx| this.inspect(None, cx))),
                     ),

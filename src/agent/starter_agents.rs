@@ -11,8 +11,7 @@ use super::view::parts::tinted;
 use crate::ui::{GhostButton, IconName};
 
 const ACTION_HEIGHT: Rems = rems(1.75);
-const ACTION_TEXT: Rems = rems(0.65);
-const NAME_TEXT: Rems = rems(0.7);
+const ACTION_TEXT: Rems = rems(0.625);
 
 struct Starter {
     id: &'static str,
@@ -81,7 +80,7 @@ impl StarterAgents {
                     .gap_1()
                     .px_0p5()
                     .py_1p5()
-                    .text_size(NAME_TEXT)
+                    .text_xs()
                     .child(
                         self.store
                             .read(cx)

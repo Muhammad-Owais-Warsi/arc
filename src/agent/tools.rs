@@ -3,6 +3,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::auth::Scheme;
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
@@ -41,27 +43,10 @@ impl HttpMethod {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-pub enum AuthKind {
-    None,
-    Bearer,
-    Basic,
-}
-
-impl AuthKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "None",
-            Self::Bearer => "Bearer",
-            Self::Basic => "Basic",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AuthEdit {
-    pub auth_type: AuthKind,
+    pub auth_type: Scheme,
     #[serde(default)]
     pub username: String,
     #[serde(default)]
@@ -204,6 +189,24 @@ pub struct CreateFolder {
     pub folder: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MoveItem {
+    #[schemars(description = "Request or folder path from list_requests")]
+    pub path: String,
+    #[schemars(description = "Existing folder to move it into. Defaults to the workspace root")]
+    pub folder: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RenameItem {
+    #[schemars(description = "Request or folder path from list_requests")]
+    pub path: String,
+    #[schemars(description = "The new name alone, without a folder")]
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListAgents {}
@@ -226,6 +229,8 @@ pub enum ToolRequest {
     SaveRequest(Target),
     DeleteRequest(OpenRequest),
     DeleteFolder(FolderTarget),
+    MoveItem(MoveItem),
+    RenameItem(RenameItem),
     RunStressTest(RunStressTest),
     ReadStressTest(ReadStressTest),
     SendRequest(Target),
@@ -252,6 +257,8 @@ const NAMES: &[&str] = &[
     "save_request",
     "delete_request",
     "delete_folder",
+    "move_item",
+    "rename_item",
     "send_request",
     "read_response",
     "run_stress_test",
@@ -265,7 +272,7 @@ pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client
 watching its window. Use the arc tools for everything: they act on the real tabs the user sees. \
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
-file or folder. Use create_request only for a request the user wants to keep. Do not use a terminal, files or web tools from outside Arc, except to look \
+file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. Do not use a terminal, files or web tools from outside Arc, except to look \
 inside something the user attached. Edits stay unsaved until the user saves them or asks you to. \
 Never invent secrets: refer to variables such as {{token}} by name. Values shown as \
 <hidden by Arc> are secrets; send them back unchanged to keep them. In a message, @Folder/Name \
@@ -298,6 +305,8 @@ pub fn definitions() -> Value {
         tool::<Target>("save_request", "Save the unsaved changes of a request. Only when the user asked for it; Arc asks them to confirm", false),
         tool::<OpenRequest>("delete_request", "Move a saved request to the recycle bin. Only when the user asked for it; Arc asks them to confirm", false),
         tool::<FolderTarget>("delete_folder", "Move a folder and every request in it to the recycle bin. Only when the user asked for it; Arc asks them to confirm", false),
+        tool::<MoveItem>("move_item", "Move a saved request or a folder, with everything in it, into another folder. Open tabs follow it", false),
+        tool::<RenameItem>("rename_item", "Rename a saved request or a folder. Open tabs follow it", false),
         tool::<Target>("send_request", "Send a request once, exactly as its tab shows it, wait for the response and read it. For a rate, a duration or many requests use run_stress_test", false),
         tool::<ReadResponse>("read_response", "Read the latest response of a request again, or continue a long body", true),
         tool::<RunStressTest>("run_stress_test", "Send a request many times to see how the server copes, wait until it is done and read the results. Only when the user asked for a stress or load test, or to repeat one with other numbers; Arc asks them to confirm", false),
@@ -334,6 +343,8 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "save_request" => read(arguments).map(ToolRequest::SaveRequest),
         "delete_request" => read(arguments).map(ToolRequest::DeleteRequest),
         "delete_folder" => read(arguments).map(ToolRequest::DeleteFolder),
+        "move_item" => read(arguments).map(ToolRequest::MoveItem),
+        "rename_item" => read(arguments).map(ToolRequest::RenameItem),
         "run_stress_test" => read(arguments).map(ToolRequest::RunStressTest),
         "read_stress_test" => read(arguments).map(ToolRequest::ReadStressTest),
         "edit_request" => read(arguments).map(ToolRequest::EditRequest),

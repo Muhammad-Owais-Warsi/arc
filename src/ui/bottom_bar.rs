@@ -4,8 +4,8 @@ use gpui_kit::*;
 
 use super::metrics::button;
 
-const HEIGHT: Rems = rems(1.96);
-const EDGE: Rems = rems(0.28125);
+const HEIGHT: Rems = rems(1.875);
+const EDGE: Rems = rems(0.25);
 const DIVIDER_INSET: Rems = rems(-0.09);
 
 pub fn bottom_bar() -> StatusBar {

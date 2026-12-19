@@ -2,9 +2,9 @@
 
 #[path = "."]
 mod auth {
-    #[path = "../src/auth/auth_type.rs"]
-    pub mod auth_type;
-    pub use auth_type::AuthType;
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
 }
 
 #[path = "."]
@@ -57,7 +57,9 @@ fn request(body_type: &str, body: &str) -> RequestFileContent {
 #[test]
 fn the_body_and_the_variables_in_use_are_shown() {
     let mut content = request("JSON", r#"{"title": "{{title}}"}"#);
-    content.auth.token = "{{api_token}}".into();
+    content.auth = auth::Credentials::Bearer {
+        token: "{{api_token}}".into(),
+    };
     let found = facts(&content, "local", lookup);
     assert_eq!(found[0].label, "Body (JSON)");
     assert_eq!(found[0].text, r#"{"title": "{{title}}"}"#);

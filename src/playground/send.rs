@@ -1,51 +1,17 @@
 use gpui_kit::*;
 
-use crate::auth::AuthType;
-use crate::http::HttpClient;
-use crate::http::{AuthPayload, RequestStats, Response, ResponseBody, ResponseHeaders};
+use crate::http::{HttpClient, HttpRequest, RequestStats, Response, ResponseBody, ResponseHeaders};
 
 use super::model::{RequestPlayground, RequestPlaygroundEvent};
 
 impl RequestPlayground {
     pub fn send_request(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let content = self.current_content(cx);
-        let query_params: Vec<(String, String)> = content
-            .params
-            .into_iter()
-            .filter(|kv| kv.active)
-            .map(|kv| (kv.key, kv.value))
-            .collect();
-        let headers: Vec<(String, String)> = content
-            .headers
-            .into_iter()
-            .filter(|kv| kv.active)
-            .map(|kv| (kv.key, kv.value))
-            .collect();
-
-        let auth = match content.auth.auth_type {
-            AuthType::None => AuthPayload::None,
-            AuthType::Basic => AuthPayload::Basic {
-                username: content.auth.username,
-                password: content.auth.password,
-            },
-            AuthType::Bearer => AuthPayload::Bearer {
-                token: content.auth.token,
-            },
-        };
-
+        let request = HttpRequest::from_file_content(&self.current_content(cx));
         let response_panel = self.response_panel();
 
         response_panel.update(cx, |panel, cx| panel.open(cx));
         cx.emit(RequestPlaygroundEvent::ResponsePanelOpened);
 
-        let request = HttpClient::global()
-            .request(&content.method, &content.url)
-            .headers(headers)
-            .queries(query_params)
-            .body(&content.body.body)
-            .body_type(&content.body.body_type)
-            .form(content.body.form.clone())
-            .auth(auth);
         let pending = HttpClient::global().send(&request);
         self.set_pending(pending.cancel_handle());
 

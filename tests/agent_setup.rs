@@ -1,6 +1,14 @@
 #![allow(dead_code)]
 
 #[path = "."]
+#[allow(dead_code)]
+mod auth {
+    #[path = "../src/auth/credentials.rs"]
+    pub mod credentials;
+    pub use credentials::Scheme;
+}
+
+#[path = "."]
 mod http {
     #[path = "../src/http/download.rs"]
     pub mod download;

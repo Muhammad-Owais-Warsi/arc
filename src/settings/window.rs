@@ -2,7 +2,6 @@ use gpui_kit::component::{ActiveTheme as _, StyledExt as _, TitleBar};
 use gpui_kit::*;
 
 use crate::ApiClient;
-use crate::theme::UI_FONT;
 use super::panel::SettingsPanel;
 
 pub struct SettingsWindow {
@@ -35,7 +34,6 @@ impl Render for SettingsWindow {
         let theme = cx.theme();
         div()
             .track_focus(&self.focus)
-            .font_family(UI_FONT)
             .w_full()
             .size_full()
             .bg(theme.background)

@@ -87,7 +87,7 @@ impl ResponsePanel {
                                             .small()
                                             .text_color(theme.danger),
                                     )
-                                    .child(div().text_sm().font_semibold().child("Request")),
+                                    .child(div().text_sm().child("Request")),
                             )
                             .child(row("Headers".into(), req_hdr.clone().into()))
                             .child(row("Body".into(), req_body.clone().into()))
@@ -107,7 +107,7 @@ impl ResponsePanel {
                                             .small()
                                             .text_color(theme.success),
                                     )
-                                    .child(div().text_sm().font_semibold().child("Response")),
+                                    .child(div().text_sm().child("Response")),
                             )
                             .child(row("Headers".into(), res_hdr.clone().into()))
                             .child(row("Body".into(), res_body.clone().into()))
@@ -496,7 +496,7 @@ impl Render for ResponsePanel {
                     .justify_between()
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .child(div().text_sm().font_semibold().child("Response"))
+                    .child(div().text_sm().child("Response"))
                     .child(self.response_data().map_or_else(
                         || div().into_any_element(),
                         |data| {

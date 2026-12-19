@@ -979,6 +979,7 @@ impl ApiClient {
         global!(ShowWhatsNew, handle_show_whats_new);
         global!(ShowWelcome, handle_show_welcome);
         global!(crate::playground::actions::SendRequest, handle_send_request);
+        global!(crate::playground::actions::StressTest, handle_stress_test);
         global!(crate::playground::actions::SaveRequest, handle_save_request);
         global!(crate::playground::actions::CancelRequest, handle_cancel_request);
         global!(crate::playground::actions::FocusUrl, handle_focus_url);
@@ -993,6 +994,15 @@ impl ApiClient {
         self.with_active_request(cx, |pg, window, cx| {
             pg.handle_send_request(action, window, cx)
         }, window);
+    }
+
+    fn handle_stress_test(
+        &mut self,
+        _: &crate::playground::actions::StressTest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_active_request(cx, |pg, _, cx| pg.stress_test(cx), window);
     }
 
     fn handle_save_request(

@@ -16,7 +16,7 @@ use crate::ui::{
 use crate::update::update_button;
 
 impl Render for TitleBarView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let workspace_name = self.workspace_name();
         let env_panel = self.env_panel();
         let selected_workspace = self.selected_ix();
@@ -33,7 +33,7 @@ impl Render for TitleBarView {
         let this = cx.entity(); // Entity<TitleBarView> — for popover-open mutations
 
         TitleBar::new()
-            .h(px(32.))
+            .h(bar_height(window))
             .when(!cfg!(target_os = "macos"), |bar| bar.pl_2())
             .bg(cx.theme().title_bar)
             .on_close_window({
@@ -268,7 +268,15 @@ impl Render for TitleBarView {
                         )
                     }),
             )
-            .child(h_flex().h_full().pr_2().children(update_button(cx)))
+            .child(h_flex().h_full().pr_1().gap_1().children(update_button(cx)))
             .into_any_element()
+    }
+}
+
+fn bar_height(window: &Window) -> Pixels {
+    if cfg!(target_os = "macos") {
+        px(32.)
+    } else {
+        (window.rem_size() * 1.75).max(px(34.))
     }
 }

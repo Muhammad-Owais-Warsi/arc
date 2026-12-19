@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use tokio::sync::oneshot;
 
 use super::request::HttpRequest;
-use super::response::{AuthPayload, RequestStats, Response, ResponseBody, ResponseHeaders};
+use super::response::{RequestStats, Response, ResponseBody, ResponseHeaders};
 use crate::fs::env::interpolate;
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 static CLIENT: OnceLock<HttpClient> = OnceLock::new();
@@ -48,10 +48,6 @@ impl HttpClient {
         })
     }
 
-    pub fn request(&self, method: &str, url: &str) -> HttpRequest {
-        HttpRequest::new(method, url)
-    }
-
     async fn multipart_form(
         fields: &[crate::fs::request::FormField],
     ) -> anyhow::Result<reqwest::multipart::Form> {
@@ -83,13 +79,6 @@ impl HttpClient {
         let http_method = reqwest::Method::from_bytes(request.method.as_bytes())?;
         let url = interpolate(&request.url);
         let mut req = self.client.request(http_method, &url);
-        match &request.auth {
-            AuthPayload::None => {}
-            AuthPayload::Basic { username, password } => {
-                req = req.basic_auth(interpolate(username), Some(interpolate(password)));
-            }
-            AuthPayload::Bearer { token } => req = req.bearer_auth(interpolate(token)),
-        }
         match request.body_type.as_str() {
             "Form" => {
                 let fields: Vec<(String, String)> = request
@@ -109,11 +98,13 @@ impl HttpClient {
             }
         }
         let mut headers = HeaderMap::new();
-        for (key, value) in &request.headers {
-            let interpolated = interpolate(value);
+        let auth = request.auth.resolved(interpolate).header();
+        let auth = auth.iter().map(|(key, value)| (*key, value.clone()));
+        let rows = request.headers.iter().map(|(key, value)| (key.as_str(), interpolate(value)));
+        for (key, value) in auth.chain(rows) {
             if let (Ok(name), Ok(val)) = (
                 HeaderName::from_bytes(key.as_bytes()),
-                HeaderValue::from_str(&interpolated),
+                HeaderValue::from_str(&value),
             ) {
                 headers.insert(name, val);
             }

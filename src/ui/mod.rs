@@ -17,6 +17,8 @@ pub mod dirty_dot;
 pub mod method_tag;
 pub mod name_prompt;
 pub mod segmented;
+pub mod shortcut;
+pub mod surface;
 pub mod spinner;
 pub mod tinted;
 pub mod var_token;

@@ -3,16 +3,18 @@ use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{
-    ActiveTheme, Sizable, StyledExt, h_flex,
+    ActiveTheme, Disableable, Sizable, StyledExt, h_flex,
     select::Select,
     tab::{self, Tab, TabBar},
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::actions::CopyURL;
+use super::actions::{CopyURL, SendRequest, StressTest};
 use crate::actions::arc::CopyAsCode;
-use crate::ui::{FormControl, GhostButton, IconName, MenuItem, RightClickMenu, dirty_dot};
+use crate::ui::{
+    FormControl, GhostButton, IconName, MenuButton, MenuItem, RightClickMenu, dirty_dot,
+};
 
 use super::agent_mark::AgentSpot;
 use super::model::RequestPlayground;
@@ -29,31 +31,34 @@ impl RequestPlayground {
                     .child(Select::new(&self.method_input()).form_control()),
             )
             .child(
-                div().flex_1().child(crate::ui::var_input::wrap(
-                    &self.url_input(),
-                    Input::new(&self.url_input()).form_control().suffix(
-                        h_flex().gap_1().items_center().child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .child(
-                                    Clipboard::new("url-clip")
-                                        .xsmall()
-                                        .tooltip("Copy")
-                                        .value(self.url_input().read(cx).value()),
-                                )
-                                .right_click_menu(move |menu, _, _| {
-                                    menu.returning_to(url_focus.clone())
-                                        .item(MenuItem::action("Copy URL", Box::new(CopyURL)))
-                                        .item(MenuItem::action(
-                                            "Copy as Code",
-                                            Box::new(CopyAsCode),
-                                        ))
-                                }),
+                div()
+                    .flex_1()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .child(crate::ui::var_input::wrap(
+                        &self.url_input(),
+                        Input::new(&self.url_input()).form_control().suffix(
+                            h_flex().gap_1().items_center().child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .child(
+                                        Clipboard::new("url-clip")
+                                            .xsmall()
+                                            .tooltip("Copy")
+                                            .value(self.url_input().read(cx).value()),
+                                    )
+                                    .right_click_menu(move |menu, _, _| {
+                                        menu.returning_to(url_focus.clone())
+                                            .item(MenuItem::action("Copy URL", Box::new(CopyURL)))
+                                            .item(MenuItem::action(
+                                                "Copy as Code",
+                                                Box::new(CopyAsCode),
+                                            ))
+                                    }),
+                            ),
                         ),
-                    ),
-                    cx,
-                )),
+                        cx,
+                    )),
             )
             .child(
                 Button::new("save")
@@ -65,17 +70,27 @@ impl RequestPlayground {
                         this.save(window, cx);
                     })),
             )
+            .child(self.render_send(cx))
+            .into_any_element()
+    }
+
+    fn render_send(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let sending = self.is_sending();
+        let saved = self.path().is_some();
+        let page = cx.entity().downgrade();
+        h_flex()
             .child(
                 Button::new("send")
                     .form_control()
-                    .when(self.is_sending(), |this| this.danger())
-                    .when(!self.is_sending(), |this| this.primary())
-                    .icon(if self.is_sending() {
+                    .rounded_r_none()
+                    .when(sending, |this| this.danger())
+                    .when(!sending, |this| this.primary())
+                    .icon(if sending {
                         IconName::Stop
                     } else {
                         IconName::Send
                     })
-                    .label(if self.is_sending() { "Stop" } else { "Send" })
+                    .label(if sending { "Stop" } else { "Send" })
                     .on_click(cx.listener(|this: &mut Self, _, window, cx| {
                         if this.is_sending() {
                             this.cancel_pending();
@@ -85,7 +100,40 @@ impl RequestPlayground {
                         cx.notify();
                     })),
             )
-            .into_any_element()
+            .child(MenuButton::new(
+                "send-more",
+                Button::new("send-more-trigger")
+                    .form_control()
+                    .rounded_l_none()
+                    .border_l_1()
+                    .border_color(cx.theme().primary_foreground.opacity(0.25))
+                    .px_1p5()
+                    .when(sending, |this| this.danger())
+                    .when(!sending, |this| this.primary().bg(cx.theme().primary))
+                    .disabled(sending)
+                    .icon(IconName::ChevronDown)
+                    .tooltip("More Ways to Send"),
+                Anchor::TopRight,
+                move |menu, _, _| {
+                    let sender = page.clone();
+                    let tester = page.clone();
+                    menu.shortcuts_in("RequestPlayground")
+                        .item(
+                            MenuItem::new("Send Once", move |window, cx| {
+                                let _ = sender
+                                    .update(cx, |page, cx| page.send_request(window, cx));
+                            })
+                            .shortcut(Box::new(SendRequest)),
+                        )
+                        .item(
+                            MenuItem::new("Stress Test", move |_, cx| {
+                                let _ = tester.update(cx, |page, cx| page.stress_test(cx));
+                            })
+                            .shortcut(Box::new(StressTest))
+                            .disabled(!saved),
+                        )
+                },
+            ))
     }
 
     fn render_config_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
