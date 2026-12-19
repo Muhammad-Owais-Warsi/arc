@@ -1,6 +1,6 @@
 use super::actions::{
     CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
-    StressTestPlayground, TrashItem,
+    FolderSettings, StressTestPlayground, TrashItem,
 };
 use super::moving::{self, Refusal};
 use crate::actions::arc::{CopyAsCode, CopyAsCurl};
@@ -46,6 +46,14 @@ pub enum FilePanelEvent {
     FileTrashed {
         node_id: usize,
         path: String,
+    },
+    FolderSettings {
+        path: String,
+        name: String,
+    },
+    Relocated {
+        from: PathBuf,
+        to: PathBuf,
     },
     StressTestPlayground {
         path: String,
@@ -310,6 +318,7 @@ impl FilePanel {
             })
             .filter_map(Result::ok)
             .filter(|entry| entry.path() != active_dir_path)
+            .filter(|entry| !fs::folder::is_folder_file(entry.path()))
         {
             let path = entry.path();
 
@@ -351,6 +360,24 @@ impl FilePanel {
             return true;
         }
         false
+    }
+
+    pub fn open_folder_settings(
+        &mut self,
+        _: &FolderSettings,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(node) = self.active_node_id.and_then(|id| self.nodes.get(&id)) else {
+            return;
+        };
+        if node.is_file {
+            return;
+        }
+        cx.emit(FilePanelEvent::FolderSettings {
+            path: node.path.clone(),
+            name: node.name.clone(),
+        });
     }
 
     pub fn activate_stress_test_playground(
@@ -940,6 +967,10 @@ impl FilePanel {
     }
 
     fn relocate(&mut self, node_id: usize, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        cx.emit(FilePanelEvent::Relocated {
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+        });
         let mut pending = vec![node_id];
         let nodes = Rc::make_mut(&mut self.nodes);
         while let Some(id) = pending.pop() {

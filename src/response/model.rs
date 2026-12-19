@@ -11,10 +11,11 @@ const MAX_PRETTY_BYTES: usize = 1_500_000;
 
 #[derive(Clone)]
 pub struct ResponsePanel {
-    show: bool,
+    pub(super) show: bool,
+    pub(super) stream: super::stream::Stream,
     selected_config: usize,
     body: Entity<EditorState>,
-    data: Option<Response>,
+    pub(super) data: Option<Response>,
     formatting: bool,
     format_id: u64,
     language: &'static str,
@@ -177,6 +178,7 @@ impl ResponsePanel {
 
         Self {
             show: false,
+            stream: Default::default(),
             selected_config: 0,
             body,
             data: None,
@@ -264,6 +266,7 @@ impl ResponsePanel {
         self.notice = None;
         self.hex = false;
         self.html_preview = false;
+        self.finish_stream(&response.body.body, &response.body.content_type, response.duration);
 
         let textual = crate::http::response::is_textual(&response.body.content_type);
         if let Some(bytes) = response.body.raw.clone() {

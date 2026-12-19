@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use gpui_kit::component::{
     IndexPath,
     input::{InputEvent, InputState},
@@ -9,6 +11,36 @@ use super::credentials::{Credentials, Parts, Placement, Scheme};
 
 pub enum AuthEvent {
     Changed,
+    OpenFolder { path: PathBuf, name: String },
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Inherited {
+    pub scheme: &'static str,
+    pub folder: Option<(String, PathBuf)>,
+}
+
+impl Inherited {
+    pub fn above(start: &Path, root: &Path) -> Self {
+        let found = crate::fs::folder::auth_above(start, root);
+        Self {
+            scheme: found
+                .as_ref()
+                .map(|found| found.value.scheme().label())
+                .unwrap_or_default(),
+            folder: found.map(|found| (folder_label(&found.folder, root), found.folder)),
+        }
+    }
+}
+
+fn folder_label(folder: &Path, root: &Path) -> String {
+    match folder == root {
+        true => "the workspace".into(),
+        false => folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    }
 }
 
 impl EventEmitter<AuthEvent> for Auth {}
@@ -23,6 +55,7 @@ pub struct Auth {
     value: Entity<InputState>,
     placement_picker: Entity<SelectState<Vec<String>>>,
     placement: Placement,
+    inherited: Option<Inherited>,
 }
 
 impl Auth {
@@ -73,10 +106,26 @@ impl Auth {
             key: field("X-API-Key"),
             value: field("Value"),
             picker,
-            scheme: Scheme::None,
+            scheme: Scheme::Inherit,
             placement_picker,
             placement: Placement::Header,
+            inherited: None,
         }
+    }
+
+    pub fn inherited(&self) -> Option<&Inherited> {
+        self.inherited.as_ref().filter(|_| self.scheme == Scheme::Inherit)
+    }
+
+    pub fn set_inherited(&mut self, inherited: Inherited, cx: &mut Context<Self>) {
+        if self.inherited.as_ref() != Some(&inherited) {
+            self.inherited = Some(inherited);
+            cx.notify();
+        }
+    }
+
+    pub fn open_folder(&mut self, path: PathBuf, name: String, cx: &mut Context<Self>) {
+        cx.emit(AuthEvent::OpenFolder { path, name });
     }
 
     pub fn scheme(&self) -> Scheme {
@@ -93,7 +142,7 @@ impl Auth {
 
     pub fn fields(&self) -> Vec<(&'static str, &Entity<InputState>)> {
         match self.scheme {
-            Scheme::None => vec![],
+            Scheme::None | Scheme::Inherit => vec![],
             Scheme::Bearer => vec![("Token", &self.token)],
             Scheme::Basic => vec![("Username", &self.username), ("Password", &self.password)],
             Scheme::ApiKey => vec![("Key", &self.key), ("Value", &self.value)],

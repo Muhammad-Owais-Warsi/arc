@@ -52,6 +52,11 @@ struct SettingsFileTab {
     view: Entity<SettingsFileScreen>,
 }
 
+struct FolderTabMeta {
+    panel: PanelId,
+    view: Entity<crate::folder_page::FolderPage>,
+}
+
 struct CodeTabMeta {
     panel: PanelId,
     view: Entity<CodeScreen>,
@@ -87,6 +92,7 @@ pub struct TabManager {
     code_tabs: HashMap<usize, CodeTabMeta>,
     request_tabs: HashMap<usize, RequestTabMeta>,
     env_tabs: Vec<EnvTabMeta>,
+    folder_tabs: Vec<FolderTabMeta>,
     welcome_panel: Option<PanelId>,
     settings_file: Option<SettingsFileTab>,
     agent_registry_panel: Option<PanelId>,
@@ -117,6 +123,7 @@ impl TabManager {
             code_tabs: HashMap::new(),
             request_tabs: HashMap::new(),
             env_tabs: Vec::new(),
+            folder_tabs: Vec::new(),
             welcome_panel: None,
             settings_file: None,
             agent_registry_panel: None,
@@ -708,6 +715,54 @@ impl TabManager {
         self.activate_dock_panel(pid, window, cx);
     }
 
+    pub fn open_folder_tab(
+        &mut self,
+        path: String,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = std::path::PathBuf::from(path);
+        let closed: Vec<PanelId> = self
+            .folder_tabs
+            .iter()
+            .map(|meta| meta.panel)
+            .filter(|panel| !self.panel_alive(*panel, cx))
+            .collect();
+        self.folder_tabs.retain(|meta| !closed.contains(&meta.panel));
+        if let Some(panel) = self
+            .folder_tabs
+            .iter()
+            .find(|meta| meta.view.read(cx).path() == path.as_path())
+            .map(|meta| meta.panel)
+        {
+            self.nav_push(panel);
+            self.activate_dock_panel(panel, window, cx);
+            return;
+        }
+        let view = cx.new(|cx| crate::folder_page::FolderPage::new(path, name, window, cx));
+        cx.subscribe_in(&view, window, |this: &mut Self, _, event, window, cx| match event {
+            crate::folder_page::FolderPageEvent::Saved => this.refresh_inherited(cx),
+            crate::folder_page::FolderPageEvent::OpenFolder(path, name) => {
+                this.open_folder_tab(path.to_string_lossy().into_owned(), name.clone(), window, cx)
+            }
+        })
+        .detach();
+        let panel = self.add_center_panel(view.clone(), None, window, cx);
+        self.folder_tabs.push(FolderTabMeta { panel, view });
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
+    fn refresh_inherited(&mut self, cx: &mut Context<Self>) {
+        for meta in &self.folder_tabs {
+            meta.view.update(cx, |page, cx| page.refresh_inherited(cx));
+        }
+        for meta in self.request_tabs.values() {
+            meta.view.update(cx, |request, cx| request.refresh_inherited(cx));
+        }
+    }
+
     pub fn open_code_tab(&mut self, window: &mut Window, node_id: usize, cx: &mut Context<Self>) {
         if let Some(meta) = self.code_tabs.get(&node_id) {
             if self.panel_alive(meta.panel, cx) {
@@ -1008,6 +1063,7 @@ impl TabManager {
         if let Some(ix) = self.env_tabs.iter().position(|meta| meta.panel == panel) {
             self.env_tabs.remove(ix);
         }
+        self.folder_tabs.retain(|meta| meta.panel != panel);
         if self.welcome_panel == Some(panel) {
             self.welcome_panel = None;
         }
@@ -1071,6 +1127,9 @@ impl TabManager {
                     cx.emit(TabManagerEvent::NameNeeded(playground.clone()));
                 }
                 RequestPlaygroundEvent::ResponsePanelOpened => {}
+                RequestPlaygroundEvent::OpenFolder(path, name) => {
+                    this.open_folder_tab(path.to_string_lossy().into_owned(), name.clone(), window, cx)
+                }
             }
         })
         .detach();
@@ -1192,6 +1251,15 @@ impl TabManager {
                 | crate::file_panel::FilePanelEvent::FileTrashed { node_id, .. } => {
                     this.close_request(*node_id, window, cx);
                 }
+                crate::file_panel::FilePanelEvent::Relocated { from, to } => {
+                    for meta in &this.folder_tabs {
+                        meta.view.update(cx, |page, cx| page.follow_move(from, to, cx));
+                    }
+                    this.refresh_inherited(cx);
+                }
+                crate::file_panel::FilePanelEvent::FolderSettings { path, name } => {
+                    this.open_folder_tab(path.clone(), name.clone(), window, cx);
+                }
                 crate::file_panel::FilePanelEvent::StressTestPlayground {
                     path,
                     node_name,
@@ -1199,8 +1267,10 @@ impl TabManager {
                     this.add_stress_test_tab(path.clone(), node_name.clone(), window, cx);
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCurl { path } => {
-                    let content: RequestFileContent =
-                        fs::request::load(Path::new(path));
+                    let content: RequestFileContent = fs::workspace::with_folders(
+                        fs::request::load(Path::new(path)),
+                        Some(Path::new(path)),
+                    );
                     let snippet = crate::code_gen::CodeScreen::to_curl(
                         &HttpRequest::from_file_content(&content),
                     );
@@ -1212,8 +1282,10 @@ impl TabManager {
                     );
                 }
                 crate::file_panel::FilePanelEvent::CopyAsCode { node_id, path } => {
-                    let content: RequestFileContent =
-                        fs::request::load(Path::new(path));
+                    let content: RequestFileContent = fs::workspace::with_folders(
+                        fs::request::load(Path::new(path)),
+                        Some(Path::new(path)),
+                    );
                     let req = HttpRequest::from_file_content(&content);
                     this.open_code_tab_with_request(*node_id, req, window, cx);
                 }

@@ -17,6 +17,7 @@ pub mod dirty_dot;
 pub mod method_tag;
 pub mod name_prompt;
 pub mod segmented;
+pub mod tab_strip;
 pub mod shortcut;
 pub mod surface;
 pub mod spinner;
@@ -41,6 +42,7 @@ pub use picker_panel::{
     PICKER_WIDTH, picker_add_button, picker_footer, picker_panel, picker_rows, prepare_picker,
 };
 pub use segmented::segmented;
+pub use tab_strip::tab_strip;
 pub use spinner::Spinner;
 pub use tinted::TintedButton;
 pub use tree_row::{panel_title, tree_row};

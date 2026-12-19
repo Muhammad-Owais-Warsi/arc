@@ -1,11 +1,11 @@
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::{input::Input, select::Select, v_flex};
+use gpui_kit::component::{h_flex, input::Input, select::Select, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::ui::{FormControl, pane_toolbar};
 
-use super::model::Auth;
+use super::model::{Auth, Inherited};
 
 impl Render for Auth {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -35,12 +35,41 @@ impl Render for Auth {
             .child(
                 pane_toolbar(cx).child(
                     div()
-                        .w(rems(9.375))
+                        .w(rems(12.5))
                         .child(Select::new(self.picker()).form_control()),
                 ),
             )
+            .when_some(self.inherited().cloned(), |pane, inherited| {
+                pane.child(inherited_note(inherited, cx))
+            })
             .when(!fields.is_empty(), |pane| {
-                pane.child(v_flex().p_4().gap(rems(0.75)).children(fields))
+                pane.child(v_flex().p_3().gap_3().children(fields))
             })
     }
+}
+
+fn inherited_note(inherited: Inherited, cx: &mut Context<Auth>) -> Div {
+    let note = h_flex()
+        .p_3()
+        .flex_wrap()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground);
+    let Some((name, path)) = inherited.folder else {
+        return note.child("No folder above sets auth, so requests here are sent without any.");
+    };
+    let link = cx.theme().link;
+    let opened = name.clone();
+    note.child(format!("Uses {} from\u{a0}", inherited.scheme))
+        .child(
+            div()
+                .id("inherited-folder")
+                .text_color(link)
+                .cursor_pointer()
+                .hover(|this| this.underline())
+                .child(name)
+                .on_click(cx.listener(move |auth, _, _, cx| {
+                    auth.open_folder(path.clone(), opened.clone(), cx)
+                })),
+        )
+        .child(".")
 }

@@ -14,6 +14,7 @@ use super::report;
 use super::stress_tests;
 use super::tool_server::{ToolInvocation, ToolOutcome};
 use super::tools::{
+    Protocol,
     self, AuthEdit, BodyEdit, CreateFolder, CreateRequest, EditRequest, Field, MoveItem, RenameItem,
     ToolRequest,
 };
@@ -21,7 +22,7 @@ use crate::auth::{Credentials, Parts};
 use crate::curl::curl::CurlRequest;
 use crate::env::save_report;
 use crate::fs;
-use crate::fs::request::{KeyValue, RequestFileContent};
+use crate::fs::request::{HttpVersion, KeyValue, RequestFileContent};
 use crate::playground::{AgentSpot, RequestPlayground};
 
 const FOLLOW_PAUSE: Duration = Duration::from_millis(450);
@@ -30,6 +31,7 @@ const PARAMS_TAB: usize = 0;
 const AUTH_TAB: usize = 1;
 const HEADERS_TAB: usize = 2;
 const BODY_TAB: usize = 3;
+const SETTINGS_TAB: usize = 4;
 
 pub(super) type Reply = Result<String, String>;
 
@@ -218,6 +220,35 @@ fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<C
         changes.push(Change {
             tab: Some(PARAMS_TAB),
             content: json!({"params": rows(params, &current.params)}),
+        });
+    }
+    if let Some(wanted) = edit.settings {
+        let mut settings = current.settings;
+        if let Some(timeout_ms) = wanted.timeout_ms {
+            settings.timeout_ms = timeout_ms;
+        }
+        if let Some(follow) = wanted.follow_redirects {
+            settings.follow_redirects = follow;
+        }
+        if let Some(verify) = wanted.verify_ssl {
+            settings.verify_ssl = verify;
+        }
+        if let Some(protocol) = wanted.http_version {
+            settings.http_version = match protocol {
+                Protocol::Auto => HttpVersion::Auto,
+                Protocol::Http1 => HttpVersion::Http1,
+                Protocol::Http2 => HttpVersion::Http2,
+            };
+        }
+        if let Some(limit) = wanted.max_redirects {
+            settings.max_redirects = limit;
+        }
+        if let Some(send) = wanted.send_referer {
+            settings.send_referer = send;
+        }
+        changes.push(Change {
+            tab: Some(SETTINGS_TAB),
+            content: json!({"settings": settings}),
         });
     }
     if let Some(auth) = edit.auth {

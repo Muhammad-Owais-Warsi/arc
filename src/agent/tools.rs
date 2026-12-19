@@ -101,6 +101,32 @@ pub struct EditRequest {
     pub headers: Option<Vec<Field>>,
     pub auth: Option<AuthEdit>,
     pub body: Option<BodyEdit>,
+    pub settings: Option<SettingsEdit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Protocol {
+    Auto,
+    Http1,
+    Http2,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsEdit {
+    #[schemars(description = "Stop waiting after this many milliseconds. 0 waits as long as it takes")]
+    pub timeout_ms: Option<u64>,
+    #[schemars(description = "auto lets the server choose")]
+    pub http_version: Option<Protocol>,
+    #[schemars(description = "Follow redirects to the new address")]
+    pub follow_redirects: Option<bool>,
+    #[schemars(description = "Give up after this many redirects in a row. Usually 10")]
+    pub max_redirects: Option<u32>,
+    #[schemars(description = "Send a Referer header when following a redirect")]
+    pub send_referer: Option<bool>,
+    #[schemars(description = "Refuse servers with a self-signed, expired or mismatched certificate. Turn off only for servers the user trusts")]
+    pub verify_ssl: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]

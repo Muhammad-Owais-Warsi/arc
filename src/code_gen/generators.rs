@@ -1,4 +1,5 @@
 use crate::auth::{AUTHORIZATION, Credentials};
+use crate::fs::request::{HttpVersion, USUAL_REDIRECT_LIMIT};
 use crate::http::HttpRequest;
 
 use super::model::CodeScreen;
@@ -67,6 +68,39 @@ impl CodeScreen {
         }
     }
 
+    fn rust_client(req: &HttpRequest) -> String {
+        let settings = req.settings;
+        let mut options = String::new();
+        match (settings.follow_redirects, settings.max_redirects) {
+            (false, _) => options.push_str("\n    .redirect(reqwest::redirect::Policy::none())"),
+            (true, USUAL_REDIRECT_LIMIT) => {}
+            (true, limit) => options.push_str(&format!(
+                "\n    .redirect(reqwest::redirect::Policy::limited({limit}))"
+            )),
+        }
+        if settings.follow_redirects && !settings.send_referer {
+            options.push_str("\n    .referer(false)");
+        }
+        match settings.http_version {
+            HttpVersion::Auto => {}
+            HttpVersion::Http1 => options.push_str("\n    .http1_only()"),
+            HttpVersion::Http2 => options.push_str("\n    .http2_prior_knowledge()"),
+        }
+        if !settings.verify_ssl {
+            options.push_str("\n    .danger_accept_invalid_certs(true)");
+        }
+        if let Some(limit) = settings.timeout() {
+            options.push_str(&format!(
+                "\n    .timeout(std::time::Duration::from_millis({}))",
+                limit.as_millis()
+            ));
+        }
+        match options.is_empty() {
+            true => "let client = reqwest::blocking::Client::new();\n".into(),
+            false => format!("let client = reqwest::blocking::Client::builder(){options}\n    .build()?;\n"),
+        }
+    }
+
     fn is_urlencoded(req: &HttpRequest) -> bool {
         req.body_type == "Form"
     }
@@ -111,6 +145,24 @@ impl CodeScreen {
             req.method,
             Self::esc_dq(&Self::full_url(req))
         )];
+        let settings = req.settings;
+        if settings.follow_redirects {
+            parts.push("--location".into());
+            if settings.max_redirects != USUAL_REDIRECT_LIMIT {
+                parts.push(format!("--max-redirs {}", settings.max_redirects));
+            }
+        }
+        match settings.http_version {
+            HttpVersion::Auto => {}
+            HttpVersion::Http1 => parts.push("--http1.1".into()),
+            HttpVersion::Http2 => parts.push("--http2-prior-knowledge".into()),
+        }
+        if !settings.verify_ssl {
+            parts.push("--insecure".into());
+        }
+        if let Some(limit) = settings.timeout() {
+            parts.push(format!("--max-time {}", seconds(limit)));
+        }
         for (k, v) in Self::headers(req) {
             parts.push(format!("-H \"{}: {}\"", Self::esc_dq(&k), Self::esc_dq(&v)));
         }
@@ -191,6 +243,12 @@ impl CodeScreen {
         } else if !req.body.is_empty() {
             out.push_str(&format!("\n  body: \"{}\",", Self::esc_dq(&req.body)));
         }
+        if !req.settings.follow_redirects {
+            out.push_str("\n  redirect: \"manual\",");
+        }
+        if let Some(limit) = req.settings.timeout() {
+            out.push_str(&format!("\n  signal: AbortSignal.timeout({}),", limit.as_millis()));
+        }
         out.push_str("\n});");
 
         if Self::is_multipart(req) {
@@ -253,6 +311,19 @@ impl CodeScreen {
             } else {
                 out.push_str(&format!(",\n  data: \"{}\"", Self::esc_dq(&req.body)));
             }
+        }
+        match req.settings.follow_redirects {
+            false => out.push_str(",\n  maxRedirects: 0"),
+            true if req.settings.max_redirects != USUAL_REDIRECT_LIMIT => {
+                out.push_str(&format!(",\n  maxRedirects: {}", req.settings.max_redirects))
+            }
+            true => {}
+        }
+        if let Some(limit) = req.settings.timeout() {
+            out.push_str(&format!(",\n  timeout: {}", limit.as_millis()));
+        }
+        if !req.settings.verify_ssl {
+            out.push_str(",\n  httpsAgent: new (require(\"https\").Agent)({ rejectUnauthorized: false })");
         }
         out.push_str("\n});");
 
@@ -357,6 +428,15 @@ impl CodeScreen {
                 Self::esc_dq(password)
             ));
         }
+        if !req.settings.follow_redirects {
+            call.push_str(", allow_redirects=False");
+        }
+        if !req.settings.verify_ssl {
+            call.push_str(", verify=False");
+        }
+        if let Some(limit) = req.settings.timeout() {
+            call.push_str(&format!(", timeout={}", seconds(limit)));
+        }
         call.push_str(")");
         out.push_str(&call);
         out.push_str("\nprint(response.status_code)\nprint(response.text)\n");
@@ -377,7 +457,7 @@ impl CodeScreen {
                 req.method.to_uppercase()
             ),
         };
-        let mut out = String::from("let client = reqwest::blocking::Client::new();\n");
+        let mut out = Self::rust_client(req);
         out.push_str("let res = ");
         out.push_str(&start);
         out.push('\n');
@@ -440,4 +520,9 @@ impl CodeScreen {
         }
         out
     }
+}
+
+fn seconds(limit: std::time::Duration) -> String {
+    let text = format!("{:.3}", limit.as_secs_f64());
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }

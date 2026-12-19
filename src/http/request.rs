@@ -1,5 +1,5 @@
 use crate::auth::Credentials;
-use crate::fs::request::{FormField, KeyValue, RequestFileContent};
+use crate::fs::request::{FormField, KeyValue, RequestFileContent, RequestSettings};
 
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -11,6 +11,7 @@ pub struct HttpRequest {
     pub body_type: String,
     pub form: Vec<FormField>,
     pub auth: Credentials,
+    pub settings: RequestSettings,
 }
 
 impl HttpRequest {
@@ -24,6 +25,7 @@ impl HttpRequest {
             body_type: String::new(),
             form: vec![],
             auth: Credentials::None,
+            settings: RequestSettings::default(),
         }
     }
 
@@ -47,6 +49,7 @@ impl HttpRequest {
             body_type: content.body.body_type.clone(),
             form: content.body.form.iter().filter(|f| f.active).cloned().collect(),
             auth: content.auth.clone(),
+            settings: content.settings,
         }
     }
 }

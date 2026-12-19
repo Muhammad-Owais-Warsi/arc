@@ -9,16 +9,24 @@ pub const AUTHORIZATION: &str = "Authorization";
 pub enum Scheme {
     #[default]
     None,
+    Inherit,
     Bearer,
     Basic,
     ApiKey,
 }
 
 impl Scheme {
-    pub const ALL: [Scheme; 4] = [Scheme::None, Scheme::Bearer, Scheme::Basic, Scheme::ApiKey];
+    pub const ALL: [Scheme; 5] = [
+        Scheme::Inherit,
+        Scheme::None,
+        Scheme::Bearer,
+        Scheme::Basic,
+        Scheme::ApiKey,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Scheme::Inherit => "Inherit from Folder",
             Scheme::None => "No Auth",
             Scheme::Bearer => "Bearer",
             Scheme::Basic => "Basic Auth",
@@ -29,6 +37,7 @@ impl Scheme {
     pub fn with(self, parts: Parts) -> Credentials {
         match self {
             Scheme::None => Credentials::None,
+            Scheme::Inherit => Credentials::Inherit,
             Scheme::Bearer => Credentials::Bearer { token: parts.token },
             Scheme::Basic => Credentials::Basic {
                 username: parts.username,
@@ -78,6 +87,7 @@ pub struct Parts {
 pub enum Credentials {
     #[default]
     None,
+    Inherit,
     Bearer {
         token: String,
     },
@@ -96,6 +106,7 @@ impl Credentials {
     pub fn scheme(&self) -> Scheme {
         match self {
             Credentials::None => Scheme::None,
+            Credentials::Inherit => Scheme::Inherit,
             Credentials::Bearer { .. } => Scheme::Bearer,
             Credentials::Basic { .. } => Scheme::Basic,
             Credentials::ApiKey { .. } => Scheme::ApiKey,
@@ -104,7 +115,7 @@ impl Credentials {
 
     pub fn parts(&self) -> Parts {
         match self.clone() {
-            Credentials::None => Parts::default(),
+            Credentials::None | Credentials::Inherit => Parts::default(),
             Credentials::Bearer { token } => Parts {
                 token,
                 ..Parts::default()
@@ -129,7 +140,7 @@ impl Credentials {
 
     pub fn secret(&self) -> &str {
         match self {
-            Credentials::None => "",
+            Credentials::None | Credentials::Inherit => "",
             Credentials::Bearer { token } => token,
             Credentials::Basic { password, .. } => password,
             Credentials::ApiKey { value, .. } => value,
@@ -138,7 +149,7 @@ impl Credentials {
 
     pub fn texts(&self) -> Vec<&str> {
         match self {
-            Credentials::None => vec![],
+            Credentials::None | Credentials::Inherit => vec![],
             Credentials::Bearer { token } => vec![token],
             Credentials::Basic { username, password } => vec![username, password],
             Credentials::ApiKey { key, value, .. } => vec![key, value],
@@ -168,7 +179,7 @@ impl Credentials {
             return None;
         }
         match self {
-            Credentials::None => None,
+            Credentials::None | Credentials::Inherit => None,
             Credentials::Bearer { token } => Some((AUTHORIZATION.into(), format!("Bearer {token}"))),
             Credentials::Basic { username, password } => {
                 let encoded = STANDARD.encode(format!("{username}:{password}"));
@@ -210,6 +221,7 @@ impl From<Fields> for Credentials {
     fn from(fields: Fields) -> Self {
         let kind = fields.kind.or(fields.auth_type).unwrap_or_default();
         let scheme = match kind.to_ascii_lowercase().replace(['_', ' '], "").as_str() {
+            "inherit" => Scheme::Inherit,
             "bearer" => Scheme::Bearer,
             "basic" => Scheme::Basic,
             "apikey" => Scheme::ApiKey,

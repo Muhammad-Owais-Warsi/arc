@@ -19,6 +19,7 @@ impl CurlRequest {
         let mut user: Option<(String, String)> = None;
         let mut bearer: Option<String> = None;
         let (mut is_get, mut json_ct) = (false, false);
+        let mut settings = crate::fs::request::RequestSettings::default();
         let mut i = 1;
         while i < args.len() {
             match args[i].as_str() {
@@ -67,6 +68,26 @@ impl CurlRequest {
                 "-G" | "--get" => {
                     is_get = true;
                 }
+                "--max-redirs" => {
+                    if let Ok(limit) = Self::next(&args, &mut i)?.trim().parse() {
+                        settings.max_redirects = limit;
+                    }
+                }
+                "--http1.1" | "--http1.0" => {
+                    settings.http_version = crate::fs::request::HttpVersion::Http1;
+                }
+                "--http2" | "--http2-prior-knowledge" => {
+                    settings.http_version = crate::fs::request::HttpVersion::Http2;
+                }
+                "-k" | "--insecure" => {
+                    settings.verify_ssl = false;
+                }
+                "-m" | "--max-time" => {
+                    let seconds = Self::next(&args, &mut i)?;
+                    if let Ok(seconds) = seconds.trim().parse::<f64>() {
+                        settings.timeout_ms = (seconds.max(0.) * 1000.).round() as u64;
+                    }
+                }
                 s if s.starts_with('-') => {
                     // skip flag value if it takes one
                     if Self::takes_value(s) && !args.get(i + 1).is_some_and(|n| n.starts_with('-')) {
@@ -109,6 +130,7 @@ impl CurlRequest {
             "url": url, "method": m.to_uppercase(),
             "params": kv(query), "headers": kv(headers),
             "auth": auth,
+            "settings": settings,
             "body": {"body_type": if body.trim_start().starts_with('{') {"JSON"} else {"Text"}, "body": body}
         }))
     }

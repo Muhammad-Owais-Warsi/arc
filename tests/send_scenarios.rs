@@ -32,6 +32,8 @@ mod http {
     pub mod request;
     #[path = "../src/http/response.rs"]
     pub mod response;
+    #[path = "../src/http/sse.rs"]
+    pub mod sse;
 }
 
 #[path = "support/mock_server.rs"]
@@ -60,6 +62,7 @@ fn request_for(url: &str, body: Body) -> RequestFileContent {
         headers: vec![],
         auth: auth::Credentials::None,
         body,
+        settings: Default::default(),
     }
 }
 
@@ -489,6 +492,7 @@ fn a_multipart_request_with_a_file_survives_save_and_reload() {
                 },
             ],
         },
+        settings: Default::default(),
     };
 
     fs::request::write(&path, &saved).unwrap();

@@ -55,7 +55,7 @@ impl CodeScreen {
         let req = source
             .as_ref()
             .and_then(|w| w.upgrade())
-            .map(|v| HttpRequest::from_file_content(&v.read(cx).current_content(cx)))
+            .map(|v| HttpRequest::from_file_content(&v.read(cx).sent_content(cx)))
             .unwrap_or_else(|| HttpRequest::new("GET", ""));
         return Self::new_with_request(req, window, cx);
     }

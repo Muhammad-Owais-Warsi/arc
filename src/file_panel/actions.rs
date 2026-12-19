@@ -8,6 +8,7 @@ actions!(
         DeleteItem,
         TrashItem,
         StressTestPlayground,
+        FolderSettings,
         RenameItem,
         CopyPath,
         CopyRelativePath,

@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::actions::{
     CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
-    StressTestPlayground, TrashItem,
+    FolderSettings, StressTestPlayground, TrashItem,
 };
 use super::model::FilePanel;
 use crate::actions::arc::{CopyAsCode, CopyAsCurl, CreateWorkspace};
@@ -65,7 +65,9 @@ fn row_menu(menu: Menu, is_file: bool, is_root: bool) -> Menu {
         .item(MenuItem::action("Copy as Code", Box::new(CopyAsCode)))
         .item(MenuItem::action("Copy as cURL", Box::new(CopyAsCurl)))
     } else {
-        menu.item(MenuItem::action("Create File", Box::new(CreateFile)))
+        menu.item(MenuItem::action("Folder Settings…", Box::new(FolderSettings)))
+            .separator()
+            .item(MenuItem::action("Create File", Box::new(CreateFile)))
             .item(MenuItem::action("Create Folder", Box::new(CreateFolder)))
     };
     menu.separator()
@@ -297,6 +299,7 @@ impl Render for FilePanel {
             .on_action(cx.listener(Self::handle_copy_path))
             .on_action(cx.listener(Self::handle_copy_relative_path))
             .on_action(cx.listener(Self::activate_stress_test_playground))
+            .on_action(cx.listener(Self::open_folder_settings))
             .on_action(cx.listener(Self::handle_copy_as_code))
             .on_action(cx.listener(Self::handle_copy_as_curl))
             .child(

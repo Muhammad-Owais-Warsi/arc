@@ -33,7 +33,6 @@ impl RequestPlayground {
             .child(
                 div()
                     .flex_1()
-                    .font_family(cx.theme().mono_font_family.clone())
                     .child(crate::ui::var_input::wrap(
                         &self.url_input(),
                         Input::new(&self.url_input()).form_control().suffix(
@@ -136,22 +135,22 @@ impl RequestPlayground {
             ))
     }
 
-    fn render_config_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        TabBar::new("request-tabs")
-            .w_full()
-            .flex_none()
-            .px_4()
-            .with_variant(tab::TabVariant::Underline)
-            .selected_index(self.selected_tab())
-            .child(Tab::new().label("Params"))
-            .child(Tab::new().label("Authorization"))
-            .child(Tab::new().label("Headers"))
-            .child(Tab::new().label("Body"))
-            .on_click(cx.listener(|this: &mut Self, idx: &usize, _window, cx| {
-                this.select_tab(*idx, cx);
-            }))
-            .when_some(self.render_add_row(cx), |tabs, button| tabs.suffix(button))
-            .into_any_element()
+    fn render_config_tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let page = cx.entity().downgrade();
+        crate::ui::tab_strip(
+            "request-tabs",
+            ["Params", "Authorization", "Headers", "Body", "Settings"],
+            self.selected_tab(),
+            move |ix, _, cx| {
+                let _ = page.update(cx, |page, cx| page.select_tab(ix, cx));
+            },
+            window,
+            cx,
+        )
+        .when_some(self.render_add_row(cx), |tabs, button| {
+            tabs.child(div().ml_auto().flex().items_center().child(button))
+        })
+        .into_any_element()
     }
 
     fn render_add_row(&self, cx: &App) -> Option<Button> {
@@ -225,6 +224,16 @@ impl RequestPlayground {
                     })
                     .child(self.body_view()),
             )
+            .child(
+                div()
+                    .w_full()
+                    .h_full()
+                    .min_h(px(0.))
+                    .when(self.selected_tab() != 4, |this| {
+                        this.absolute().top_0().left_0().right_0().hidden()
+                    })
+                    .child(self.settings_view()),
+            )
             .into_any_element()
     }
 }
@@ -245,14 +254,14 @@ impl Render for RequestPlayground {
             .min_h(px(0.))
             .v_flex()
             .child(
-                div().flex_none().v_flex().px_4().pt_4().pb_3().child(
+                div().flex_none().v_flex().px_3().pt_3().pb_2().child(
                     div()
                         .relative()
                         .child(self.render_editor_bar(cx))
                         .children(self.agent_mark().glow(AgentSpot::Address, cx)),
                 ),
             )
-            .child(self.render_config_tabs(cx))
+            .child(self.render_config_tabs(window, cx))
             .child(
                 div()
                     .relative()

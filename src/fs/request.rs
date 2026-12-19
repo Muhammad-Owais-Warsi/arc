@@ -2,8 +2,10 @@ use std::{
     fs::{OpenOptions, create_dir, read_to_string, remove_dir_all, remove_file},
     io::{self},
     path::Path,
+    time::Duration,
 };
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::atomic;
@@ -33,6 +35,70 @@ pub struct Body {
     pub form: Vec<FormField>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HttpVersion {
+    #[default]
+    Auto,
+    Http1,
+    Http2,
+}
+
+impl HttpVersion {
+    pub const ALL: [HttpVersion; 3] = [HttpVersion::Auto, HttpVersion::Http1, HttpVersion::Http2];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            HttpVersion::Auto => "Auto",
+            HttpVersion::Http1 => "HTTP/1.1",
+            HttpVersion::Http2 => "HTTP/2",
+        }
+    }
+}
+
+pub const USUAL_REDIRECT_LIMIT: u32 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct RequestSettings {
+    pub timeout_ms: u64,
+    pub http_version: HttpVersion,
+    pub verify_ssl: bool,
+    pub follow_redirects: bool,
+    pub max_redirects: u32,
+    pub send_referer: bool,
+}
+
+impl Default for RequestSettings {
+    fn default() -> Self {
+        Self {
+            timeout_ms: 0,
+            http_version: HttpVersion::Auto,
+            verify_ssl: true,
+            follow_redirects: true,
+            max_redirects: USUAL_REDIRECT_LIMIT,
+            send_referer: true,
+        }
+    }
+}
+
+impl RequestSettings {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn connection(&self) -> Self {
+        Self {
+            timeout_ms: 0,
+            ..*self
+        }
+    }
+
+    pub fn timeout(&self) -> Option<Duration> {
+        (self.timeout_ms > 0).then(|| Duration::from_millis(self.timeout_ms))
+    }
+}
+
 #[derive(Serialize, Deserialize, Default, PartialEq, Clone)]
 pub struct RequestFileContent {
     pub name: String,
@@ -43,6 +109,8 @@ pub struct RequestFileContent {
     #[serde(default)]
     pub auth: Credentials,
     pub body: Body,
+    #[serde(default, skip_serializing_if = "RequestSettings::is_default")]
+    pub settings: RequestSettings,
 }
 
 pub fn load(path: &Path) -> RequestFileContent {
@@ -130,12 +198,13 @@ pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
         method: "GET".to_string(),
         params: vec![],
         headers: default_headers,
-        auth: Credentials::None,
+        auth: Credentials::Inherit,
         body: Body {
             body_type: "JSON".to_string(),
             body: String::new(),
             form: vec![],
         },
+        settings: RequestSettings::default(),
     };
 
     serde_json::to_writer_pretty(file, &content).map_err(io::Error::other)?;

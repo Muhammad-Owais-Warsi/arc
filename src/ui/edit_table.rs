@@ -11,18 +11,18 @@ pub fn pane_toolbar(cx: &App) -> Div {
         .flex_none()
         .w_full()
         .gap_2()
-        .px_4()
+        .px_3()
         .py_2()
         .border_b_1()
         .border_color(cx.theme().border)
 }
 
 pub fn edit_head() -> TableHead {
-    TableHead::new().py_2()
+    TableHead::new().py_1p5()
 }
 
 pub fn edit_cell() -> TableCell {
-    TableCell::new().py_2()
+    TableCell::new().py_1p5()
 }
 
 pub fn edit_table_header(columns: impl IntoIterator<Item = TableHead>) -> TableHeader {
@@ -46,7 +46,7 @@ pub fn check_cell(checkbox: impl IntoElement) -> TableCell {
         .flex_none()
         .min_w_0()
         .w(CHECK_WIDTH)
-        .pl_4()
+        .pl_3()
         .pr_0()
         .child(checkbox)
 }
@@ -57,7 +57,7 @@ pub fn remove_cell(button: impl IntoElement) -> TableCell {
         .min_w_0()
         .w(REMOVE_WIDTH)
         .pl_0()
-        .pr_4()
+        .pr_3()
         .justify_end()
         .child(button)
 }

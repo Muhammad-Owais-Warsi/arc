@@ -276,10 +276,11 @@ impl StressTesting {
 
     pub fn request(&self, cx: &App) -> RequestFileContent {
         match self.source.as_ref().and_then(WeakEntity::upgrade) {
-            Some(source) => source.read(cx).current_content(cx),
-            None => {
-                fs::request::load(Path::new(&self.path))
-            }
+            Some(source) => source.read(cx).sent_content(cx),
+            None => fs::workspace::with_folders(
+                fs::request::load(Path::new(&self.path)),
+                Some(Path::new(&self.path)),
+            ),
         }
     }
 

@@ -11,6 +11,7 @@ use super::agent_mark::AgentMark;
 use super::actions::{CancelRequest, CopyURL, FocusUrl, SaveRequest, SendRequest};
 use crate::actions::arc::CopyAsCode;
 use crate::auth::{Auth, AuthEvent};
+use crate::request_settings::{RequestSettingsEvent, RequestSettingsPane};
 use crate::body::{Body, BodyEvent};
 use crate::curl::curl::CurlRequest;
 use crate::dock::tabs::Playground;
@@ -23,17 +24,28 @@ use crate::settings::AppSettings;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::{IconName, method_tag};
 
+const AUTH_TAB: usize = 1;
+const AGENT_STREAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+pub struct Sending {
+    pub abort: tokio::task::AbortHandle,
+    pub stop: std::sync::Arc<tokio::sync::Notify>,
+    pub streaming: bool,
+}
+
 pub struct RequestPlayground {
     path: Option<String>,
     tab_name: String,
     method: Entity<SelectState<Vec<String>>>,
     url: Entity<InputState>,
     auth: Entity<Auth>,
+    settings: Entity<RequestSettingsPane>,
     query_params: Entity<QueryParams>,
     headers: Entity<Headers>,
     body: Entity<Body>,
     selected_config: usize,
-    pending: Option<tokio::task::AbortHandle>,
+    pending: Option<Sending>,
+    agent_sending: bool,
     dirty: bool,
     response_panel: Entity<ResponsePanel>,
     snapshot: RequestFileContent,
@@ -48,6 +60,7 @@ pub enum RequestPlaygroundEvent {
     CopyAsCode,
     StressTest,
     NameNeeded,
+    OpenFolder(std::path::PathBuf, String),
 }
 
 impl EventEmitter<RequestPlaygroundEvent> for RequestPlayground {}
@@ -125,6 +138,8 @@ impl RequestPlayground {
         let headers = cx.new(|_| Headers::new());
         let response_panel = cx.new(|cx| ResponsePanel::new(window, cx));
         let auth = cx.new(|cx| Auth::new(window, cx));
+        let settings = cx.new(|cx| RequestSettingsPane::new(window, cx));
+        let settings_for_sub = settings.clone();
         let body = cx.new(|cx| Body::new(window, cx));
 
         let qp_for_sub = query_params.clone();
@@ -136,11 +151,13 @@ impl RequestPlayground {
             method: method_state.clone(),
             url: url.clone(),
             auth,
+            settings,
             query_params,
             headers,
             body,
             selected_config: 0,
             pending: None,
+            agent_sending: false,
             dirty: false,
             response_panel,
             snapshot: RequestFileContent::default(),
@@ -229,7 +246,21 @@ impl RequestPlayground {
             &auth_for_sub,
             window,
             |this: &mut Self, _, event, _window, cx| {
-                if matches!(event, AuthEvent::Changed) {
+                match event {
+                    AuthEvent::Changed => this.evaluate_dirty(cx),
+                    AuthEvent::OpenFolder { path, name } => {
+                        cx.emit(RequestPlaygroundEvent::OpenFolder(path.clone(), name.clone()))
+                    }
+                }
+            },
+        )
+        .detach();
+
+        cx.subscribe_in(
+            &settings_for_sub,
+            window,
+            |this: &mut Self, _, event, _window, cx| {
+                if matches!(event, RequestSettingsEvent::Changed) {
                     this.evaluate_dirty(cx);
                 }
             },
@@ -241,6 +272,23 @@ impl RequestPlayground {
 
     pub fn path(&self) -> Option<String> {
         self.path.clone()
+    }
+
+    pub fn sent_content(&self, cx: &App) -> RequestFileContent {
+        fs::workspace::with_folders(
+            self.current_content(cx),
+            self.path.as_deref().map(std::path::Path::new),
+        )
+    }
+
+    pub fn refresh_inherited(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = fs::workspace::root() else {
+            return;
+        };
+        let start = fs::folder::start_folder(self.path.as_deref().map(std::path::Path::new), &root);
+        let inherited = crate::auth::Inherited::above(&start, &root);
+        self.auth
+            .update(cx, |auth, cx| auth.set_inherited(inherited, cx));
     }
 
     pub fn name(&self) -> String {
@@ -276,6 +324,9 @@ impl RequestPlayground {
 
     pub fn select_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.selected_config = ix;
+        if Self::sees_folders(ix) {
+            self.refresh_inherited(cx);
+        }
         cx.notify();
     }
 
@@ -285,6 +336,10 @@ impl RequestPlayground {
 
     pub fn url_input(&self) -> Entity<InputState> {
         self.url.clone()
+    }
+
+    pub fn settings_view(&self) -> Entity<RequestSettingsPane> {
+        self.settings.clone()
     }
 
     pub fn auth_view(&self) -> Entity<Auth> {
@@ -307,8 +362,18 @@ impl RequestPlayground {
         self.response_panel.clone()
     }
 
-    pub fn set_pending(&mut self, handle: tokio::task::AbortHandle) {
-        self.pending = Some(handle);
+    pub fn set_pending(&mut self, sending: Sending) {
+        self.pending = Some(sending);
+    }
+
+    pub fn mark_streaming(&mut self) {
+        if let Some(sending) = self.pending.as_mut() {
+            sending.streaming = true;
+        }
+    }
+
+    pub(super) fn take_stream_limit(&mut self) -> Option<std::time::Duration> {
+        std::mem::take(&mut self.agent_sending).then_some(AGENT_STREAM_LIMIT)
     }
 
     pub fn clear_pending(&mut self) {
@@ -348,6 +413,7 @@ impl RequestPlayground {
             && self.method(cx) == saved.method
             && self.body.read(cx).matches(&saved.body, cx)
             && self.auth.read(cx).matches(&saved.auth, cx)
+            && self.settings.read(cx).matches(&saved.settings, cx)
             && self.query_params.read(cx).matches(&saved.params, cx)
             && self.headers.read(cx).matches(&saved.headers, cx)
     }
@@ -377,6 +443,7 @@ impl RequestPlayground {
                 body: self.body.read(cx).value(cx),
                 form: self.body.read(cx).form_fields(cx),
             },
+            settings: self.settings.read(cx).settings(cx),
         }
     }
 
@@ -400,6 +467,10 @@ impl RequestPlayground {
 
     pub fn set_path(&mut self, path: String) {
         self.path = Some(path);
+    }
+
+    fn sees_folders(tab: usize) -> bool {
+        tab == AUTH_TAB
     }
 
     pub fn stored_method(&self, cx: &App) -> String {
@@ -450,9 +521,18 @@ impl RequestPlayground {
         cx: &mut Context<Self>,
         content: &serde_json::Value,
     ) {
-        self.fill(window, cx, content);
+        let mut content = content.clone();
+        if let Some(fields) = content.as_object_mut() {
+            fields
+                .entry("settings")
+                .or_insert_with(|| serde_json::json!(crate::fs::request::RequestSettings::default()));
+        }
+        self.fill(window, cx, &content);
         self.snapshot = self.current_content(cx);
         self.dirty = false;
+        if Self::sees_folders(self.selected_config) {
+            self.refresh_inherited(cx);
+        }
     }
 
     pub fn apply_edit(
@@ -490,6 +570,8 @@ impl RequestPlayground {
             .update(cx, |h, cx| h.load_from_json(content, window, cx));
         self.auth
             .update(cx, |a, cx| a.load_from_json(content, window, cx));
+        self.settings
+            .update(cx, |s, cx| s.load_from_json(content, window, cx));
         self.body
             .update(cx, |b, cx| b.load_from_json(content, window, cx));
     }
@@ -513,6 +595,7 @@ impl RequestPlayground {
     ) -> tokio::sync::oneshot::Receiver<()> {
         let (settled, receiver) = tokio::sync::oneshot::channel();
         self.settled.push(settled);
+        self.agent_sending = true;
         self.send_request(window, cx);
         cx.notify();
         receiver
@@ -588,8 +671,15 @@ impl RequestPlayground {
     }
 
     pub fn cancel_pending(&mut self) {
-        if let Some(abort) = self.pending.take() {
-            abort.abort();
+        match self.pending.as_ref() {
+            Some(sending) if sending.streaming => sending.stop.notify_one(),
+            Some(_) => {
+                if let Some(sending) = self.pending.take() {
+                    sending.abort.abort();
+                }
+            }
+            None => {}
         }
     }
 }
+

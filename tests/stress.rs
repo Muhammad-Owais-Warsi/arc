@@ -34,6 +34,8 @@ mod http {
     pub mod request;
     #[path = "../src/http/response.rs"]
     pub mod response;
+    #[path = "../src/http/sse.rs"]
+    pub mod sse;
 }
 
 #[path = "."]
@@ -358,4 +360,51 @@ fn a_plan_outside_the_limits_is_refused() {
     assert!(Plan::checked(Some(501), None).is_err());
     assert!(Plan::checked(Some(0), None).is_err());
     assert!(Plan::checked(None, Some(31)).is_err());
+}
+
+fn endless_stream() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut stream = reader.into_inner();
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+                );
+                for number in 0.. {
+                    let sent = stream.write_all(format!("data: {number}\n\n").as_bytes());
+                    if sent.is_err() || stream.flush().is_err() {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            });
+        }
+    });
+    url
+}
+
+#[test]
+fn an_endless_event_stream_counts_as_answered_at_its_first_event() {
+    let url = endless_stream();
+    let plan = Plan {
+        rate: 20,
+        seconds: 1,
+    };
+    let started = std::time::Instant::now();
+    let samples = run(&url, plan);
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+    assert_eq!(samples.len(), 20);
+    assert!(samples.iter().all(|sample| sample.outcome == Outcome::Answered(200)));
+    assert!(samples.iter().all(|sample| sample.size > 0));
 }

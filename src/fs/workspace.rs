@@ -46,6 +46,21 @@ pub fn read() -> Option<(String, String)> {
     }
 }
 
+pub fn root() -> Option<PathBuf> {
+    read().map(|(_, path)| PathBuf::from(path))
+}
+
+pub fn with_folders(
+    mut content: crate::fs::request::RequestFileContent,
+    request: Option<&std::path::Path>,
+) -> crate::fs::request::RequestFileContent {
+    if let Some(root) = root() {
+        let start = crate::fs::folder::start_folder(request, &root);
+        crate::fs::folder::inherit(&mut content, &start, &root);
+    }
+    content
+}
+
 pub fn save(name: &str, path: &str) -> io::Result<()> {
     let content = serde_json::to_vec_pretty(&serde_json::json!({
         "active_workspace": { "name": name, "path": path }

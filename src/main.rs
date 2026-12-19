@@ -18,7 +18,9 @@ mod id;
 mod keymap;
 mod leaving;
 mod overlay;
+mod folder_page;
 mod playground;
+mod request_settings;
 mod query_params;
 mod response;
 mod settings;
@@ -118,6 +120,7 @@ impl ApiClient {
         registry.register::<crate::settings::SettingsFileScreen>("settings-file");
         registry.register::<crate::agent::RegistryPage>("agent-registry");
         registry.register::<crate::update::WhatsNewPage>("whats-new");
+        registry.register::<crate::folder_page::FolderPage>("folder-settings");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));

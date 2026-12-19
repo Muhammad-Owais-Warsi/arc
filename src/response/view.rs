@@ -149,7 +149,7 @@ impl ResponsePanel {
                             .child(
                                 h_flex()
                                     .flex_none()
-                                    .h_8()
+                                    .h_7()
                                     .items_center()
                                     .bg(theme.table_head)
                                     .text_color(theme.table_head_foreground)
@@ -159,7 +159,7 @@ impl ResponsePanel {
                                         div()
                                             .w(rems(12.5))
                                             .flex_none()
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Key"),
@@ -168,7 +168,7 @@ impl ResponsePanel {
                                         div()
                                             .flex_1()
                                             .min_w(rems(14.5))
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Value"),
@@ -177,7 +177,7 @@ impl ResponsePanel {
                             .children(headers.iter().map(|(key, value)| {
                                 h_flex()
                                     .flex_none()
-                                    .h_8()
+                                    .h_7()
                                     .items_center()
                                     .border_b_1()
                                     .border_color(theme.table_row_border)
@@ -185,7 +185,7 @@ impl ResponsePanel {
                                         div()
                                             .w(rems(12.5))
                                             .flex_none()
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -196,7 +196,7 @@ impl ResponsePanel {
                                         div()
                                             .flex_1()
                                             .min_w(rems(14.5))
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -232,7 +232,7 @@ impl ResponsePanel {
                             .child(
                                 h_flex()
                                     .flex_none()
-                                    .h_8()
+                                    .h_7()
                                     .items_center()
                                     .bg(theme.table_head)
                                     .text_color(theme.table_head_foreground)
@@ -242,7 +242,7 @@ impl ResponsePanel {
                                         div()
                                             .w(rems(12.5))
                                             .flex_none()
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Key"),
@@ -251,7 +251,7 @@ impl ResponsePanel {
                                         div()
                                             .flex_1()
                                             .min_w(rems(14.5))
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .font_semibold()
                                             .child("Value"),
@@ -260,7 +260,7 @@ impl ResponsePanel {
                             .children(cookies.iter().map(|(key, value)| {
                                 h_flex()
                                     .flex_none()
-                                    .h_8()
+                                    .h_7()
                                     .items_center()
                                     .border_b_1()
                                     .border_color(theme.table_row_border)
@@ -268,7 +268,7 @@ impl ResponsePanel {
                                         div()
                                             .w(rems(12.5))
                                             .flex_none()
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -279,7 +279,7 @@ impl ResponsePanel {
                                         div()
                                             .flex_1()
                                             .min_w(rems(14.5))
-                                            .px_4()
+                                            .px_3()
                                             .text_sm()
                                             .text_ellipsis()
                                             .overflow_hidden()
@@ -375,7 +375,7 @@ impl ResponsePanel {
                     .h_7()
                     .items_center()
                     .justify_end()
-                    .px_4()
+                    .px_3()
                     .gap_1p5()
                     .border_b_1()
                     .border_color(cx.theme().border)
@@ -411,7 +411,7 @@ impl ResponsePanel {
                     .min_h(px(0.))
                     .w_full()
                     .overflow_scroll()
-                    .p_4()
+                    .p_3()
                     .text_color(cx.theme().foreground)
                     .child(gpui_kit::component::text::html(
                         self.html_source().unwrap_or_default(),
@@ -437,10 +437,10 @@ impl ResponsePanel {
         h_flex()
             .flex_none()
             .w_full()
-            .h_8()
+            .h_7()
             .items_center()
             .gap_2()
-            .px_4()
+            .px_3()
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
@@ -476,7 +476,7 @@ impl ResponsePanel {
 }
 
 impl Render for ResponsePanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("response-panel")
             .key_context("ResponsePanel")
@@ -490,14 +490,14 @@ impl Render for ResponsePanel {
                 h_flex()
                     .w_full()
                     .flex_none()
-                    .px_4()
-                    .py_2()
+                    .px_3()
+                    .py_1p5()
                     .items_center()
                     .justify_between()
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .child(div().text_sm().child("Response"))
-                    .child(self.response_data().map_or_else(
+                    .child(self.render_live_status(cx).unwrap_or_else(|| self.response_data().map_or_else(
                         || div().into_any_element(),
                         |data| {
                             h_flex()
@@ -508,22 +508,23 @@ impl Render for ResponsePanel {
                                 .child(Self::render_size(data, cx))
                                 .into_any_element()
                         },
-                    )),
+                    ))),
             )
             .child(
-                TabBar::new("response-config")
-                    .w_full()
-                    .flex_none()
-                    .px_4()
-                    .bg(cx.theme().tokens.tab_bar)
-                    .with_variant(tab::TabVariant::Underline)
-                    .selected_index(self.selected_tab())
-                    .on_click(cx.listener(|this: &mut Self, idx: &usize, _window, cx| {
-                        this.select_tab(*idx, cx);
-                    }))
-                    .child(Tab::new().label("Body"))
-                    .child(Tab::new().label("Headers"))
-                    .child(Tab::new().label("Cookies")),
+                crate::ui::tab_strip(
+                    "response-config",
+                    ["Body", "Headers", "Cookies"],
+                    self.selected_tab(),
+                    {
+                        let panel = cx.entity().downgrade();
+                        move |ix, _, cx| {
+                            let _ = panel.update(cx, |panel, cx| panel.select_tab(ix, cx));
+                        }
+                    },
+                    window,
+                    cx,
+                )
+                .bg(cx.theme().tokens.tab_bar),
             )
             // Content area: flex_1 takes remaining height after header+tabbar.
             // All three tab panes are absolute-positioned inside so they fill
@@ -535,8 +536,6 @@ impl Render for ResponsePanel {
                     .flex_1()
                     .w_full()
                     .min_h(px(0.))
-                    .border_t_1()
-                    .border_color(cx.theme().border)
                     .bg(cx.theme().background)
                     // Body tab
                     .child(
@@ -593,6 +592,14 @@ impl Render for ResponsePanel {
                                                     .child("Formatting…"),
                                             )
                                             .into_any_element()
+                                    } else if self.is_stream() {
+                                        let raw = Editor::new(&self.body_editor())
+                                            .w_full()
+                                            .h_full()
+                                            .appearance(false)
+                                            .readonly(true)
+                                            .into_any_element();
+                                        self.render_stream_body(raw, cx)
                                     } else {
                                         Editor::new(&self.body_editor())
                                             .w_full()

@@ -10,6 +10,7 @@ use super::report::Plan;
 use super::sample::{Outcome, Sample};
 use crate::http::client::HttpClient;
 use crate::http::request::HttpRequest;
+use crate::http::sse::{self, SseParser};
 
 const REQUEST_LIMIT: Duration = Duration::from_secs(5);
 const KEPT_DETAIL: usize = 4096;
@@ -38,7 +39,7 @@ pub fn start(request: HttpRequest, plan: Plan) -> Run {
 }
 
 async fn send_all(request: HttpRequest, plan: Plan, events: UnboundedSender<Event>) {
-    let client = HttpClient::global();
+    let client = HttpClient::for_settings(&request.settings);
     let prepared = match client.build_request(&request).await {
         Ok(prepared) => prepared,
         Err(err) => {
@@ -93,7 +94,7 @@ async fn measure(client: &HttpClient, request: reqwest::Request) -> Sample {
             ..unanswered(
                 Outcome::TimedOut,
                 format!(
-                    "No complete response within {} seconds",
+                    "No complete response, or first event of a stream, within {} seconds",
                     REQUEST_LIMIT.as_secs()
                 ),
             )
@@ -106,7 +107,15 @@ async fn exchange(client: &HttpClient, request: reqwest::Request) -> reqwest::Re
     let response = client.execute(request).await?;
     let waited = started.elapsed();
     let outcome = Outcome::Answered(response.status().as_u16());
-    let body = response.bytes().await?;
+    let streamed = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(sse::is_stream);
+    let body = match streamed && outcome.is_success() {
+        true => until_first_event(response).await?,
+        false => response.bytes().await?.to_vec(),
+    };
     let detail = match outcome.is_success() {
         true => String::new(),
         false => String::from_utf8_lossy(&body[..body.len().min(KEPT_DETAIL)]).into_owned(),
@@ -120,6 +129,18 @@ async fn exchange(client: &HttpClient, request: reqwest::Request) -> reqwest::Re
         size: body.len(),
         detail,
     })
+}
+
+async fn until_first_event(mut response: reqwest::Response) -> reqwest::Result<Vec<u8>> {
+    let mut parser = SseParser::default();
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        body.extend_from_slice(&chunk);
+        if !parser.feed(&chunk, Duration::ZERO).is_empty() {
+            break;
+        }
+    }
+    Ok(body)
 }
 
 fn unanswered(outcome: Outcome, detail: String) -> Sample {
