@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 gpui-kit = { version = "0.13", default-features = false, features = ["gpui-pre", "component", "assets", "tree-sitter", "tree-sitter-html", "tree-sitter-bash", "tree-sitter-javascript", "tree-sitter-python", "tree-sitter-rust"] }
 anyhow = "1.0"
+cookie_store = "0.22"
 reqwest = { version = "0.13", features = ["json", "query", "cookies", "multipart", "form"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7"

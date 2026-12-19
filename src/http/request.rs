@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use crate::auth::Credentials;
+use super::cookies::CookieJar;
 use crate::fs::request::{FormField, KeyValue, RequestFileContent, RequestSettings};
 
 #[derive(Clone)]
@@ -12,6 +15,7 @@ pub struct HttpRequest {
     pub form: Vec<FormField>,
     pub auth: Credentials,
     pub settings: RequestSettings,
+    pub cookies: Option<Arc<CookieJar>>,
 }
 
 impl HttpRequest {
@@ -26,6 +30,7 @@ impl HttpRequest {
             form: vec![],
             auth: Credentials::None,
             settings: RequestSettings::default(),
+            cookies: None,
         }
     }
 
@@ -50,6 +55,7 @@ impl HttpRequest {
             form: content.body.form.iter().filter(|f| f.active).cloned().collect(),
             auth: content.auth.clone(),
             settings: content.settings,
+            cookies: None,
         }
     }
 }

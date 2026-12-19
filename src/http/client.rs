@@ -4,6 +4,7 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::Arc;
 use tokio::sync::{Notify, oneshot};
 
+use super::cookies::CookieJar;
 use super::sse::{SseEvent, SseParser};
 
 use super::request::HttpRequest;
@@ -12,7 +13,9 @@ use crate::fs::env::interpolate;
 use crate::fs::request::{HttpVersion, RequestSettings};
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-static CLIENTS: OnceLock<Mutex<HashMap<RequestSettings, &'static HttpClient>>> = OnceLock::new();
+type ClientKey = (RequestSettings, Option<std::path::PathBuf>);
+
+static CLIENTS: OnceLock<Mutex<HashMap<ClientKey, &'static HttpClient>>> = OnceLock::new();
 
 pub enum StreamNews {
     Opened {
@@ -66,14 +69,24 @@ impl HttpClient {
     }
 
     pub fn for_settings(settings: &RequestSettings) -> &'static HttpClient {
-        let key = settings.connection();
+        Self::cached(settings, None)
+    }
+
+    pub fn for_request(request: &HttpRequest) -> &'static HttpClient {
+        Self::cached(&request.settings, request.cookies.as_ref())
+    }
+
+    fn cached(settings: &RequestSettings, jar: Option<&Arc<CookieJar>>) -> &'static HttpClient {
+        let settings = settings.connection();
+        let jar = jar.filter(|_| settings.send_cookies || settings.save_cookies);
+        let key = (settings, jar.map(|jar| jar.file().to_path_buf()));
         let mut clients = CLIENTS.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         clients
             .entry(key)
-            .or_insert_with(|| Box::leak(Box::new(Self::build(&key))))
+            .or_insert_with(|| Box::leak(Box::new(Self::build(&settings, jar))))
     }
 
-    fn build(settings: &RequestSettings) -> HttpClient {
+    fn build(settings: &RequestSettings, jar: Option<&Arc<CookieJar>>) -> HttpClient {
         let redirect = match settings.follow_redirects {
             true => reqwest::redirect::Policy::limited(settings.max_redirects as usize),
             false => reqwest::redirect::Policy::none(),
@@ -82,6 +95,10 @@ impl HttpClient {
             .redirect(redirect)
             .referer(settings.send_referer)
             .tls_danger_accept_invalid_certs(!settings.verify_ssl);
+        let builder = match jar {
+            Some(jar) => builder.cookie_provider(jar.provider(settings.send_cookies, settings.save_cookies)),
+            None => builder,
+        };
         let builder = match settings.http_version {
             HttpVersion::Auto => builder,
             HttpVersion::Http1 => builder.http1_only(),
@@ -218,7 +235,18 @@ impl HttpClient {
             .collect();
         let cookies = resp
             .cookies()
-            .map(|cookie| (cookie.name().to_string(), cookie.value().to_string()))
+            .map(|cookie| super::response::ResponseCookie {
+                name: cookie.name().to_string(),
+                value: cookie.value().to_string(),
+                domain: cookie.domain().map(str::to_string),
+                path: cookie.path().map(str::to_string),
+                expires: cookie
+                    .max_age()
+                    .map(|age| std::time::SystemTime::now() + age)
+                    .or_else(|| cookie.expires()),
+                secure: cookie.secure(),
+                http_only: cookie.http_only(),
+            })
             .collect::<Vec<_>>();
         let declared = resp_headers
             .get(reqwest::header::CONTENT_TYPE)

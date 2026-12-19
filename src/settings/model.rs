@@ -106,14 +106,24 @@ impl Default for AgentPanelSettings {
 #[serde(default)]
 pub struct RequestPlaygroundSettings {
     pub save_on_close: bool,
+    pub response_dock: ResponseDock,
 }
 
 impl Default for RequestPlaygroundSettings {
     fn default() -> Self {
         Self {
             save_on_close: false,
+            response_dock: ResponseDock::Bottom,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResponseDock {
+    #[default]
+    Bottom,
+    Right,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

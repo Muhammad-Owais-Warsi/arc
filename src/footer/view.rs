@@ -4,11 +4,11 @@ use gpui_kit::*;
 
 use super::model::{Footer, FooterEvent};
 use crate::actions::arc::{
-    DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft,
+    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft,
     DockSidebarRight,
 };
 use crate::agent::{icon_button, tinted};
-use crate::settings::SidebarDock;
+use crate::settings::{ResponseDock, SidebarDock};
 use crate::ui::{
     GhostButton, IconName, Menu, MenuItem, RightClickMenu, bottom_bar, bottom_bar_divider,
     bottom_bar_group,
@@ -114,14 +114,23 @@ impl Footer {
     }
 
     fn render_response_panel_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        panel_toggle(
-            "toggle-response",
-            IconName::PanelBottom,
-            "Response",
-            self.response_open(),
-            cx,
-        )
-        .on_click(cx.listener(|_, _, _, cx| cx.emit(FooterEvent::ToggleResponse)))
+        let dock = self.response_dock();
+        let icon = match dock {
+            ResponseDock::Bottom => IconName::PanelBottom,
+            ResponseDock::Right => IconName::PanelRight,
+        };
+        panel_toggle("toggle-response", icon, "Response", self.response_open(), cx)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(FooterEvent::ToggleResponse)))
+            .right_click_menu(move |menu, _, _| {
+                menu.item(
+                    MenuItem::action("Dock Bottom", Box::new(DockResponseBottom))
+                        .checked(dock == ResponseDock::Bottom),
+                )
+                .item(
+                    MenuItem::action("Dock Right", Box::new(DockResponseRight))
+                        .checked(dock == ResponseDock::Right),
+                )
+            })
     }
 }
 

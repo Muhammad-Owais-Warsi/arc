@@ -1,4 +1,5 @@
 pub mod client;
+pub mod cookies;
 pub mod download;
 pub mod request;
 pub mod response;

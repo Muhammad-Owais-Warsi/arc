@@ -19,6 +19,8 @@ pub struct RequestSettingsPane {
     verify_ssl: bool,
     follow_redirects: bool,
     send_referer: bool,
+    send_cookies: bool,
+    save_cookies: bool,
 }
 
 impl RequestSettingsPane {
@@ -48,6 +50,8 @@ impl RequestSettingsPane {
             verify_ssl: usual.verify_ssl,
             follow_redirects: usual.follow_redirects,
             send_referer: usual.send_referer,
+            send_cookies: usual.send_cookies,
+            save_cookies: usual.save_cookies,
         }
     }
 
@@ -88,6 +92,8 @@ impl RequestSettingsPane {
                 .map(|limit| limit as u32)
                 .unwrap_or(USUAL_REDIRECT_LIMIT),
             send_referer: self.send_referer,
+            send_cookies: self.send_cookies,
+            save_cookies: self.save_cookies,
         }
     }
 
@@ -110,6 +116,16 @@ impl RequestSettingsPane {
         self.changed(cx);
     }
 
+    pub fn set_send_cookies(&mut self, send: bool, cx: &mut Context<Self>) {
+        self.send_cookies = send;
+        self.changed(cx);
+    }
+
+    pub fn set_save_cookies(&mut self, save: bool, cx: &mut Context<Self>) {
+        self.save_cookies = save;
+        self.changed(cx);
+    }
+
     fn changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(RequestSettingsEvent::Changed);
         cx.notify();
@@ -129,6 +145,8 @@ impl RequestSettingsPane {
         self.verify_ssl = settings.verify_ssl;
         self.follow_redirects = settings.follow_redirects;
         self.send_referer = settings.send_referer;
+        self.send_cookies = settings.send_cookies;
+        self.save_cookies = settings.save_cookies;
         let timeout = match settings.timeout_ms {
             0 => String::new(),
             limit => limit.to_string(),

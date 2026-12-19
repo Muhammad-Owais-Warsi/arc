@@ -56,6 +56,7 @@ impl CodeScreen {
             .as_ref()
             .and_then(|w| w.upgrade())
             .map(|v| HttpRequest::from_file_content(&v.read(cx).sent_content(cx)))
+            .map(crate::fs::workspace::with_jar_cookies)
             .unwrap_or_else(|| HttpRequest::new("GET", ""));
         return Self::new_with_request(req, window, cx);
     }

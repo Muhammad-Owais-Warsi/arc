@@ -1,4 +1,4 @@
-use super::model::{AUTO_UPDATE_DESCRIPTION, AUTO_UPDATE_TITLE, AppSettings, SidebarDock};
+use super::model::{AUTO_UPDATE_DESCRIPTION, AUTO_UPDATE_TITLE, AppSettings, ResponseDock, SidebarDock};
 use crate::{
     ApiClient,
     theme::{get_active_theme, get_theme_config, get_themes},
@@ -299,6 +299,7 @@ impl SettingsPanel {
         let project_client = self.client.clone();
         let env_client = self.client.clone();
         let agent_client = self.client.clone();
+        let response_client = self.client.clone();
         SettingPage::new("Panels")
             .resettable(false)
             .icon(Icon::new(IconName::PanelLeftOpen))
@@ -416,6 +417,47 @@ impl SettingsPanel {
                         .default_value("right"),
                     )
                     .description("Left or right side of the window."),
+                ),
+                SettingGroup::new().title("Response Panel").item(
+                    SettingItem::new(
+                        "Dock Position",
+                        SettingField::<SharedString>::dropdown(
+                            vec![
+                                ("bottom".into(), "Dock Bottom".into()),
+                                ("right".into(), "Dock Right".into()),
+                            ],
+                            |cx: &App| {
+                                let dock = AppSettings::global(cx)
+                                    .playground
+                                    .request_playground
+                                    .response_dock;
+                                SharedString::from(match dock {
+                                    ResponseDock::Bottom => "bottom",
+                                    ResponseDock::Right => "right",
+                                })
+                            },
+                            move |val: SharedString, cx: &mut App| {
+                                let dock = match val.as_ref() {
+                                    "right" => ResponseDock::Right,
+                                    _ => ResponseDock::Bottom,
+                                };
+                                match response_client.clone().and_then(|c| c.upgrade()) {
+                                    Some(client) => client.update(cx, |c, cx| {
+                                        c.set_response_dock(dock, cx);
+                                    }),
+                                    None => {
+                                        AppSettings::global_mut(cx)
+                                            .playground
+                                            .request_playground
+                                            .response_dock = dock;
+                                        AppSettings::save(cx);
+                                    }
+                                }
+                            },
+                        )
+                        .default_value("bottom"),
+                    )
+                    .description("Below the request, or beside it."),
                 ),
             ])
     }

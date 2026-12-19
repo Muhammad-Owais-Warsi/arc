@@ -26,6 +26,8 @@ mod fs {
 
 #[path = "."]
 mod http {
+    #[path = "../src/http/cookies.rs"]
+    pub mod cookies;
     #[path = "../src/http/request.rs"]
     pub mod request;
     #[path = "../src/http/response.rs"]

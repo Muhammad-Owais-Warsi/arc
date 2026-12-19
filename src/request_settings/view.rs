@@ -64,12 +64,28 @@ impl Render for RequestSettingsPane {
                 .child(row(
                     "Send Referer on Redirect",
                     "Tell the next server which address sent you there.",
-                    switch("send-referer", settings.send_referer, pane, |pane, on, cx| {
+                    switch("send-referer", settings.send_referer, pane.clone(), |pane, on, cx| {
                         pane.set_send_referer(on, cx)
                     }),
                     cx,
                 ))
             })
+            .child(row(
+                "Send Cookies",
+                "Send the workspace's saved cookies that match this address. A Cookie header you add yourself replaces them.",
+                switch("send-cookies", settings.send_cookies, pane.clone(), |pane, on, cx| {
+                    pane.set_send_cookies(on, cx)
+                }),
+                cx,
+            ))
+            .child(row(
+                "Save Cookies",
+                "Keep the cookies the server sets, so later requests can send them.",
+                switch("save-cookies", settings.save_cookies, pane, |pane, on, cx| {
+                    pane.set_save_cookies(on, cx)
+                }),
+                cx,
+            ))
     }
 }
 

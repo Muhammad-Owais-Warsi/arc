@@ -29,6 +29,7 @@ pub enum IconName {
     Folder,
     FolderOpen,
     PanelBottom,
+    PanelRight,
     PanelLeftClose,
     ChevronLeft,
     PanelLeftOpen,

@@ -5,7 +5,6 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::tab::{self, Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme, ColorName, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -13,7 +12,15 @@ use gpui_kit::*;
 
 use super::model::ResponsePanel;
 
+const SIZE_COLUMN: Rems = rems(4.5);
+const COOKIE_NAME: Rems = rems(9.);
+const COOKIE_DOMAIN: Rems = rems(9.);
+const COOKIE_PATH: Rems = rems(5.);
+const COOKIE_EXPIRES: Rems = rems(9.);
+const COOKIE_FLAGS: Rems = rems(7.);
+
 use crate::http::Response;
+use crate::http::response::ResponseCookie;
 use crate::ui::{IconName, Spinner};
 
 impl ResponsePanel {
@@ -37,82 +44,62 @@ impl ResponsePanel {
     }
 
     fn render_size(data: &Response, cx: &App) -> impl IntoElement {
-        let req_hdr = Self::format_size(data.request.header_size);
-        let req_body = Self::format_size(data.request.body_size);
-        let req_total = Self::format_size(data.request.size);
-
-        let res_hdr = Self::format_size(data.headers.response_size);
-        let res_body = Self::format_size(data.body.response_size);
-        let res_total = Self::format_size(data.response_size);
-
+        let rows = [
+            ("Headers", data.request.header_size, data.headers.response_size),
+            ("Body", data.request.body_size, data.body.response_size),
+            ("Total", data.request.size, data.response_size),
+        ];
         Popover::new("response-size-popover")
             .anchor(Anchor::BottomLeft)
             .trigger(
                 Button::new("response-size")
-                    .label(res_total.clone())
+                    .label(Self::format_size(data.response_size))
                     .ghost_on_panel(cx)
                     .xsmall(),
             )
             .content(move |_, _window, cx| {
                 let theme = cx.theme();
-
-                let row = |label: SharedString, value: SharedString| {
+                let (muted, border) = (theme.muted_foreground, theme.border);
+                let figure = |text: String| div().w(SIZE_COLUMN).text_right().child(text);
+                let heading = |icon: IconName, label: &'static str, color: Hsla| {
                     h_flex()
-                        .justify_between()
-                        .items_center()
-                        .w_full()
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(label),
-                        )
-                        .child(div().text_xs().child(value))
+                        .w(SIZE_COLUMN)
+                        .justify_end()
+                        .gap_1()
+                        .child(Icon::new(icon).xsmall().text_color(color))
+                        .child(label)
                 };
-
                 v_flex()
-                    .p_2p5()
-                    .gap_2p5()
-                    .min_w(rems(13.75))
-                    // Request
+                    .py_1()
+                    .text_xs()
                     .child(
-                        v_flex()
-                            .gap_1p5()
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .child(
-                                        Icon::new(IconName::ArrowUp)
-                                            .small()
-                                            .text_color(theme.danger),
-                                    )
-                                    .child(div().text_sm().child("Request")),
-                            )
-                            .child(row("Headers".into(), req_hdr.clone().into()))
-                            .child(row("Body".into(), req_body.clone().into()))
-                            .child(row("Total".into(), req_total.clone().into())),
+                        h_flex()
+                            .px_3()
+                            .py_1()
+                            .gap_4()
+                            .text_color(muted)
+                            .child(div().flex_1().child("Size"))
+                            .child(heading(IconName::ArrowUp, "Sent", theme.danger))
+                            .child(heading(IconName::ArrowDown, "Received", theme.success)),
                     )
-                    .child(div().h(rems(0.0625)).w_full().bg(theme.border))
-                    // Response
-                    .child(
-                        v_flex()
-                            .gap_1p5()
+                    .children(rows.iter().map(|(label, sent, received)| {
+                        let total = *label == "Total";
+                        h_flex()
+                            .px_3()
+                            .py_1()
+                            .gap_4()
+                            .when(total, |row| {
+                                row.mt_0p5().border_t_1().border_color(border).font_semibold()
+                            })
                             .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .child(
-                                        Icon::new(IconName::ArrowDown)
-                                            .small()
-                                            .text_color(theme.success),
-                                    )
-                                    .child(div().text_sm().child("Response")),
+                                div()
+                                    .flex_1()
+                                    .when(!total, |label| label.text_color(muted))
+                                    .child(*label),
                             )
-                            .child(row("Headers".into(), res_hdr.clone().into()))
-                            .child(row("Body".into(), res_body.clone().into()))
-                            .child(row("Total".into(), res_total.clone().into())),
-                    )
+                            .child(figure(Self::format_size(*sent)))
+                            .child(figure(Self::format_size(*received)))
+                    }))
             })
     }
 
@@ -208,85 +195,106 @@ impl ResponsePanel {
             )
     }
 
-    fn render_cookies_table(cookies: &[(String, String)], cx: &App) -> impl IntoElement {
+    fn render_cookies_table(cookies: &[ResponseCookie], cx: &App) -> impl IntoElement {
         let theme = cx.theme();
-
-        div()
-            .id("response-cookies-vscroll")
-            .w_full()
-            .h_full()
-            .min_h(px(0.))
-            .min_w(px(0.))
-            .overflow_y_scrollbar()
+        let (muted, border, mono) = (
+            theme.muted_foreground,
+            theme.table_row_border,
+            theme.mono_font_family.clone(),
+        );
+        let cell = |width: Rems| div().w(width).flex_none().px_3().truncate();
+        let saved_note = match cookies.is_empty() {
+            true => "This response set no cookies.",
+            false => "Kept for this workspace, so later requests to the same site send them.",
+        };
+        v_flex()
+            .size_full()
             .child(
                 div()
-                    .id("response-cookies-hscroll")
-                    .w_full()
-                    .min_w(px(0.))
+                    .id("response-cookies-scroll")
+                    .flex_1()
+                    .min_h(px(0.))
                     .overflow_y_scrollbar()
                     .child(
-                        div()
-                            .flex_col()
+                        v_flex()
                             .w_full()
-                            .min_w(rems(27.))
+                            .min_w(rems(40.))
+                            .text_sm()
                             .child(
                                 h_flex()
-                                    .flex_none()
                                     .h_7()
-                                    .items_center()
                                     .bg(theme.table_head)
                                     .text_color(theme.table_head_foreground)
                                     .border_b_1()
-                                    .border_color(theme.table_row_border)
-                                    .child(
-                                        div()
-                                            .w(rems(12.5))
-                                            .flex_none()
-                                            .px_3()
-                                            .text_sm()
-                                            .font_semibold()
-                                            .child("Key"),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(rems(14.5))
-                                            .px_3()
-                                            .text_sm()
-                                            .font_semibold()
-                                            .child("Value"),
-                                    ),
+                                    .border_color(border)
+                                    .font_semibold()
+                                    .child(cell(COOKIE_NAME).child("Name"))
+                                    .child(div().flex_1().min_w_0().px_3().child("Value"))
+                                    .child(cell(COOKIE_DOMAIN).child("Domain"))
+                                    .child(cell(COOKIE_PATH).child("Path"))
+                                    .child(cell(COOKIE_EXPIRES).child("Expires"))
+                                    .child(cell(COOKIE_FLAGS).child("Flags")),
                             )
-                            .children(cookies.iter().map(|(key, value)| {
+                            .children(cookies.iter().map(|cookie| {
                                 h_flex()
-                                    .flex_none()
                                     .h_7()
-                                    .items_center()
                                     .border_b_1()
-                                    .border_color(theme.table_row_border)
-                                    .child(
-                                        div()
-                                            .w(rems(12.5))
-                                            .flex_none()
-                                            .px_3()
-                                            .text_sm()
-                                            .text_ellipsis()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .child(key.clone()),
-                                    )
+                                    .border_color(border)
+                                    .child(cell(COOKIE_NAME).child(cookie.name.clone()))
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(rems(14.5))
+                                            .min_w_0()
                                             .px_3()
-                                            .text_sm()
-                                            .text_ellipsis()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .child(value.clone()),
+                                            .truncate()
+                                            .font_family(mono.clone())
+                                            .child(cookie.value.clone()),
+                                    )
+                                    .child(
+                                        cell(COOKIE_DOMAIN)
+                                            .text_color(muted)
+                                            .child(cookie.domain.clone().unwrap_or_default()),
+                                    )
+                                    .child(
+                                        cell(COOKIE_PATH)
+                                            .text_color(muted)
+                                            .child(cookie.path.clone().unwrap_or_default()),
+                                    )
+                                    .child(
+                                        cell(COOKIE_EXPIRES)
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(crate::cookies::expiry(cookie.expires)),
+                                    )
+                                    .child(
+                                        cell(COOKIE_FLAGS)
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(crate::cookies::flags(cookie.secure, cookie.http_only)),
                                     )
                             })),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .px_3()
+                    .py_1p5()
+                    .gap_2()
+                    .justify_between()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .text_xs()
+                    .text_color(muted)
+                    .child(div().min_w_0().truncate().child(saved_note))
+                    .child(
+                        Button::new("manage-cookies")
+                            .label("Manage Cookies…")
+                            .ghost_on_panel(cx)
+                            .xsmall()
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(crate::actions::arc::OpenCookies), cx)
+                            }),
                     ),
             )
     }
@@ -490,13 +498,16 @@ impl Render for ResponsePanel {
                 h_flex()
                     .w_full()
                     .flex_none()
-                    .px_3()
-                    .py_1p5()
+                    .min_h(crate::ui::metrics::tab::height())
+                    .pl_3()
+                    .pr_1()
+                    .gap_2()
                     .items_center()
                     .justify_between()
+                    .bg(crate::ui::tokens::Tokens::of(cx).tab_bar_background)
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .child(div().text_sm().child("Response"))
+                    .child(div().text_sm().flex_none().child("Response"))
                     .child(self.render_live_status(cx).unwrap_or_else(|| self.response_data().map_or_else(
                         || div().into_any_element(),
                         |data| {

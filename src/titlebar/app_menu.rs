@@ -54,6 +54,8 @@ impl Heading {
                 .item(MenuItem::action("Open Settings File", Box::new(OpenSettingsFile)))
                 .item(MenuItem::action("Copy Settings", Box::new(CopySettings)))
                 .separator()
+                .item(MenuItem::action("Manage Cookies…", Box::new(crate::actions::arc::OpenCookies)))
+                .separator()
                 .item(MenuItem::action("Select Theme...", Box::new(ThemeChange)))
                 .separator()
                 .item(MenuItem::action("Quit Arc", Box::new(QuitArc))),

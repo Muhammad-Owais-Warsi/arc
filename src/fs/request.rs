@@ -67,6 +67,8 @@ pub struct RequestSettings {
     pub follow_redirects: bool,
     pub max_redirects: u32,
     pub send_referer: bool,
+    pub send_cookies: bool,
+    pub save_cookies: bool,
 }
 
 impl Default for RequestSettings {
@@ -78,6 +80,8 @@ impl Default for RequestSettings {
             follow_redirects: true,
             max_redirects: USUAL_REDIRECT_LIMIT,
             send_referer: true,
+            send_cookies: true,
+            save_cookies: true,
         }
     }
 }

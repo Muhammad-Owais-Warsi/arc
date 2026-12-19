@@ -64,6 +64,8 @@ fn labels_read_like_sentences() {
     assert_eq!(label("arc_create_folder", json!({"name": "Open"})), "Create folder Open");
     assert_eq!(label("arc_delete_request", json!({"path": "Users/List"})), "Delete Users/List");
     assert_eq!(label("arc_list_agents", json!({})), "Look through agents");
+    assert_eq!(label("arc_change_layout", json!({"response_dock": "right"})), "Change layout");
+    assert_eq!(label("arc_change_settings", json!({"theme": "One Light"})), "Change settings");
     assert_eq!(label("arc_install_agent", json!({"id": "codex-acp"})), "Install codex-acp");
     assert_eq!(label("arc_delete_folder", json!({"path": "Users"})), "Delete folder Users");
     assert_eq!(label("arc_run_stress_test", json!({"path": "Users/List"})), "Stress test Users/List");
@@ -166,4 +168,38 @@ fn agents_can_move_and_rename_requests_and_folders() {
     let label = |title: &str, input: Value| describe(title, Some(&input)).1;
     assert_eq!(label("arc_move_item", json!({"path": "Users/get", "folder": "Posts"})), "Move Users/get");
     assert_eq!(label("arc_rename_item", json!({"path": "Users", "name": "People"})), "Rename Users");
+}
+
+#[test]
+fn a_layout_change_reads_only_what_it_names() {
+    let Ok(ToolRequest::ChangeLayout(change)) = parse(
+        "change_layout",
+        json!({"response_dock": "right", "show_file_panel": false}),
+    ) else {
+        panic!("change_layout was not understood");
+    };
+    assert_eq!(change.response_dock, Some(tools::ResponseSpot::Right));
+    assert_eq!(change.show_file_panel, Some(false));
+    assert_eq!(change.environment_panel_dock, None);
+    assert!(parse("change_layout", json!({"response_dock": "top"})).is_err());
+}
+
+#[test]
+fn agents_cannot_reach_risky_settings() {
+    assert!(parse("change_settings", json!({"auto_update": false})).is_err());
+    assert!(parse("change_settings", json!({"agent_servers": {}})).is_err());
+    assert!(matches!(
+        parse("change_settings", json!({"theme": "One Light", "code_font_size": 14})),
+        Ok(ToolRequest::ChangeSettings(change)) if change.code_font_size == Some(14.0)
+    ));
+}
+
+#[test]
+fn cookie_tools_need_a_clear_target() {
+    assert!(matches!(parse("list_cookies", json!({})), Ok(ToolRequest::ListCookies(_))));
+    assert!(matches!(
+        parse("delete_cookies", json!({"domain": "example.com", "name": "session"})),
+        Ok(ToolRequest::DeleteCookies(delete)) if !delete.all
+    ));
+    assert!(parse("delete_cookies", json!({"value": "x"})).is_err());
 }

@@ -50,6 +50,42 @@ pub fn root() -> Option<PathBuf> {
     read().map(|(_, path)| PathBuf::from(path))
 }
 
+pub fn with_jar_cookies(mut request: crate::http::HttpRequest) -> crate::http::HttpRequest {
+    let typed = request
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("cookie"));
+    if typed || !request.settings.send_cookies {
+        return request;
+    }
+    let url = crate::fs::env::interpolate(&request.url);
+    let header = url::Url::parse(&url)
+        .ok()
+        .zip(cookie_jar())
+        .and_then(|(url, jar)| jar.header_for(&url));
+    if let Some(header) = header {
+        request.headers.push(("Cookie".into(), header));
+    }
+    request
+}
+
+pub fn cookie_jar() -> Option<std::sync::Arc<crate::http::cookies::CookieJar>> {
+    use crate::http::cookies::{CookieJar, jar_file};
+    static JARS: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<PathBuf, std::sync::Arc<CookieJar>>>,
+    > = std::sync::OnceLock::new();
+    let file = jar_file(&crate::fs::folders::config_dir(), &root()?);
+    let mut jars = JARS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    Some(
+        jars.entry(file.clone())
+            .or_insert_with(|| CookieJar::open(file))
+            .clone(),
+    )
+}
+
 pub fn with_folders(
     mut content: crate::fs::request::RequestFileContent,
     request: Option<&std::path::Path>,

@@ -406,7 +406,8 @@ impl StressTesting {
 
     pub fn start(&mut self, cx: &mut Context<Self>) {
         self.plan = self.planned(cx);
-        let request = HttpRequest::from_file_content(&self.request(cx));
+        let mut request = HttpRequest::from_file_content(&self.request(cx));
+        request.cookies = crate::fs::workspace::cookie_jar();
         let Run { stop, mut events } = engine::start(request, self.plan);
         self.stop = Some(stop);
         self.started_at = Some(Instant::now());

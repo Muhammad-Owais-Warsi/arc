@@ -28,19 +28,16 @@ impl Inherited {
                 .as_ref()
                 .map(|found| found.value.scheme().label())
                 .unwrap_or_default(),
-            folder: found.map(|found| (folder_label(&found.folder, root), found.folder)),
+            folder: found.map(|found| (folder_name(&found.folder), found.folder)),
         }
     }
 }
 
-fn folder_label(folder: &Path, root: &Path) -> String {
-    match folder == root {
-        true => "the workspace".into(),
-        false => folder
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-    }
+fn folder_name(folder: &Path) -> String {
+    folder
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 impl EventEmitter<AuthEvent> for Auth {}

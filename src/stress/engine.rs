@@ -39,7 +39,9 @@ pub fn start(request: HttpRequest, plan: Plan) -> Run {
 }
 
 async fn send_all(request: HttpRequest, plan: Plan, events: UnboundedSender<Event>) {
-    let client = HttpClient::for_settings(&request.settings);
+    let mut request = request;
+    request.settings.save_cookies = false;
+    let client = HttpClient::for_request(&request);
     let prepared = match client.build_request(&request).await {
         Ok(prepared) => prepared,
         Err(err) => {

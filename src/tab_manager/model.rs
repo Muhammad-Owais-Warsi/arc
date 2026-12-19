@@ -97,6 +97,7 @@ pub struct TabManager {
     settings_file: Option<SettingsFileTab>,
     agent_registry_panel: Option<PanelId>,
     whats_new_panel: Option<PanelId>,
+    cookies_panel: Option<PanelId>,
     stress_tests: Vec<WeakEntity<StressTesting>>,
     /// Recently closed request tabs, newest last. Powers ReopenClosedTab.
     /// Request tabs only — env/code/welcome tabs rebuild from disk or state.
@@ -128,6 +129,7 @@ impl TabManager {
             settings_file: None,
             agent_registry_panel: None,
             whats_new_panel: None,
+            cookies_panel: None,
             stress_tests: Vec::new(),
             closed_tabs: Vec::new(),
             tab_nav: Vec::new(),
@@ -861,6 +863,19 @@ impl TabManager {
         self.activate_dock_panel(panel, window, cx);
     }
 
+    pub fn open_cookies_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self
+            .cookies_panel
+            .filter(|panel| self.panel_alive(*panel, cx));
+        let panel = open.unwrap_or_else(|| {
+            let page = cx.new(crate::cookies::CookiesPage::new);
+            self.add_center_panel(page, None, window, cx)
+        });
+        self.cookies_panel = Some(panel);
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
     pub fn close_env_tab_by_name(
         &mut self,
         name: &str,
@@ -1092,6 +1107,10 @@ impl TabManager {
             .map(|meta| meta.view.clone())
     }
 
+    pub fn shell(&self) -> &Entity<DockShell> {
+        &self.shell
+    }
+
     pub fn active_response(&self, cx: &App) -> Option<Entity<ResponsePanel>> {
         let panel = self.active_center_panel(cx)?;
         self.request_tabs
@@ -1272,7 +1291,7 @@ impl TabManager {
                         Some(Path::new(path)),
                     );
                     let snippet = crate::code_gen::CodeScreen::to_curl(
-                        &HttpRequest::from_file_content(&content),
+                        &fs::workspace::with_jar_cookies(HttpRequest::from_file_content(&content)),
                     );
                     cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(snippet));
                     crate::toast::root::ToastRoot::show(
@@ -1286,7 +1305,7 @@ impl TabManager {
                         fs::request::load(Path::new(path)),
                         Some(Path::new(path)),
                     );
-                    let req = HttpRequest::from_file_content(&content);
+                    let req = fs::workspace::with_jar_cookies(HttpRequest::from_file_content(&content));
                     this.open_code_tab_with_request(*node_id, req, window, cx);
                 }
             },

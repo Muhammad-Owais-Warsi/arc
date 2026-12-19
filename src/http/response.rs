@@ -181,13 +181,24 @@ pub struct RequestStats {
     pub size: usize,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResponseCookie {
+    pub name: String,
+    pub value: String,
+    pub domain: Option<String>,
+    pub path: Option<String>,
+    pub expires: Option<std::time::SystemTime>,
+    pub secure: bool,
+    pub http_only: bool,
+}
+
 #[derive(Clone)]
 pub struct Response {
     pub status_code: u16,
     pub status_text: String,
     pub headers: ResponseHeaders,
     pub body: ResponseBody,
-    pub cookies: Vec<(String, String)>,
+    pub cookies: Vec<ResponseCookie>,
     pub request: RequestStats,
     pub response_size: usize,
     pub duration: std::time::Duration,

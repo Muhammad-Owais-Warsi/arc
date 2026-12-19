@@ -60,6 +60,16 @@ impl ApiClient {
             .update(cx, |tabs, cx| tabs.open_whats_new_tab(window, cx));
     }
 
+    pub fn handle_open_cookies(
+        &mut self,
+        _: &crate::actions::arc::OpenCookies,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.open_cookies_tab(window, cx));
+    }
+
     pub fn ask_before_closing(client: &Entity<Self>, window: &Window, cx: &App) {
         let client = client.downgrade();
         window.on_window_should_close(cx, move |window, cx| {

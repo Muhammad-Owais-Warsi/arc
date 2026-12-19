@@ -221,6 +221,13 @@ impl ResponsePanel {
         self.data.as_ref()
     }
 
+    pub fn set_shown(&mut self, show: bool, cx: &mut Context<Self>) {
+        if self.show != show {
+            self.show = show;
+            cx.notify();
+        }
+    }
+
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.show = !self.show;
         cx.notify();

@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use crate::settings::SidebarDock;
+use crate::settings::{ResponseDock, SidebarDock};
 
 pub struct Footer {
     show_toggle: bool,
@@ -12,6 +12,7 @@ pub struct Footer {
     file_panel_dock: SidebarDock,
     env_panel_dock: SidebarDock,
     agent_panel_dock: SidebarDock,
+    response_dock: ResponseDock,
 }
 
 #[derive(Clone, Debug)]
@@ -37,6 +38,7 @@ impl Footer {
             file_panel_dock: SidebarDock::Left,
             env_panel_dock: SidebarDock::Right,
             agent_panel_dock: SidebarDock::Right,
+            response_dock: ResponseDock::Bottom,
         }
     }
 
@@ -115,6 +117,18 @@ impl Footer {
         }
         self.agent_panel_dock = dock;
         cx.notify();
+    }
+
+    pub fn set_response_dock(&mut self, dock: ResponseDock, cx: &mut Context<Self>) {
+        if self.response_dock == dock {
+            return;
+        }
+        self.response_dock = dock;
+        cx.notify();
+    }
+
+    pub fn response_dock(&self) -> ResponseDock {
+        self.response_dock
     }
 
     pub fn agent_panel_dock(&self) -> SidebarDock {

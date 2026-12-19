@@ -8,14 +8,15 @@ use super::model::{RequestPlayground, RequestPlaygroundEvent, Sending};
 
 impl RequestPlayground {
     pub fn send_request(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let request = HttpRequest::from_file_content(&self.sent_content(cx));
+        let mut request = HttpRequest::from_file_content(&self.sent_content(cx));
+        request.cookies = crate::fs::workspace::cookie_jar();
         let response_panel = self.response_panel();
 
         response_panel.update(cx, |panel, cx| panel.open(cx));
         cx.emit(RequestPlaygroundEvent::ResponsePanelOpened);
 
         let limit = self.take_stream_limit();
-        let pending = HttpClient::for_settings(&request.settings).send(&request, limit);
+        let pending = HttpClient::for_request(&request).send(&request, limit);
         self.set_pending(Sending {
             abort: pending.cancel_handle(),
             stop: pending.stopper(),

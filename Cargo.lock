@@ -202,6 +202,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
+ "cookie_store",
  "dirs 5.0.1",
  "embed-resource",
  "getrandom 0.4.3",

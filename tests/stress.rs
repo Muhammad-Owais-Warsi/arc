@@ -30,6 +30,8 @@ mod fs {
 mod http {
     #[path = "../src/http/client.rs"]
     pub mod client;
+    #[path = "../src/http/cookies.rs"]
+    pub mod cookies;
     #[path = "../src/http/request.rs"]
     pub mod request;
     #[path = "../src/http/response.rs"]

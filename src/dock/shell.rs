@@ -120,6 +120,7 @@ pub struct ShellOptions {
     pub left_width: f32,
     pub right_width: f32,
     pub aux_bottom_height: f32,
+    pub aux_right_width: f32,
     /// Prefix for resizable keys + element ids (multi-window safe).
     pub group_prefix: SharedString,
 }
@@ -130,6 +131,7 @@ impl Default for ShellOptions {
             left_width: 260.0,
             right_width: 260.0,
             aux_bottom_height: 280.0,
+            aux_right_width: 520.0,
             group_prefix: "dock".into(),
         }
     }
@@ -161,6 +163,8 @@ pub struct DockShell {
     /// in window-keyed element state, so they survive toggles and unmounts.
     shell_state: Entity<ResizableState>,
     center_col_state: Entity<ResizableState>,
+    center_row_state: Entity<ResizableState>,
+    aux_right: bool,
     left: Vec<FixedPanel>,
     right: Vec<FixedPanel>,
     active_left: Option<SharedString>,
@@ -232,6 +236,8 @@ impl DockShell {
             shell_options,
             shell_state,
             center_col_state,
+            center_row_state: cx.new(|_| ResizableState::default()),
+            aux_right: false,
             left: Vec::new(),
             right: Vec::new(),
             active_left: None,
@@ -679,6 +685,15 @@ impl DockShell {
         }
     }
 
+    pub fn set_aux_right(&mut self, right: bool, cx: &mut Context<Self>) {
+        if self.aux_right == right {
+            return;
+        }
+        self.aux_right = right;
+        cx.emit(DockShellEvent::Changed);
+        cx.notify();
+    }
+
     pub fn aux_visible(&self) -> bool {
         self.aux.as_ref().is_some_and(|a| a.visible)
     }
@@ -732,6 +747,26 @@ impl DockShell {
     fn render_center(&self) -> AnyElement {
         let area = self.area.clone().into_any_element();
         match &self.aux {
+            Some(aux) if aux.visible && self.aux_right => {
+                let view = aux.view.clone().into_any_element();
+                let o = &self.shell_options;
+                let row = SharedString::from(format!("{}-center-row", o.group_prefix));
+                div()
+                    .size_full()
+                    .flex()
+                    .child(
+                        h_resizable(row)
+                            .with_state(&self.center_row_state)
+                            .child(resizable_panel().flex_1().child(area))
+                            .child(
+                                resizable_panel()
+                                    .size(px(o.aux_right_width))
+                                    .flex_none()
+                                    .child(view),
+                            ),
+                    )
+                    .into_any_element()
+            }
             Some(aux) if aux.visible => {
                 let view = aux.view.clone().into_any_element();
                 let o = &self.shell_options;

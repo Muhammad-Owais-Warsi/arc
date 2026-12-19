@@ -18,6 +18,7 @@ mod id;
 mod keymap;
 mod leaving;
 mod overlay;
+mod cookies;
 mod folder_page;
 mod playground;
 mod request_settings;
@@ -39,7 +40,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
+    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
     OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
@@ -56,7 +57,7 @@ use crate::footer::{Footer, FooterEvent};
 
 use crate::file_panel::FilePanel;
 use crate::response::ResponsePanel;
-use crate::settings::{AppSettings, SidebarDock};
+use crate::settings::{AppSettings, ResponseDock, SidebarDock};
 use crate::settings::SettingsWindow;
 use crate::tab_manager::{SavableTab, TabManager, TabManagerEvent};
 use gpui_kit::component::button::Button;
@@ -121,6 +122,7 @@ impl ApiClient {
         registry.register::<crate::agent::RegistryPage>("agent-registry");
         registry.register::<crate::update::WhatsNewPage>("whats-new");
         registry.register::<crate::folder_page::FolderPage>("folder-settings");
+        registry.register::<crate::cookies::CookiesPage>("cookies");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -376,6 +378,40 @@ impl ApiClient {
             .update(cx, |f, cx| f.set_env_panel_dock(ep_dock, cx));
         self.footer
             .update(cx, |f, cx| f.set_agent_panel_dock(agent_dock, cx));
+        let response_dock = AppSettings::global(cx).playground.request_playground.response_dock;
+        self.place_response(response_dock, cx);
+    }
+
+    fn place_response(&mut self, dock: ResponseDock, cx: &mut Context<Self>) {
+        self.footer
+            .update(cx, |f, cx| f.set_response_dock(dock, cx));
+        self.shell
+            .update(cx, |shell, cx| shell.set_aux_right(dock == ResponseDock::Right, cx));
+    }
+
+    fn set_response_dock(&mut self, dock: ResponseDock, cx: &mut Context<Self>) {
+        AppSettings::global_mut(cx).playground.request_playground.response_dock = dock;
+        AppSettings::save(cx);
+        self.place_response(dock, cx);
+        self.refresh_settings_window(cx);
+    }
+
+    fn handle_dock_response_bottom(
+        &mut self,
+        _: &DockResponseBottom,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_response_dock(ResponseDock::Bottom, cx);
+    }
+
+    fn handle_dock_response_right(
+        &mut self,
+        _: &DockResponseRight,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_response_dock(ResponseDock::Right, cx);
     }
 
     fn on_workspace_switched(
@@ -976,10 +1012,13 @@ impl ApiClient {
         global!(DockEnvPanelRight, handle_dock_env_panel_right);
         global!(DockAgentPanelLeft, handle_dock_agent_panel_left);
         global!(DockAgentPanelRight, handle_dock_agent_panel_right);
+        global!(DockResponseBottom, handle_dock_response_bottom);
+        global!(DockResponseRight, handle_dock_response_right);
         global!(QuitArc, handle_quit_arc);
         global!(RestartToUpdate, handle_restart_to_update);
         global!(CheckForUpdates, handle_check_for_updates);
         global!(ShowWhatsNew, handle_show_whats_new);
+        global!(crate::actions::arc::OpenCookies, handle_open_cookies);
         global!(ShowWelcome, handle_show_welcome);
         global!(crate::playground::actions::SendRequest, handle_send_request);
         global!(crate::playground::actions::StressTest, handle_stress_test);
