@@ -32,6 +32,9 @@ def coming_soon(page):
     assert (buttons,lines,heads)==(2,1,1),(buttons,lines,heads)
     return page
 if not release["released"]: s=coming_soon(s)
+NODES='<span class="nodes" aria-hidden="true">'+'<i></i>'*8+'</span>'
+s,marked=re.subn(r'(<section class="band[^"]*"[^>]*>|<footer class="foot">)',lambda m:m.group(1)+NODES,s)
+assert marked>10,marked
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
 from llms import build as llms
 (SITE/"llms.txt").write_text(llms(s,R("home.js")),encoding="utf-8",newline="\n")
