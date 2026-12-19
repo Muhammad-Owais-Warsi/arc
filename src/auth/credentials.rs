@@ -11,26 +11,66 @@ pub enum Scheme {
     None,
     Bearer,
     Basic,
+    ApiKey,
 }
 
 impl Scheme {
-    pub const ALL: [Scheme; 3] = [Scheme::None, Scheme::Bearer, Scheme::Basic];
+    pub const ALL: [Scheme; 4] = [Scheme::None, Scheme::Bearer, Scheme::Basic, Scheme::ApiKey];
 
     pub fn label(self) -> &'static str {
         match self {
             Scheme::None => "No Auth",
             Scheme::Bearer => "Bearer",
             Scheme::Basic => "Basic Auth",
+            Scheme::ApiKey => "API Key",
         }
     }
 
-    pub fn with(self, username: String, password: String, token: String) -> Credentials {
+    pub fn with(self, parts: Parts) -> Credentials {
         match self {
             Scheme::None => Credentials::None,
-            Scheme::Bearer => Credentials::Bearer { token },
-            Scheme::Basic => Credentials::Basic { username, password },
+            Scheme::Bearer => Credentials::Bearer { token: parts.token },
+            Scheme::Basic => Credentials::Basic {
+                username: parts.username,
+                password: parts.password,
+            },
+            Scheme::ApiKey => Credentials::ApiKey {
+                key: parts.key,
+                value: parts.value,
+                placement: parts.placement,
+            },
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Placement {
+    #[default]
+    Header,
+    Query,
+}
+
+impl Placement {
+    pub const ALL: [Placement; 2] = [Placement::Header, Placement::Query];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Placement::Header => "Header",
+            Placement::Query => "Query Params",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Parts {
+    pub username: String,
+    pub password: String,
+    pub token: String,
+    pub key: String,
+    pub value: String,
+    pub placement: Placement,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -45,6 +85,11 @@ pub enum Credentials {
         username: String,
         password: String,
     },
+    ApiKey {
+        key: String,
+        value: String,
+        placement: Placement,
+    },
 }
 
 impl Credentials {
@@ -53,34 +98,41 @@ impl Credentials {
             Credentials::None => Scheme::None,
             Credentials::Bearer { .. } => Scheme::Bearer,
             Credentials::Basic { .. } => Scheme::Basic,
+            Credentials::ApiKey { .. } => Scheme::ApiKey,
         }
     }
 
-    pub fn username(&self) -> &str {
-        match self {
-            Credentials::Basic { username, .. } => username,
-            _ => "",
-        }
-    }
-
-    pub fn password(&self) -> &str {
-        match self {
-            Credentials::Basic { password, .. } => password,
-            _ => "",
-        }
-    }
-
-    pub fn token(&self) -> &str {
-        match self {
-            Credentials::Bearer { token } => token,
-            _ => "",
+    pub fn parts(&self) -> Parts {
+        match self.clone() {
+            Credentials::None => Parts::default(),
+            Credentials::Bearer { token } => Parts {
+                token,
+                ..Parts::default()
+            },
+            Credentials::Basic { username, password } => Parts {
+                username,
+                password,
+                ..Parts::default()
+            },
+            Credentials::ApiKey {
+                key,
+                value,
+                placement,
+            } => Parts {
+                key,
+                value,
+                placement,
+                ..Parts::default()
+            },
         }
     }
 
     pub fn secret(&self) -> &str {
         match self {
+            Credentials::None => "",
             Credentials::Bearer { token } => token,
-            _ => self.password(),
+            Credentials::Basic { password, .. } => password,
+            Credentials::ApiKey { value, .. } => value,
         }
     }
 
@@ -89,6 +141,7 @@ impl Credentials {
             Credentials::None => vec![],
             Credentials::Bearer { token } => vec![token],
             Credentials::Basic { username, password } => vec![username, password],
+            Credentials::ApiKey { key, value, .. } => vec![key, value],
         }
     }
 
@@ -97,30 +150,49 @@ impl Credentials {
     }
 
     pub fn resolved(&self, resolve: impl Fn(&str) -> String) -> Credentials {
-        match self {
-            Credentials::None => Credentials::None,
-            Credentials::Bearer { token } => Credentials::Bearer {
-                token: resolve(token),
-            },
-            Credentials::Basic { username, password } => Credentials::Basic {
-                username: resolve(username),
-                password: resolve(password),
-            },
+        let mut parts = self.parts();
+        for text in [
+            &mut parts.username,
+            &mut parts.password,
+            &mut parts.token,
+            &mut parts.key,
+            &mut parts.value,
+        ] {
+            *text = resolve(text);
         }
+        self.scheme().with(parts)
     }
 
-    pub fn header(&self) -> Option<(&'static str, String)> {
+    pub fn header(&self) -> Option<(String, String)> {
         if !self.is_set() {
             return None;
         }
-        let value = match self {
-            Credentials::None => return None,
-            Credentials::Bearer { token } => format!("Bearer {token}"),
+        match self {
+            Credentials::None => None,
+            Credentials::Bearer { token } => Some((AUTHORIZATION.into(), format!("Bearer {token}"))),
             Credentials::Basic { username, password } => {
-                format!("Basic {}", STANDARD.encode(format!("{username}:{password}")))
+                let encoded = STANDARD.encode(format!("{username}:{password}"));
+                Some((AUTHORIZATION.into(), format!("Basic {encoded}")))
             }
-        };
-        Some((AUTHORIZATION, value))
+            Credentials::ApiKey { .. } => self.api_key(Placement::Header),
+        }
+    }
+
+    pub fn query(&self) -> Option<(String, String)> {
+        self.api_key(Placement::Query)
+    }
+
+    fn api_key(&self, wanted: Placement) -> Option<(String, String)> {
+        match self {
+            Credentials::ApiKey {
+                key,
+                value,
+                placement,
+            } if *placement == wanted && !key.trim().is_empty() => {
+                Some((key.trim().to_string(), value.clone()))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -130,19 +202,19 @@ struct Fields {
     #[serde(rename = "type")]
     kind: Option<String>,
     auth_type: Option<String>,
-    username: String,
-    password: String,
-    token: String,
+    #[serde(flatten)]
+    parts: Parts,
 }
 
 impl From<Fields> for Credentials {
     fn from(fields: Fields) -> Self {
         let kind = fields.kind.or(fields.auth_type).unwrap_or_default();
-        let scheme = match kind.to_ascii_lowercase().as_str() {
+        let scheme = match kind.to_ascii_lowercase().replace(['_', ' '], "").as_str() {
             "bearer" => Scheme::Bearer,
             "basic" => Scheme::Basic,
+            "apikey" => Scheme::ApiKey,
             _ => Scheme::None,
         };
-        scheme.with(fields.username, fields.password, fields.token)
+        scheme.with(fields.parts)
     }
 }

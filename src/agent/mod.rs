@@ -46,6 +46,11 @@ mod view;
 mod wire;
 
 pub use history::{PastThread, Period};
+
+pub fn secret_hider(content: &crate::fs::request::RequestFileContent) -> impl Fn(&str) -> String + use<> {
+    let masks = bridge::masks_for(content);
+    move |text| redact::mask(text, &masks)
+}
 pub use panel_model::{AgentPanel, AgentPanelEvent};
 pub use registry_page::RegistryPage;
 pub use starter_agents::StarterAgents;

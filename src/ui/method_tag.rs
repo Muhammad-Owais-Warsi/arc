@@ -28,6 +28,13 @@ fn hue(method: &str) -> ColorName {
     }
 }
 
+pub fn method_color(method: &str, cx: &App) -> Hsla {
+    match cx.theme().is_dark() {
+        true => hue(method).scale(300),
+        false => hue(method).scale(600),
+    }
+}
+
 impl RenderOnce for MethodTag {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = Tokens::of(cx);

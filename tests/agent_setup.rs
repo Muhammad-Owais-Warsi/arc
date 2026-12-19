@@ -5,7 +5,7 @@
 mod auth {
     #[path = "../src/auth/credentials.rs"]
     pub mod credentials;
-    pub use credentials::Scheme;
+    pub use credentials::{Placement, Scheme};
 }
 
 #[path = "."]

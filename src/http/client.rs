@@ -77,6 +77,7 @@ impl HttpClient {
 
     pub async fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
         let http_method = reqwest::Method::from_bytes(request.method.as_bytes())?;
+        let request = &request.with_api_key_applied();
         let url = interpolate(&request.url);
         let mut req = self.client.request(http_method, &url);
         match request.body_type.as_str() {
@@ -99,7 +100,7 @@ impl HttpClient {
         }
         let mut headers = HeaderMap::new();
         let auth = request.auth.resolved(interpolate).header();
-        let auth = auth.iter().map(|(key, value)| (*key, value.clone()));
+        let auth = auth.iter().map(|(key, value)| (key.as_str(), value.clone()));
         let rows = request.headers.iter().map(|(key, value)| (key.as_str(), interpolate(value)));
         for (key, value) in auth.chain(rows) {
             if let (Ok(name), Ok(val)) = (

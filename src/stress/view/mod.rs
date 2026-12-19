@@ -1,7 +1,6 @@
 mod charts;
 mod detail;
 mod errors;
-mod format;
 mod joined_scroll;
 mod outcomes;
 mod requests;
@@ -11,6 +10,9 @@ mod summary;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::*;
 
+use super::actions::{CopySummary, ExportCsv, ExportHtml, ExportJson};
+use super::export::Format;
+use super::format;
 use super::model::{Progress, StressTesting};
 
 impl StressTesting {
@@ -60,6 +62,12 @@ impl StressTesting {
 impl Render for StressTesting {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = v_flex()
+            .key_context("StressTest")
+            .track_focus(&self.focus_handle(cx))
+            .on_action(cx.listener(|this, _: &CopySummary, _, cx| this.export(Format::Summary, cx)))
+            .on_action(cx.listener(|this, _: &ExportHtml, _, cx| this.export(Format::Html, cx)))
+            .on_action(cx.listener(|this, _: &ExportJson, _, cx| this.export(Format::Json, cx)))
+            .on_action(cx.listener(|this, _: &ExportCsv, _, cx| this.export(Format::Csv, cx)))
             .size_full()
             .bg(cx.theme().background)
             .child(self.render_run_bar(window, cx));

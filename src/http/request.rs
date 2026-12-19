@@ -27,6 +27,16 @@ impl HttpRequest {
         }
     }
 
+    pub fn with_api_key_applied(&self) -> Self {
+        let mut request = self.clone();
+        if let Credentials::ApiKey { .. } = &self.auth {
+            request.headers.extend(self.auth.header());
+            request.query_params.extend(self.auth.query());
+            request.auth = Credentials::None;
+        }
+        request
+    }
+
     pub fn from_file_content(content: &RequestFileContent) -> Self {
         Self {
             url: content.url.clone(),

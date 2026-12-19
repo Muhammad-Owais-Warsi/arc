@@ -17,7 +17,7 @@ use super::tools::{
     self, AuthEdit, BodyEdit, CreateFolder, CreateRequest, EditRequest, Field, MoveItem, RenameItem,
     ToolRequest,
 };
-use crate::auth::Credentials;
+use crate::auth::{Credentials, Parts};
 use crate::curl::curl::CurlRequest;
 use crate::env::save_report;
 use crate::fs;
@@ -257,10 +257,20 @@ fn rows(edited: Vec<Field>, current: &[KeyValue]) -> Vec<KeyValue> {
         .collect()
 }
 
-fn credentials(mut auth: AuthEdit, current: &RequestFileContent) -> Credentials {
-    restore(&mut auth.password, Some(current.auth.password()));
-    restore(&mut auth.token, Some(current.auth.token()));
-    auth.auth_type.with(auth.username, auth.password, auth.token)
+fn credentials(auth: AuthEdit, current: &RequestFileContent) -> Credentials {
+    let kept = current.auth.parts();
+    let mut parts = Parts {
+        username: auth.username,
+        password: auth.password,
+        token: auth.token,
+        key: auth.key,
+        value: auth.value,
+        placement: auth.placement,
+    };
+    restore(&mut parts.password, Some(&kept.password));
+    restore(&mut parts.token, Some(&kept.token));
+    restore(&mut parts.value, Some(&kept.value));
+    auth.auth_type.with(parts)
 }
 
 pub(super) async fn confirm(

@@ -30,3 +30,14 @@ pub fn percent(share: f64) -> String {
         share => format!("{share:.1}%"),
     }
 }
+
+pub fn size(bytes: usize) -> String {
+    const KB: f64 = 1024.;
+    const MB: f64 = KB * 1024.;
+    let bytes = bytes as f64;
+    match bytes {
+        bytes if bytes >= MB => format!("{:.2} MB", bytes / MB),
+        bytes if bytes >= KB => format!("{:.2} KB", bytes / KB),
+        bytes => format!("{bytes:.0} B"),
+    }
+}

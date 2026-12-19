@@ -2,7 +2,7 @@
 mod auth {
     #[path = "../src/auth/credentials.rs"]
     pub mod credentials;
-    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
+    pub use credentials::{AUTHORIZATION, Credentials, Parts, Placement, Scheme};
 }
 
 #[path = "."]
@@ -245,6 +245,36 @@ fn headers_query_params_and_bearer_auth_all_arrive() {
     assert_eq!(got.query(), "page=2");
     assert_eq!(got.header("x-trace"), "abc123");
     assert_eq!(got.header("authorization"), "Bearer secret-token");
+}
+
+#[test]
+fn an_api_key_arrives_in_a_header_or_the_query() {
+    let server = MockServer::start();
+    let mut content = request_for(
+        &server.url,
+        Body {
+            body_type: "Raw".into(),
+            body: String::new(),
+            form: vec![],
+        },
+    );
+    content.auth = auth::Credentials::ApiKey {
+        key: "X-API-Key".into(),
+        value: "k1".into(),
+        placement: auth::Placement::Header,
+    };
+    send(&HttpRequest::from_file_content(&content)).unwrap();
+    assert_eq!(server.next_request().header("x-api-key"), "k1");
+
+    content.auth = auth::Credentials::ApiKey {
+        key: "api_key".into(),
+        value: "k2".into(),
+        placement: auth::Placement::Query,
+    };
+    send(&HttpRequest::from_file_content(&content)).unwrap();
+    let got = server.next_request();
+    assert_eq!(got.query(), "api_key=k2");
+    assert_eq!(got.header("authorization"), "");
 }
 
 #[test]

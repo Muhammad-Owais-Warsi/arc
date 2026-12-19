@@ -101,6 +101,13 @@
     }
   },
   {
+    "context": "StressTest",
+    "use_key_equivalents": true,
+    "bindings": {
+      "cmd-shift-c": "stress::CopySummary"
+    }
+  },
+  {
     "context": "EnvPlayground",
     "use_key_equivalents": true,
     "bindings": {

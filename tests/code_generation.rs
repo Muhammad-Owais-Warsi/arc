@@ -2,7 +2,7 @@
 mod auth {
     #[path = "../src/auth/credentials.rs"]
     pub mod credentials;
-    pub use credentials::{AUTHORIZATION, Credentials, Scheme};
+    pub use credentials::{AUTHORIZATION, Credentials, Parts, Placement, Scheme};
 }
 
 #[path = "."]
@@ -206,4 +206,25 @@ fn every_language_sends_basic_auth_once() {
 fn empty_auth_adds_nothing_to_the_code() {
     let out = with_auth(auth::Credentials::Bearer { token: String::new() });
     assert!(out.iter().all(|code| !code.contains("Bearer") && !code.contains("bearer_auth")));
+}
+
+#[test]
+fn every_language_sends_an_api_key_header() {
+    let out = with_auth(auth::Credentials::ApiKey {
+        key: "X-API-Key".into(),
+        value: "k1".into(),
+        placement: auth::Placement::Header,
+    });
+    assert!(out.iter().all(|code| code.contains("X-API-Key") && code.contains("k1")));
+    assert!(out.iter().all(|code| !code.contains("Authorization")));
+}
+
+#[test]
+fn every_language_puts_a_query_api_key_in_the_url() {
+    let out = with_auth(auth::Credentials::ApiKey {
+        key: "api_key".into(),
+        value: "k1".into(),
+        placement: auth::Placement::Query,
+    });
+    assert!(out.iter().all(|code| code.contains("https://api.example.com/me?api_key=k1")));
 }

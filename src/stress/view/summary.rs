@@ -82,7 +82,7 @@ impl StressTesting {
             }))
     }
 
-    fn remark(&self) -> Option<String> {
+    pub(in crate::stress) fn remark(&self) -> Option<String> {
         match self.progress {
             Progress::Stopped => {
                 let stopped = format!("Stopped after {:.1} seconds", self.elapsed.as_secs_f64());

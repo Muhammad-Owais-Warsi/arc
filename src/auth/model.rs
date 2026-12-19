@@ -5,7 +5,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
-use super::credentials::{Credentials, Scheme};
+use super::credentials::{Credentials, Parts, Placement, Scheme};
 
 pub enum AuthEvent {
     Changed,
@@ -19,6 +19,10 @@ pub struct Auth {
     username: Entity<InputState>,
     password: Entity<InputState>,
     token: Entity<InputState>,
+    key: Entity<InputState>,
+    value: Entity<InputState>,
+    placement_picker: Entity<SelectState<Vec<String>>>,
+    placement: Placement,
 }
 
 impl Auth {
@@ -31,6 +35,20 @@ impl Auth {
                 this.scheme = Scheme::ALL
                     .into_iter()
                     .find(|scheme| scheme.label() == label)
+                    .unwrap_or_default();
+                cx.emit(AuthEvent::Changed);
+                cx.notify();
+            }
+        })
+        .detach();
+        let places = Placement::ALL.map(|place| place.label().to_string()).to_vec();
+        let placement_picker =
+            cx.new(|cx| SelectState::new(places, Some(IndexPath::default()), window, cx));
+        cx.subscribe_in(&placement_picker, window, |this: &mut Self, _, event, _, cx| {
+            if let SelectEvent::Confirm(Some(label)) = event {
+                this.placement = Placement::ALL
+                    .into_iter()
+                    .find(|place| place.label() == label)
                     .unwrap_or_default();
                 cx.emit(AuthEvent::Changed);
                 cx.notify();
@@ -52,8 +70,12 @@ impl Auth {
             username: field("Username"),
             password: field("Password"),
             token: field("Token"),
+            key: field("X-API-Key"),
+            value: field("Value"),
             picker,
             scheme: Scheme::None,
+            placement_picker,
+            placement: Placement::Header,
         }
     }
 
@@ -65,18 +87,29 @@ impl Auth {
         &self.picker
     }
 
+    pub fn placement_picker(&self) -> Option<&Entity<SelectState<Vec<String>>>> {
+        (self.scheme == Scheme::ApiKey).then_some(&self.placement_picker)
+    }
+
     pub fn fields(&self) -> Vec<(&'static str, &Entity<InputState>)> {
         match self.scheme {
             Scheme::None => vec![],
             Scheme::Bearer => vec![("Token", &self.token)],
             Scheme::Basic => vec![("Username", &self.username), ("Password", &self.password)],
+            Scheme::ApiKey => vec![("Key", &self.key), ("Value", &self.value)],
         }
     }
 
     pub fn credentials(&self, cx: &App) -> Credentials {
         let text = |input: &Entity<InputState>| input.read(cx).value().to_string();
-        self.scheme
-            .with(text(&self.username), text(&self.password), text(&self.token))
+        self.scheme.with(Parts {
+            username: text(&self.username),
+            password: text(&self.password),
+            token: text(&self.token),
+            key: text(&self.key),
+            value: text(&self.value),
+            placement: self.placement,
+        })
     }
 
     pub fn matches(&self, saved: &Credentials, cx: &App) -> bool {
@@ -102,10 +135,18 @@ impl Auth {
         self.picker.update(cx, |picker, cx| {
             picker.set_selected_index(Some(IndexPath::default().row(row.unwrap_or(0))), window, cx);
         });
+        let parts = credentials.parts();
+        self.placement = parts.placement;
+        let place = Placement::ALL.iter().position(|place| *place == self.placement);
+        self.placement_picker.update(cx, |picker, cx| {
+            picker.set_selected_index(Some(IndexPath::default().row(place.unwrap_or(0))), window, cx);
+        });
         let values = [
-            (&self.username, credentials.username()),
-            (&self.password, credentials.password()),
-            (&self.token, credentials.token()),
+            (&self.username, parts.username.as_str()),
+            (&self.password, parts.password.as_str()),
+            (&self.token, parts.token.as_str()),
+            (&self.key, parts.key.as_str()),
+            (&self.value, parts.value.as_str()),
         ];
         for (input, value) in values {
             input.update(cx, |input, cx| input.set_value(value, window, cx));

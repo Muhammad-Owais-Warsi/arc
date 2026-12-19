@@ -5,6 +5,7 @@ use super::model::CodeScreen;
 
 impl CodeScreen {
     pub fn generate_all(req: &HttpRequest) -> Vec<String> {
+        let req = &req.with_api_key_applied();
         vec![
             Self::to_curl(req),
             Self::to_fetch(req),
@@ -104,6 +105,7 @@ impl CodeScreen {
     }
 
     pub fn to_curl(req: &HttpRequest) -> String {
+        let req = &req.with_api_key_applied();
         let mut parts = vec![format!(
             "curl -X {} \"{}\"",
             req.method,

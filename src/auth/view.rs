@@ -19,7 +19,18 @@ impl Render for Auth {
                     cx,
                 ))
         });
-        let fields: Vec<_> = fields.collect();
+        let mut fields: Vec<_> = fields.collect();
+        if let Some(picker) = self.placement_picker() {
+            fields.push(
+                div()
+                    .child(div().text_xs().text_color(label_color).mb_1().child("Add To"))
+                    .child(
+                        div()
+                            .w(rems(9.375))
+                            .child(Select::new(picker).form_control()),
+                    ),
+            );
+        }
         v_flex()
             .child(
                 pane_toolbar(cx).child(
