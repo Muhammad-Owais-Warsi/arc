@@ -10,10 +10,13 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::table::{Table, TableRow};
 use gpui_kit::*;
 
+use crate::table_paste::{self, Cell};
+
 use super::model::QueryParams;
 
 impl Render for QueryParams {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let table = cx.entity().downgrade();
         let rows = self
             .row_inputs()
             .into_iter()
@@ -32,12 +35,16 @@ impl Render for QueryParams {
                     ))
                     .child(edit_cell().child(var_input::wrap(
                         &key,
-                        Input::new(&key).form_control(),
+                        Input::new(&key)
+                            .form_control()
+                            .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
                         cx,
                     )))
                     .child(edit_cell().child(var_input::wrap(
                         &value,
-                        Input::new(&value).form_control(),
+                        Input::new(&value)
+                            .form_control()
+                            .on_paste(table_paste::handler(table.clone(), i, Cell::Value)),
                         cx,
                     )))
                     .child(remove_cell(

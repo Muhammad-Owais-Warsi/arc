@@ -85,6 +85,23 @@ impl Headers {
         }
     }
 
+    fn pasted_row(
+        &mut self,
+        pasted: &crate::pasted_rows::PastedRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Header {
+        let key = cx.new(|cx| InputState::new(window, cx).default_value(pasted.key.clone()));
+        let value = cx.new(|cx| InputState::new(window, cx).default_value(pasted.value.clone()));
+        crate::fs::env_tokens::sync_tokens(&value, window, cx);
+        self.watch(key.clone(), value.clone(), window, cx);
+        Header {
+            key,
+            value,
+            active: pasted.active,
+        }
+    }
+
     fn watch(
         &mut self,
         key: Entity<InputState>,
@@ -140,5 +157,39 @@ impl Headers {
                 self.watch(key, value, window, cx);
             }
         }
+    }
+}
+
+impl crate::table_paste::FillRows for Headers {
+    fn fill_rows(
+        &mut self,
+        at: usize,
+        rows: Vec<crate::pasted_rows::PastedRow>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((first, rest)) = crate::table_paste::first_and_rest(rows) else {
+            return;
+        };
+        match self.rows.get_mut(at) {
+            Some(row) => {
+                row.active = first.active;
+                let key = row.key.clone();
+                let value = row.value.clone();
+                key.update(cx, |state, cx| state.set_value(first.key, window, cx));
+                value.update(cx, |state, cx| state.set_value(first.value, window, cx));
+            }
+            None => {
+                let row = self.pasted_row(&first, window, cx);
+                self.rows.push(row);
+            }
+        }
+        let next = (at + 1).min(self.rows.len());
+        for (offset, pasted) in rest.iter().enumerate() {
+            let row = self.pasted_row(pasted, window, cx);
+            self.rows.insert(next + offset, row);
+        }
+        cx.emit(HeadersEvent::Changed);
+        cx.notify();
     }
 }

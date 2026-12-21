@@ -12,6 +12,8 @@ use gpui_kit::component::table::{Table, TableRow};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::table_paste::{self, Cell};
+
 use crate::ui::{
     FormControl, IconName, check_cell, edit_cell, edit_head, edit_table_body, edit_table_header,
     remove_cell, var_input,
@@ -129,6 +131,7 @@ impl FormFields {
 
 impl Render for FormFields {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let table = cx.entity().downgrade();
         let multipart = self.is_multipart();
         let preview_row = self.preview_row();
         let rows = self.row_inputs();
@@ -147,7 +150,13 @@ impl Render for FormFields {
                 let value_cell = if file_row {
                     Self::file_cell(i, &path, image, preview_row == Some(i), cx)
                 } else {
-                    var_input::wrap(&value, Input::new(&value).form_control(), cx)
+                    var_input::wrap(
+                        &value,
+                        Input::new(&value)
+                            .form_control()
+                            .on_paste(table_paste::handler(table.clone(), i, Cell::Value)),
+                        cx,
+                    )
                 };
                 TableRow::new()
                     .child(check_cell(
@@ -162,7 +171,9 @@ impl Render for FormFields {
                     ))
                     .child(edit_cell().child(var_input::wrap(
                         &key,
-                        Input::new(&key).form_control(),
+                        Input::new(&key)
+                            .form_control()
+                            .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
                         cx,
                     )))
                     .when(multipart, |row| {

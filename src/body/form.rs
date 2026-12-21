@@ -237,6 +237,27 @@ impl FormFields {
         }
     }
 
+    fn pasted_row(
+        &mut self,
+        pasted: &crate::pasted_rows::PastedRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> FormRow {
+        let key = cx.new(|cx| InputState::new(window, cx).default_value(pasted.key.clone()));
+        let value = cx.new(|cx| InputState::new(window, cx).default_value(pasted.value.clone()));
+        let kind = Self::kind_select(pasted.file, window, cx);
+        crate::fs::env_tokens::sync_tokens(&value, window, cx);
+        self.watch(key.clone(), value.clone(), window, cx);
+        self.watch_kind(kind.clone(), window, cx);
+        FormRow {
+            key,
+            value,
+            kind,
+            active: pasted.active,
+            file: pasted.file,
+        }
+    }
+
     fn watch(
         &mut self,
         key: Entity<InputState>,
@@ -289,5 +310,33 @@ impl FormFields {
             self.watch(key, value, window, cx);
             self.watch_kind(kind, window, cx);
         }
+    }
+}
+
+impl crate::table_paste::FillRows for FormFields {
+    fn fill_rows(
+        &mut self,
+        at: usize,
+        rows: Vec<crate::pasted_rows::PastedRow>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((first, rest)) = crate::table_paste::first_and_rest(rows) else {
+            return;
+        };
+        if at < self.rows.len() {
+            let row = self.pasted_row(&first, window, cx);
+            self.rows[at] = row;
+        } else {
+            let row = self.pasted_row(&first, window, cx);
+            self.rows.push(row);
+        }
+        let next = (at + 1).min(self.rows.len());
+        for (offset, pasted) in rest.iter().enumerate() {
+            let row = self.pasted_row(pasted, window, cx);
+            self.rows.insert(next + offset, row);
+        }
+        cx.emit(FormFieldsEvent::Changed);
+        cx.notify();
     }
 }
