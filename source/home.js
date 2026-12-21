@@ -62,3 +62,4 @@ if(info.ok){const r=await info.json();show('stars',r.stargazers_count);show('for
 if(people.ok){const last=/page=(\d+)>; rel="last"/.exec(people.headers.get('link')||'');show('people',last?+last[1]:(await people.json()).length)}
 if(release.ok)show('latest',(await release.json()).tag_name.replace(/^v/,''))};
 if($('stars')){for(const id of ['stars','forks','people'])$(id).textContent='0';$('latest').textContent='0.0.0';fill().catch(()=>{})}}
+
