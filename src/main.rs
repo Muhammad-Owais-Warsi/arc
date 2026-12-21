@@ -917,8 +917,7 @@ impl ApiClient {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.tab_manager
-            .update(cx, |tabs, cx| tabs.close_active_tab(window, cx));
+        crate::tab_manager::model::TabManager::close_active_tab(&self.tab_manager, window, cx);
     }
 
     fn handle_reopen_closed_tab(

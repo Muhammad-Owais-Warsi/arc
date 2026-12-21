@@ -31,7 +31,7 @@ pub(super) fn close_tab(panel: &AgentPanel, number: TabNumber, window: &mut Wind
         .and_then(|ix| open.get(ix))
         .ok_or_else(|| format!("There is no tab {}. list_tabs numbers them from 1", number.tab))?;
     let (label, unsaved, id) = (tab.label.to_string(), tab.unsaved, tab.panel);
-    tabs.update(cx, |tabs, cx| tabs.close_tab(id, window, cx));
+    crate::tab_manager::model::TabManager::close_tab(&tabs, id, window, cx);
     if unsaved {
         Ok(format!("{label} has unsaved changes, so Arc asked the user whether to save before closing"))
     } else {

@@ -672,29 +672,32 @@ impl TabManager {
             .collect()
     }
 
-    pub fn close_tab(&mut self, panel: PanelId, window: &mut Window, cx: &mut Context<Self>) {
-        let area = self.dock_area(cx);
+    pub fn close_tab(this: &Entity<Self>, panel: PanelId, window: &mut Window, cx: &mut App) {
+        let (area, registry) = this.read(cx).area_and_registry(cx);
         let Some(view) = area.read(cx).panel(panel).cloned() else {
             return;
         };
-        let registry = self.shell.read(cx).tab_registry();
         let after: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(|_, _| {});
         crate::dock::tabs::close_asking(registry, view, area, after, window, cx);
     }
 
-    pub fn close_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let area = self.dock_area(cx);
-        let Some(panel) = self.active_center_panel(cx) else {
+    pub fn close_active_tab(this: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let Some(panel) = this.read(cx).active_center_panel(cx) else {
             return;
         };
-        let view = area.read(cx).panel(panel).cloned();
-        let Some(view) = view else { return };
-        let registry = self.shell.read(cx).tab_registry();
-        let this = cx.entity().downgrade();
+        let (area, registry) = this.read(cx).area_and_registry(cx);
+        let Some(view) = area.read(cx).panel(panel).cloned() else {
+            return;
+        };
+        let weak = this.downgrade();
         let after: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.focus_active_tab(window, cx));
+            let _ = weak.update(cx, |this, cx| this.focus_active_tab(window, cx));
         });
         crate::dock::tabs::close_asking(registry, view, area, after, window, cx);
+    }
+
+    fn area_and_registry(&self, cx: &App) -> (Entity<gpui_kit::base::dock::DockArea>, Rc<crate::dock::tabs::TabChromeRegistry>) {
+        (self.dock_area(cx), self.shell.read(cx).tab_registry())
     }
 
     /// Activate the center tab at the given strip index, if there is one.
