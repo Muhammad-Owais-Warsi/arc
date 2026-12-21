@@ -309,8 +309,9 @@ impl StressTesting {
         cx: &mut Context<Self>,
     ) -> &Entity<InputState> {
         if self.url.read(cx).value() != url {
+            let tokenized = crate::fs::env_tokens::tokenize(url);
             self.url
-                .update(cx, |input, cx| input.set_value(url.to_string(), window, cx));
+                .update(cx, |input, cx| input.set_value(tokenized, window, cx));
         }
         &self.url
     }

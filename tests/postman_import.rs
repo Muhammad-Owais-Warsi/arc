@@ -182,6 +182,7 @@ fn bodies_become_arc_bodies() {
     assert!(!login.body.form[1].active);
 
     let search = request(&shop.children, "Search: products/all");
+    assert_eq!(search.body.body_type, "GraphQL");
     let payload: serde_json::Value = serde_json::from_str(&search.body.body).unwrap();
     assert_eq!(payload["query"], "{ products { id } }");
     assert_eq!(payload["variables"]["first"], 5);

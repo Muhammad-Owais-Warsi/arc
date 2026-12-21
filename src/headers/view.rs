@@ -1,11 +1,11 @@
 use crate::ui::GhostButton;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::table::{Table, TableRow};
 use gpui_kit::*;
 
+use crate::ui::draft_row;
 use crate::table_paste::{self, Cell};
 
 use crate::ui::{
@@ -16,23 +16,28 @@ use crate::ui::{
 use super::model::Headers;
 
 impl Render for Headers {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let table = cx.entity().downgrade();
-        let rows = self
+        let draft = draft_row::draft(self, window, cx);
+        let at = self.row_inputs().len();
+        let mut rows: Vec<TableRow> = self
             .row_inputs()
             .into_iter()
             .enumerate()
             .map(|(i, (key, value, active))| {
                 TableRow::new()
                     .child(check_cell(
-                        Checkbox::new(format!("head-check-{i}"))
-                            .small()
-                            .checked(active)
-                            .on_click({
-                                cx.listener(move |this: &mut Self, checked: &bool, _window, cx| {
-                                    this.set_row_active(i, *checked, cx);
-                                })
-                            }),
+                        crate::ui::tick_box::tick_box(
+                            format!("head-check-{i}"),
+                            active,
+                            {
+                                let table = cx.entity().downgrade();
+                                move |ticked, _, cx| {
+                                    let _ = table.update(cx, |this, cx| this.set_row_active(i, ticked, cx));
+                                }
+                            },
+                            cx,
+                        )
                     ))
                     .child(edit_cell().child(var_input::wrap(
                         &key,
@@ -61,6 +66,22 @@ impl Render for Headers {
                     ))
             })
             .collect();
+        rows.push(draft_row::draft_row([
+            edit_cell().child(var_input::wrap(
+                &draft.key,
+                Input::new(&draft.key)
+                    .form_control()
+                    .on_paste(table_paste::handler(table.clone(), at, Cell::Key)),
+                cx,
+            )),
+            edit_cell().child(var_input::wrap(
+                &draft.value,
+                Input::new(&draft.value)
+                    .form_control()
+                    .on_paste(table_paste::handler(table.clone(), at, Cell::Value)),
+                cx,
+            )),
+        ]));
         Table::new()
             .child(edit_table_header([
                 edit_head().child("Key"),

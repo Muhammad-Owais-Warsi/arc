@@ -4,6 +4,7 @@ use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::*;
 
 use crate::fs::request::FormField;
+use crate::ui::draft_row::{Draft, DraftTable};
 
 pub enum FormFieldsEvent {
     Changed,
@@ -24,6 +25,7 @@ struct FormRow {
 
 pub struct FormFields {
     rows: Vec<FormRow>,
+    draft: Option<Draft>,
     multipart: bool,
     preview_row: Option<usize>,
     hover_badge: Option<usize>,
@@ -35,6 +37,7 @@ impl FormFields {
     pub fn new() -> Self {
         Self {
             rows: vec![],
+            draft: None,
             multipart: false,
             preview_row: None,
             hover_badge: None,
@@ -207,6 +210,16 @@ impl FormFields {
     pub fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = cx.new(|cx| InputState::new(window, cx));
         let value = cx.new(|cx| InputState::new(window, cx));
+        self.adopt(key, value, window, cx);
+    }
+}
+
+impl DraftTable for FormFields {
+    fn draft_slot(&mut self) -> &mut Option<Draft> {
+        &mut self.draft
+    }
+
+    fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         let kind = Self::kind_select(false, window, cx);
         self.watch(key.clone(), value.clone(), window, cx);
         self.watch_kind(kind.clone(), window, cx);
@@ -220,7 +233,9 @@ impl FormFields {
         cx.emit(FormFieldsEvent::Changed);
         cx.notify();
     }
+}
 
+impl FormFields {
     pub fn remove_row(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.rows.len() {
             self.rows.remove(ix);

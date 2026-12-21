@@ -85,6 +85,10 @@ pub enum IconName {
     FileText,
     Download,
     ArrowUpRight,
+    FolderLight,
+    FolderOpenLight,
+    Diamond,
+    DiamondFilled,
 }
 
 impl IconNamed for IconName {

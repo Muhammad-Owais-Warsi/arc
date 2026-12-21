@@ -1,4 +1,5 @@
 pub mod flow;
+pub mod openapi;
 pub mod postman;
 pub mod write;
 
@@ -9,6 +10,8 @@ use write::{Written, unique_name, write_collection};
 
 use crate::env::Environment;
 use crate::fs;
+
+const NOT_OPENAPI_YAML: &str = "This YAML file isn't an OpenAPI or Swagger file.";
 
 pub enum Outcome {
     Collection {
@@ -24,7 +27,23 @@ pub enum Outcome {
 pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
     let text = std::fs::read_to_string(file)
         .map_err(|err| format!("Arc couldn't read {}: {err}", file.display()))?;
-    match postman::parse(&text)? {
+    let yaml = file
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml"));
+    let text = text.trim_start_matches('\u{feff}');
+    let parsed = match yaml {
+        true => serde_yaml_ng::from_str::<serde_json::Value>(text)
+            .map_err(|err| format!("Arc couldn't read this YAML file: {err}")),
+        false => serde_json::from_str::<serde_json::Value>(text).map_err(|err| err.to_string()),
+    };
+    if yaml && !parsed.as_ref().is_ok_and(openapi::is_openapi) {
+        return Err(parsed.err().unwrap_or_else(|| NOT_OPENAPI_YAML.into()));
+    }
+    let imported = match parsed {
+        Ok(spec) if openapi::is_openapi(&spec) => Imported::Collection(openapi::parse(&spec)?),
+        _ => postman::parse(text)?,
+    };
+    match imported {
         Imported::Collection(collection) => {
             let written = write_collection(&collection, workspace)
                 .map_err(|err| format!("Arc couldn't write the requests: {err}"))?;

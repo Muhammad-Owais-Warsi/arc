@@ -228,9 +228,10 @@ fn render_updates(cx: &App) -> Div {
 }
 
 fn announce_import(source: &str, window: &mut Window, cx: &mut App) {
-    if *source == *"Postman" {
-        window.dispatch_action(Box::new(crate::actions::arc::ImportPostman), cx);
-        return;
+    match source {
+        "Postman" => return window.dispatch_action(Box::new(crate::actions::arc::ImportPostman), cx),
+        "OpenAPI" => return window.dispatch_action(Box::new(crate::actions::arc::ImportOpenApi), cx),
+        _ => {}
     }
     let message = format!("Importing from {source} isn't ready yet");
     ToastRoot::show(cx, ToastVariant::Info, message.into());

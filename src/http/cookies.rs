@@ -79,6 +79,29 @@ impl CookieJar {
         cookies
     }
 
+    pub fn add(&self, site: &str, set_cookie: &str) -> Result<(), String> {
+        let site = site.trim();
+        if site.is_empty() {
+            return Err("Enter the site the cookie is for, such as example.com".into());
+        }
+        let address = match site.contains("://") {
+            true => site.to_string(),
+            false => format!("https://{site}"),
+        };
+        let url = Url::parse(&address).map_err(|_| format!("{site} isn't a site address"))?;
+        let cookie = RawCookie::parse(set_cookie.trim().to_string())
+            .map_err(|_| "Write the cookie as name=value, optionally followed by ; Path=/ and other attributes".to_string())?;
+        if cookie.name().is_empty() {
+            return Err("The cookie needs a name".into());
+        }
+        let mut store = self.store();
+        store
+            .insert_raw(&cookie, &url)
+            .map_err(|err| format!("Arc couldn't keep that cookie: {err}"))?;
+        self.save(&store);
+        Ok(())
+    }
+
     pub fn remove(&self, domain: &str, path: &str, name: &str) -> bool {
         let mut store = self.store();
         let removed = store.remove(domain, path, name).is_some();

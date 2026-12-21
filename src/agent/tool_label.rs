@@ -21,7 +21,7 @@ fn kind_of(name: &str) -> ToolKind {
         "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies"
         | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" => ToolKind::Look,
         "open_request" | "new_tab" | "close_tab" | "reopen_closed_tab" => ToolKind::Open,
-        "create_request" | "create_folder" | "import_postman" | "create_environment"
+        "create_request" | "create_folder" | "import_postman" | "import_openapi" | "create_environment"
         | "create_workspace" => ToolKind::Create,
         "save_request" | "save_stress_report" | "save_response" => ToolKind::Save,
         "delete_request" | "delete_folder" | "delete_cookies" | "delete_environment" => {
@@ -54,7 +54,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "list_cookies" => "Look through cookies".to_string(),
         "delete_cookies" => "Delete cookies".to_string(),
         "create_folder" => "Create folder".to_string(),
-        "import_postman" => "Import".to_string(),
+        "import_postman" | "import_openapi" => "Import".to_string(),
         "save_stress_report" => "Save stress test report".to_string(),
         "stop_stress_test" => "Stop stress test".to_string(),
         "save_response" => "Save response".to_string(),
@@ -88,6 +88,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
             ToolKind::Install => "agent",
             _ if matches!(name, "create_folder" | "delete_folder" | "new_tab") => "",
             _ if name == "import_postman" => "from Postman",
+            _ if name == "import_openapi" => "from OpenAPI",
             _ if matches!(
                 name,
                 "save_stress_report" | "stop_stress_test" | "save_response" | "set_variables"

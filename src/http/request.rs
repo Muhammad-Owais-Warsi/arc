@@ -4,6 +4,8 @@ use crate::auth::Credentials;
 use super::cookies::CookieJar;
 use crate::fs::request::{FormField, KeyValue, RequestFileContent, RequestSettings};
 
+pub const GRAPHQL_BODY_TYPE: &str = "GraphQL";
+
 #[derive(Clone)]
 pub struct HttpRequest {
     pub url: String,
@@ -45,11 +47,16 @@ impl HttpRequest {
     }
 
     pub fn from_file_content(content: &RequestFileContent) -> Self {
+        let mut headers = active(&content.headers);
+        let graphql = content.body.body_type == GRAPHQL_BODY_TYPE;
+        if graphql && !headers.iter().any(|(key, _)| key.eq_ignore_ascii_case("content-type")) {
+            headers.push(("Content-Type".into(), "application/json".into()));
+        }
         Self {
             url: content.url.clone(),
             method: content.method.clone(),
             query_params: active(&content.params),
-            headers: active(&content.headers),
+            headers,
             body: content.body.body.clone(),
             body_type: content.body.body_type.clone(),
             form: content.body.form.iter().filter(|f| f.active).cloned().collect(),

@@ -3,7 +3,6 @@ use gpui_kit::ObjectFit;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::popover::Popover;
@@ -12,6 +11,7 @@ use gpui_kit::component::table::{Table, TableRow};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::ui::draft_row;
 use crate::table_paste::{self, Cell};
 
 use crate::ui::{
@@ -130,8 +130,9 @@ impl FormFields {
 }
 
 impl Render for FormFields {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let table = cx.entity().downgrade();
+        let draft = draft_row::draft(self, window, cx);
         let multipart = self.is_multipart();
         let preview_row = self.preview_row();
         let rows = self.row_inputs();
@@ -140,7 +141,8 @@ impl Render for FormFields {
             .map(|(_, value, _, _, _)| value.read(cx).value().to_string())
             .collect();
 
-        let rows = rows
+        let at = rows.len();
+        let mut rows: Vec<TableRow> = rows
             .into_iter()
             .enumerate()
             .map(|(i, (key, value, kind, active, file))| {
@@ -160,14 +162,17 @@ impl Render for FormFields {
                 };
                 TableRow::new()
                     .child(check_cell(
-                        Checkbox::new(format!("form-check-{i}"))
-                            .small()
-                            .checked(active)
-                            .on_click(cx.listener(
-                                move |this: &mut Self, checked: &bool, _window, cx| {
-                                    this.set_row_active(i, *checked, cx);
-                                },
-                            )),
+                        crate::ui::tick_box::tick_box(
+                            format!("form-check-{i}"),
+                            active,
+                            {
+                                let table = cx.entity().downgrade();
+                                move |ticked, _, cx| {
+                                    let _ = table.update(cx, |this, cx| this.set_row_active(i, ticked, cx));
+                                }
+                            },
+                            cx,
+                        )
                     ))
                     .child(edit_cell().child(var_input::wrap(
                         &key,
@@ -197,6 +202,24 @@ impl Render for FormFields {
                     ))
             })
             .collect();
+        let mut cells = vec![edit_cell().child(var_input::wrap(
+            &draft.key,
+            Input::new(&draft.key)
+                .form_control()
+                .on_paste(table_paste::handler(table.clone(), at, Cell::Key)),
+            cx,
+        ))];
+        if multipart {
+            cells.push(edit_cell().w(KIND_WIDTH));
+        }
+        cells.push(edit_cell().child(var_input::wrap(
+            &draft.value,
+            Input::new(&draft.value)
+                .form_control()
+                .on_paste(table_paste::handler(table.clone(), at, Cell::Value)),
+            cx,
+        )));
+        rows.push(draft_row::draft_row(cells));
         let mut columns = vec![edit_head().child("Key")];
         if multipart {
             columns.push(edit_head().w(KIND_WIDTH).child("Type"));

@@ -12,6 +12,35 @@ use crate::ui::prompt::{Choice, Link, notice, prompt};
 const NO_WORKSPACE: &str = "Open a workspace first, then import into it.";
 const LIMITS: &str = "https://github.com/Muhammad-Owais-Warsi/arc/blob/master/docs/postman-import.md#not-supported-yet";
 
+#[derive(Clone, Copy)]
+pub enum Source {
+    Postman,
+    OpenApi,
+}
+
+impl Source {
+    fn title(self) -> &'static str {
+        match self {
+            Source::Postman => "Import from Postman",
+            Source::OpenApi => "Import from OpenAPI",
+        }
+    }
+
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Source::Postman => &["json"],
+            Source::OpenApi => &["json", "yaml", "yml"],
+        }
+    }
+
+    fn filter(self) -> &'static str {
+        match self {
+            Source::Postman => "Postman collection or environment",
+            Source::OpenApi => "OpenAPI or Swagger file",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Targets {
     pub files: Entity<FilePanel>,
@@ -25,12 +54,12 @@ struct Finished {
 }
 
 impl Targets {
-    pub fn pick(self, window: &mut Window, cx: &mut App) {
+    pub fn pick(self, source: Source, window: &mut Window, cx: &mut App) {
         window
             .spawn(cx, async move |cx| {
                 let Some(picked) = rfd::AsyncFileDialog::new()
-                    .set_title("Import from Postman")
-                    .add_filter("Postman collection or environment", &["json"])
+                    .set_title(source.title())
+                    .add_filter(source.filter(), source.extensions())
                     .pick_files()
                     .await
                 else {

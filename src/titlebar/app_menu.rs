@@ -56,6 +56,7 @@ impl Heading {
                 .separator()
                 .item(MenuItem::submenu("Import From", |menu, _, _| {
                     menu.item(MenuItem::action("Postman", Box::new(crate::actions::arc::ImportPostman)))
+                        .item(MenuItem::action("OpenAPI", Box::new(crate::actions::arc::ImportOpenApi)))
                 }))
                 .item(MenuItem::action("Manage Cookies…", Box::new(crate::actions::arc::OpenCookies)))
                 .separator()

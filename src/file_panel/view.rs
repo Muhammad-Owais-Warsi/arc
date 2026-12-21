@@ -183,13 +183,6 @@ impl Render for FilePanel {
                         }
                     }
                     let expanded = entry.is_expanded();
-                    let icon = if node.is_file {
-                        IconName::File
-                    } else if expanded {
-                        IconName::FolderOpen
-                    } else {
-                        IconName::Folder
-                    };
                     let chevron = if node.is_file {
                         None
                     } else if expanded {
@@ -219,6 +212,7 @@ impl Render for FilePanel {
                         is_file,
                     };
                     tree_row(("file-row", ix), entry.depth())
+                        .children(super::row_look::guides(entry.depth(), cx))
                         .when(in_drop_area, |row| row.bg(drop_color))
                         .when(!is_root, |row| {
                             row.on_drag(dragged, |node, offset, _, cx| {
@@ -249,14 +243,15 @@ impl Render for FilePanel {
                             h_flex()
                                 .w_full()
                                 .gap_1()
-                                .child(Icon::new(icon).small().flex_none().text_color(muted))
+                                .pr_2()
+                                .child(super::row_look::leading(is_file, expanded, selected, cx))
                                 .child(
                                     div()
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
                                         .text_color(name_color)
-                                        .child(node.name.clone()),
+                                        .child(super::row_look::folder_name(node.name.clone(), is_file, cx)),
                                 )
                                 .when(is_file, |this| this.child(method_tag(&node.method)))
                                 .children(chevron.map(|icon| {

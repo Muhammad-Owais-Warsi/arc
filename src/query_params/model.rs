@@ -1,6 +1,8 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
+use crate::ui::draft_row::{Draft, DraftTable};
+
 pub enum QueryParamsEvent {
     Changed,
 }
@@ -16,11 +18,15 @@ struct Param {
 
 pub struct QueryParams {
     rows: Vec<Param>,
+    draft: Option<Draft>,
 }
 
 impl QueryParams {
     pub fn new() -> Self {
-        Self { rows: vec![] }
+        Self {
+            rows: vec![],
+            draft: None,
+        }
     }
 
     pub fn matches(&self, saved: &[crate::fs::request::KeyValue], cx: &App) -> bool {
@@ -55,6 +61,16 @@ impl QueryParams {
     pub fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = cx.new(|cx| InputState::new(window, cx));
         let value = cx.new(|cx| InputState::new(window, cx));
+        self.adopt(key, value, window, cx);
+    }
+}
+
+impl DraftTable for QueryParams {
+    fn draft_slot(&mut self) -> &mut Option<Draft> {
+        &mut self.draft
+    }
+
+    fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         self.watch(key.clone(), value.clone(), window, cx);
         self.rows.push(Param {
             key,
@@ -64,7 +80,9 @@ impl QueryParams {
         cx.emit(QueryParamsEvent::Changed);
         cx.notify();
     }
+}
 
+impl QueryParams {
     pub fn remove_row(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.rows.len() {
             self.rows.remove(ix);

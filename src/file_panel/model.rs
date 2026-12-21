@@ -567,8 +567,8 @@ impl FilePanel {
         crate::ui::confirm(
             window,
             cx,
-            format!("Delete \"{name}\" permanently?"),
-            "It won't go to the Trash, and this can't be undone.",
+            format!("Are you sure you want to permanently delete “{name}”?"),
+            format!("It won't go to the {BIN}. This cannot be undone."),
             "Delete",
             move |_, cx| {
                 let _ = panel.update(cx, |panel, cx| panel.delete_node(node_id, cx));
@@ -582,8 +582,8 @@ impl FilePanel {
         };
         let is_file = self.nodes.get(&node_id).map(|n| n.is_file).unwrap_or(false);
 
-        if fs::request::delete(Path::new(&path)).is_err() {
-            return;
+        if let Err(err) = fs::request::delete(Path::new(&path)) {
+            return removal_failed("Couldn't delete", err, cx);
         }
         self.remove_node_from_tree(node_id);
         self.rebuild_tree(cx);
@@ -598,7 +598,7 @@ impl FilePanel {
     pub fn handle_trash_item(
         &mut self,
         _: &TrashItem,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.is_naming() {
@@ -607,7 +607,24 @@ impl FilePanel {
         let Some(node_id) = self.active_node_id else {
             return;
         };
-        let _ = self.trash_node(node_id, cx);
+        let Some(name) = self.nodes.get(&node_id).map(|n| n.name.clone()) else {
+            return;
+        };
+        let panel = cx.entity().downgrade();
+        crate::ui::confirm(
+            window,
+            cx,
+            format!("Do you want to trash “{name}”?"),
+            format!("You can restore it from the {BIN}."),
+            "Trash",
+            move |_, cx| {
+                let _ = panel.update(cx, |panel, cx| {
+                    if let Err(err) = panel.trash_node(node_id, cx) {
+                        removal_failed(&format!("Couldn't move to the {BIN}"), err, cx);
+                    }
+                });
+            },
+        );
     }
 
     pub fn trash_node(&mut self, node_id: usize, cx: &mut Context<Self>) -> std::io::Result<()> {
@@ -1139,4 +1156,18 @@ impl FilePanel {
 
 fn same_entry_ignoring_case(from: &Path, to: &Path) -> bool {
     from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
+}
+
+#[cfg(windows)]
+const BIN: &str = "Recycle Bin";
+#[cfg(not(windows))]
+const BIN: &str = "Trash";
+
+fn removal_failed(title: &str, err: std::io::Error, cx: &mut App) {
+    crate::toast::ToastRoot::show_detail(
+        cx,
+        crate::toast::ToastVariant::Error,
+        title.to_string().into(),
+        err.to_string().into(),
+    );
 }

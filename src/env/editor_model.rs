@@ -9,6 +9,8 @@ use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
+use crate::ui::draft_row::{Draft, DraftTable};
+
 pub enum EnvPlaygroundEvent {
     Renamed { old_name: String, new_name: String },
     Saved,
@@ -28,6 +30,7 @@ pub struct EnvPlayground {
     initial_name: String,
     is_editing: bool,
     rows: Vec<EnvRow>,
+    draft: Option<Draft>,
     dirty: bool,
     initial: Vec<KeyValue>,
     focus: FocusHandle,
@@ -58,6 +61,7 @@ impl EnvPlayground {
             name,
             is_editing: false,
             rows,
+            draft: None,
             dirty: false,
             initial_name,
             initial,
@@ -94,6 +98,16 @@ impl EnvPlayground {
     pub fn add_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = cx.new(|cx| InputState::new(window, cx));
         let value = cx.new(|cx| InputState::new(window, cx));
+        self.adopt(key, value, window, cx);
+    }
+}
+
+impl DraftTable for EnvPlayground {
+    fn draft_slot(&mut self) -> &mut Option<Draft> {
+        &mut self.draft
+    }
+
+    fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         self.watch_row(key.clone(), value.clone(), window, cx);
         self.rows.push(EnvRow {
             key,
@@ -103,7 +117,9 @@ impl EnvPlayground {
         self.evaluate_dirty(cx);
         cx.notify();
     }
+}
 
+impl EnvPlayground {
     pub fn remove_variable(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.rows.len() {
             self.rows.remove(ix);

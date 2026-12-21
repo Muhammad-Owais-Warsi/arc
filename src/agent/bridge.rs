@@ -333,8 +333,15 @@ fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<C
             content: json!({"headers": rows(headers, &current.headers)}),
         });
     }
-    if let Some(BodyEdit { format, text }) = edit.body {
+    if let Some(BodyEdit { format, text, variables }) = edit.body {
         let format = format.map_or("JSON", |format| format.as_str());
+        let text = match format {
+            crate::body::graphql::GRAPHQL_BODY_TYPE => {
+                crate::body::graphql::join(&text, variables.as_deref().unwrap_or_default())
+            }
+            _ if variables.is_some() => return Err("variables only go with a GraphQL body".into()),
+            _ => text,
+        };
         changes.push(Change {
             tab: Some(BODY_TAB),
             content: json!({"body": {"body_type": format, "body": text}}),

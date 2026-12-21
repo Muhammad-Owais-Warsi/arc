@@ -1,6 +1,8 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
+use crate::ui::draft_row::{Draft, DraftTable};
+
 pub enum HeadersEvent {
     Changed,
 }
@@ -16,11 +18,15 @@ struct Header {
 
 pub struct Headers {
     rows: Vec<Header>,
+    draft: Option<Draft>,
 }
 
 impl Headers {
     pub fn new() -> Self {
-        Self { rows: vec![] }
+        Self {
+            rows: vec![],
+            draft: None,
+        }
     }
 
     pub fn matches(&self, saved: &[crate::fs::request::KeyValue], cx: &App) -> bool {
@@ -55,6 +61,16 @@ impl Headers {
     pub fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = cx.new(|cx| InputState::new(window, cx));
         let value = cx.new(|cx| InputState::new(window, cx));
+        self.adopt(key, value, window, cx);
+    }
+}
+
+impl DraftTable for Headers {
+    fn draft_slot(&mut self) -> &mut Option<Draft> {
+        &mut self.draft
+    }
+
+    fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         self.watch(key.clone(), value.clone(), window, cx);
         self.rows.push(Header {
             key,
@@ -64,7 +80,9 @@ impl Headers {
         cx.emit(HeadersEvent::Changed);
         cx.notify();
     }
+}
 
+impl Headers {
     pub fn remove_row(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.rows.len() {
             self.rows.remove(ix);

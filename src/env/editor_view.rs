@@ -1,7 +1,6 @@
 use crate::playground::actions::SaveRequest;
 use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::table::{Table, TableRow};
@@ -18,7 +17,8 @@ use crate::ui::{
 };
 
 impl Render for EnvPlayground {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let draft = crate::ui::draft_row::draft(self, window, cx);
         let rows = self.row_inputs();
         let is_empty = rows.is_empty();
 
@@ -130,20 +130,24 @@ impl Render for EnvPlayground {
                 .into_any_element()
         } else {
             let table = cx.entity().downgrade();
-            let rows = rows
+            let at = rows.len();
+            let mut rows: Vec<TableRow> = rows
                 .into_iter()
                 .enumerate()
                 .map(|(i, (key, value, active))| {
                     TableRow::new()
                         .child(check_cell(
-                            Checkbox::new(format!("env-check-{i}"))
-                                .small()
-                                .checked(active)
-                                .on_click(cx.listener(
-                                    move |this: &mut Self, checked: &bool, _window, cx| {
-                                        this.set_variable_active(i, *checked, cx);
-                                    },
-                                )),
+                            crate::ui::tick_box::tick_box(
+                            format!("env-check-{i}"),
+                            active,
+                            {
+                                let table = cx.entity().downgrade();
+                                move |ticked, _, cx| {
+                                    let _ = table.update(cx, |this, cx| this.set_variable_active(i, ticked, cx));
+                                }
+                            },
+                            cx,
+                        )
                         ))
                         .child(edit_cell().child(
                             Input::new(&key)
@@ -168,6 +172,18 @@ impl Render for EnvPlayground {
                         ))
                 })
                 .collect();
+            rows.push(crate::ui::draft_row::draft_row([
+                edit_cell().child(
+                    Input::new(&draft.key)
+                        .form_control()
+                        .on_paste(table_paste::handler(table.clone(), at, Cell::Key)),
+                ),
+                edit_cell().child(
+                    Input::new(&draft.value)
+                        .form_control()
+                        .on_paste(table_paste::handler(table.clone(), at, Cell::Value)),
+                ),
+            ]));
             div()
                 .flex_1()
                 .min_h_0()

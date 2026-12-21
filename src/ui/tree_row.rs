@@ -5,8 +5,8 @@ use gpui_kit::*;
 use super::metrics::tab;
 
 const ROW_HEIGHT: Rems = rems(1.5);
-const EDGE: f32 = 0.375;
-const INDENT: f32 = 1.25;
+pub const EDGE: f32 = 0.375;
+pub const INDENT: f32 = 1.25;
 
 pub fn tree_row(id: impl Into<ElementId>, depth: usize) -> ListItem {
     ListItem::new(id)

@@ -1,8 +1,5 @@
-use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme, ColorName, Sizable};
+use gpui_kit::component::{ActiveTheme, ColorName};
 use gpui_kit::*;
-
-use super::tokens::Tokens;
 
 #[derive(IntoElement)]
 pub struct MethodTag {
@@ -35,18 +32,25 @@ pub fn method_color(method: &str, cx: &App) -> Hsla {
     }
 }
 
+pub fn short_method(method: &str) -> &str {
+    match method {
+        "DELETE" => "DEL",
+        "OPTIONS" => "OPT",
+        other => other,
+    }
+}
+
 impl RenderOnce for MethodTag {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tokens = Tokens::of(cx);
-        Tag::color(hue(&self.label))
-            .outline()
-            .xsmall()
+        let color = match hue(&self.label) {
+            ColorName::Neutral => cx.theme().muted_foreground,
+            _ => method_color(&self.label, cx),
+        };
+        div()
             .flex_none()
-            .px_1()
-            .py_0()
-            .bg(tokens.element_background)
-            .border_color(tokens.border)
+            .text_xs()
             .font_family(cx.theme().mono_font_family.clone())
-            .child(self.label)
+            .text_color(color)
+            .child(short_method(&self.label).to_string())
     }
 }

@@ -1,5 +1,5 @@
 use gpui_kit::component::{
-    Sizable, StyledExt,
+    ActiveTheme, Sizable, StyledExt,
     button::Button,
     input::{Editor, Enter, IndentInline},
     scroll::ScrollableElement,
@@ -61,6 +61,8 @@ impl Render for Body {
                     .overflow_y_scrollbar()
                     .child(form)
                     .into_any_element()
+            } else if self.is_graphql(cx) {
+                self.render_graphql(cx).into_any_element()
             } else {
                 div()
                     .flex_1()
@@ -81,6 +83,51 @@ impl Render for Body {
 }
 
 impl Body {
+    fn render_graphql(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().border;
+        let muted = cx.theme().muted_foreground;
+        div()
+            .flex_1()
+            .min_h_0()
+            .v_flex()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .pt_2()
+                    .overflow_hidden()
+                    .capture_action(cx.listener(Self::accept_suggestion_on_tab))
+                    .child(
+                        Editor::new(&self.body_editor())
+                            .size_full()
+                            .appearance(false)
+                            .bordered(false),
+                    ),
+            )
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .border_t_1()
+                    .border_color(border)
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Variables"),
+            )
+            .child(
+                div()
+                    .h(relative(0.35))
+                    .min_h(px(72.))
+                    .overflow_hidden()
+                    .child(
+                        Editor::new(&self.graphql_variables_editor())
+                            .size_full()
+                            .appearance(false)
+                            .bordered(false),
+                    ),
+            )
+    }
+
     fn accept_suggestion_on_tab(
         &mut self,
         _: &IndentInline,

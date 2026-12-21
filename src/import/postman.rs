@@ -64,7 +64,7 @@ pub fn parse(text: &str) -> Result<Imported, String> {
     Err(NOT_POSTMAN.into())
 }
 
-const NOT_POSTMAN: &str = "This isn't a Postman collection or environment file.";
+const NOT_POSTMAN: &str = "This isn't a Postman collection, Postman environment or OpenAPI file.";
 const DATA_DUMP: &str =
     "This is a Postman data dump in an old format. Export each collection as Collection v2.1 instead.";
 const OLD_COLLECTION: &str =
@@ -239,7 +239,7 @@ fn body(body: Option<&Value>, at: &str, notes: &mut Vec<Note>) -> Body {
             form: fields(body.get("formdata")),
         },
         Some("graphql") => Body {
-            body_type: "JSON".into(),
+            body_type: "GraphQL".into(),
             body: graphql(body.get("graphql")),
             form: Vec::new(),
         },

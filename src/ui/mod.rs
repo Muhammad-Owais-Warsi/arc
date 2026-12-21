@@ -25,6 +25,8 @@ pub mod tinted;
 pub mod prompt;
 pub mod var_token;
 pub mod var_input;
+pub mod draft_row;
+pub mod tick_box;
 
 pub use ghost::GhostButton;
 pub use icons::IconName;

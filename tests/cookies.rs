@@ -182,3 +182,25 @@ fn each_workspace_gets_its_own_jar() {
     assert_eq!(one, jar_file(config, Path::new("C:/work/Demo")));
     assert!(one.starts_with("config/cookies"));
 }
+
+#[test]
+fn a_cookie_added_by_hand_is_sent_to_its_site() {
+    let url = site();
+    let jar = CookieJar::open(scratch("by-hand"));
+    let host = url.trim_start_matches("http://");
+    jar.add(&format!("http://{host}"), "token=xyz; Path=/").unwrap();
+    assert_eq!(names(&jar), vec!["token"]);
+    let echoed = send(&request(&format!("{url}/echo"), &jar, RequestSettings::default()));
+    assert!(echoed.contains("token=xyz"), "{echoed}");
+}
+
+#[test]
+fn a_bare_site_name_is_enough_and_bad_input_is_explained() {
+    let jar = CookieJar::open(scratch("bare-site"));
+    jar.add("example.test", "lang=en; Path=/docs; Secure").unwrap();
+    let kept = &jar.list()[0];
+    assert_eq!((kept.domain.as_str(), kept.path.as_str(), kept.secure), ("example.test", "/docs", true));
+    assert!(jar.add("", "a=b").is_err());
+    assert!(jar.add("example.test", "no equals sign").is_err());
+    assert!(jar.add("example.test", "=value").is_err());
+}

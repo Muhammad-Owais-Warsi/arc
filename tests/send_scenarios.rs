@@ -569,3 +569,22 @@ fn a_header_typed_by_hand_wins_over_the_auth_tab() {
 
     assert_eq!(server.next_request().header("authorization"), "Bearer typed");
 }
+
+#[test]
+fn a_graphql_body_is_sent_as_json() {
+    let server = MockServer::start();
+    let content = request_for(
+        &server.url,
+        Body {
+            body_type: "GraphQL".into(),
+            body: r#"{"query": "{ me { id } }", "variables": {}}"#.into(),
+            form: Vec::new(),
+        },
+    );
+
+    send(&HttpRequest::from_file_content(&content)).unwrap();
+
+    let got = server.next_request();
+    assert_eq!(got.header("content-type"), "application/json");
+    assert_eq!(got.text(), r#"{"query": "{ me { id } }", "variables": {}}"#);
+}
