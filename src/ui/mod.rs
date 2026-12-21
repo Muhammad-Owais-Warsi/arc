@@ -22,6 +22,7 @@ pub mod shortcut;
 pub mod surface;
 pub mod spinner;
 pub mod tinted;
+pub mod prompt;
 pub mod var_token;
 pub mod var_input;
 
@@ -30,6 +31,7 @@ pub use icons::IconName;
 
 pub use bottom_bar::{bottom_bar, bottom_bar_divider, bottom_bar_group};
 pub use confirm::confirm;
+pub use prompt::{Choice, prompt};
 pub use dirty_dot::dirty_dot;
 pub use external_mark::external_mark;
 pub use form_control::FormControl;

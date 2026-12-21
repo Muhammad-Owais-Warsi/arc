@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use walkdir::WalkDir;
 
+#[derive(Clone)]
 pub struct DirTree {
     pub root_ids: Vec<usize>,
     pub nodes: HashMap<usize, Node>,
@@ -24,6 +25,7 @@ pub struct DirTree {
 
 #[derive(Clone, Debug)]
 pub enum FilePanelEvent {
+    Import(Vec<PathBuf>),
     CopyAsCurl {
         path: String,
     },
@@ -677,6 +679,36 @@ impl FilePanel {
             let id = self.add_node(root, name, path, true, cx);
             self.set_node_method(id, method);
         }
+    }
+
+    pub fn include_folder(&mut self, folder: &Path, tree: DirTree, cx: &mut Context<Self>) -> Option<usize> {
+        let root = self.root_id.first().copied()?;
+        let name = folder.file_name()?.to_string_lossy().into_owned();
+        let id = next_id();
+        let nodes = Rc::make_mut(&mut self.nodes);
+        nodes.extend(tree.nodes);
+        nodes.insert(
+            id,
+            Node {
+                id,
+                name,
+                path: folder.to_string_lossy().into_owned(),
+                is_file: false,
+                method: String::new(),
+                children: tree.root_ids,
+            },
+        );
+        Self::insert_child_sorted(nodes, root, id);
+        self.expanded.insert(root.to_string());
+        self.expanded.insert(id.to_string());
+        self.active_node_id = Some(id);
+        self.rebuild_tree(cx);
+        cx.notify();
+        Some(id)
+    }
+
+    pub fn workspace_path(&self) -> Option<PathBuf> {
+        (!self.path.is_empty()).then(|| PathBuf::from(&self.path))
     }
 
     pub fn create_folder(

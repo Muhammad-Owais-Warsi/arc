@@ -15,6 +15,7 @@ pub mod fs;
 mod headers;
 mod http;
 mod id;
+mod import;
 mod keymap;
 mod leaving;
 mod overlay;
@@ -110,6 +111,12 @@ impl ApiClient {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let file_panel = cx.new(|cx| FilePanel::new(window, cx));
         let env_panel = cx.new(|cx| env::EnvPanel::new(window, cx));
+        cx.subscribe_in(&file_panel, window, |this: &mut Self, _, event, window, cx| {
+            if let file_panel::FilePanelEvent::Import(paths) = event {
+                this.import_targets().import(paths.clone(), window, cx);
+            }
+        })
+        .detach();
 
         let workspace_palette = cx.new(|cx| CommandState::new(window, cx));
         let env_palette = cx.new(|cx| CommandState::new(window, cx));
@@ -543,6 +550,22 @@ impl ApiClient {
             });
         }
         cx.notify();
+    }
+
+    fn import_targets(&self) -> crate::import::flow::Targets {
+        crate::import::flow::Targets {
+            files: self.file_panel.clone(),
+            environments: self.env_panel.clone(),
+        }
+    }
+
+    fn handle_import_postman(
+        &mut self,
+        _: &crate::actions::arc::ImportPostman,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.import_targets().pick(window, cx);
     }
 
     fn handle_open_workspace(
@@ -1021,6 +1044,7 @@ impl ApiClient {
         global!(CheckForUpdates, handle_check_for_updates);
         global!(ShowWhatsNew, handle_show_whats_new);
         global!(crate::actions::arc::OpenCookies, handle_open_cookies);
+        global!(crate::actions::arc::ImportPostman, handle_import_postman);
         global!(ShowWelcome, handle_show_welcome);
         global!(crate::playground::actions::SendRequest, handle_send_request);
         global!(crate::playground::actions::StressTest, handle_stress_test);
@@ -1216,6 +1240,7 @@ fn main() {
 
     app.run(move |cx| {
         gpui_kit::init(cx);
+        crate::ui::prompt::bind_keys(cx);
         crate::keymap::ensure_user_keymap();
         crate::keymap::reload_keymaps(cx);
         let _ = fs::workspace::init();

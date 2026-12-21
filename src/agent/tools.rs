@@ -294,6 +294,13 @@ pub struct NewTab {}
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ImportPostman {
+    #[schemars(description = "Full path of a Postman collection (v2.0 or v2.1) or environment JSON file on this computer")]
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateFolder {
     pub name: String,
     #[schemars(description = "Existing parent folder path. Defaults to the workspace root")]
@@ -353,6 +360,7 @@ pub enum ToolRequest {
     DeleteCookies(DeleteCookies),
     ListAgents,
     InstallAgent(InstallAgent),
+    ImportPostman(ImportPostman),
 }
 
 const INSTRUCTIONS_OPENING: &str = "You are working inside Arc, a desktop API client";
@@ -385,13 +393,14 @@ const NAMES: &[&str] = &[
     "delete_cookies",
     "list_agents",
     "install_agent",
+    "import_postman",
 ];
 
 pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client, and the user is \
 watching its window. Use the arc tools for everything: they act on the real tabs the user sees. \
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
-file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. Do not use a terminal, files or web tools from outside Arc, except to look \
+file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman, never a script. Do not use a terminal, files or web tools from outside Arc, except to look \
 inside something the user attached. Edits stay unsaved until the user saves them or asks you to. \
 Never invent secrets: refer to variables such as {{token}} by name. Values shown as \
 <hidden by Arc> are secrets; send them back unchanged to keep them. In a message, @Folder/Name \
@@ -439,6 +448,7 @@ pub fn definitions() -> Value {
         tool::<ListCookies>("list_cookies", "List the cookies kept for this workspace: domain, path, name, expiry and flags. Values stay hidden", true),
         tool::<DeleteCookies>("delete_cookies", "Delete kept cookies: one by domain and name, every cookie of a domain, or all of them. Only when the user asked for it", false),
         tool::<ListAgents>("list_agents", "List the coding agents Arc can install and which ones are installed", true),
+        tool::<ImportPostman>("import_postman", "Import a Postman collection into the workspace as a folder of requests, or a Postman environment as an environment. Reports what could not be imported, such as scripts", false),
         tool::<InstallAgent>("install_agent", "Install a coding agent in Arc. Only when the user asked for it; Arc asks them to confirm", false),
     ])
 }
@@ -483,6 +493,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "delete_cookies" => read(arguments).map(ToolRequest::DeleteCookies),
         "list_agents" => read::<ListAgents>(arguments).map(|_| ToolRequest::ListAgents),
         "install_agent" => read(arguments).map(ToolRequest::InstallAgent),
+        "import_postman" => read(arguments).map(ToolRequest::ImportPostman),
         _ => Err(format!("Arc has no tool called {name}")),
     }
 }

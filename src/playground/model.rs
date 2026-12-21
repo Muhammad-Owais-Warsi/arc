@@ -88,6 +88,22 @@ impl Playground for RequestPlayground {
         self.tab_name.clone().into()
     }
 
+    fn has_unsaved_changes(&self, _cx: &App) -> bool {
+        self.is_dirty()
+    }
+
+    fn saves_itself_on_close(&self, cx: &App) -> bool {
+        self.path.is_some()
+            && AppSettings::global(cx)
+                .playground
+                .request_playground
+                .save_on_close
+    }
+
+    fn save_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save(window, cx);
+    }
+
     fn tab_prefix(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         Some(method_tag(&self.method(cx)).into_any_element())
     }

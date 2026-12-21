@@ -8,6 +8,7 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
 use crate::dock::skin::TabChrome;
+use crate::ui::Choice;
 
 pub trait Playground: Panel {
     fn tab_label(&self, cx: &App) -> SharedString;
@@ -20,10 +21,15 @@ pub trait Playground: Panel {
         None
     }
 
-    /// Dirty guard hook: return false to refuse closing (host may prompt).
-    fn can_close(&self, _cx: &App) -> bool {
-        true
+    fn has_unsaved_changes(&self, _cx: &App) -> bool {
+        false
     }
+
+    fn saves_itself_on_close(&self, _cx: &App) -> bool {
+        false
+    }
+
+    fn save_changes(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 
     fn discard_changes(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 
@@ -41,7 +47,6 @@ pub trait PlaygroundHandle {
     fn tab_chrome(&self, window: &mut Window, cx: &mut App) -> TabChrome;
     fn panel_id(&self, cx: &App) -> PanelId;
     fn view(&self) -> AnyView;
-    fn can_close(&self, cx: &App) -> bool;
     fn clone_box(&self) -> Box<dyn PlaygroundHandle>;
 }
 
@@ -60,10 +65,6 @@ impl<T: Playground> PlaygroundHandle for Entity<T> {
 
     fn view(&self) -> AnyView {
         self.clone().into()
-    }
-
-    fn can_close(&self, cx: &App) -> bool {
-        self.read(cx).can_close(cx)
     }
 
     fn clone_box(&self) -> Box<dyn PlaygroundHandle> {
@@ -85,6 +86,7 @@ pub const KEEP_ALIVE_NAME: &str = "empty-tab";
 
 type ChromeFn = Rc<dyn Fn(&Arc<dyn PanelView>, &mut Window, &mut App) -> TabChrome>;
 type CanCloseFn = Rc<dyn Fn(&Arc<dyn PanelView>, &App) -> bool>;
+type SaveFn = Rc<dyn Fn(&Arc<dyn PanelView>, &mut Window, &mut App)>;
 type RemoveFn = Rc<dyn Fn(&Arc<dyn PanelView>, &Entity<DockArea>, &mut Window, &mut App) -> bool>;
 type DiscardFn = Rc<dyn Fn(&Arc<dyn PanelView>, &mut Window, &mut App)>;
 pub type CloseHook = Rc<dyn Fn(PanelId, &mut App)>;
@@ -94,6 +96,7 @@ pub struct TabChromeRegistry {
     closers: HashMap<&'static str, CanCloseFn>,
     removers: HashMap<&'static str, RemoveFn>,
     discarders: HashMap<&'static str, DiscardFn>,
+    savers: HashMap<&'static str, SaveFn>,
     on_closed: Rc<RefCell<Option<CloseHook>>>,
 }
 
@@ -104,6 +107,7 @@ impl Default for TabChromeRegistry {
             closers: HashMap::new(),
             removers: HashMap::new(),
             discarders: HashMap::new(),
+            savers: HashMap::new(),
             on_closed: Rc::new(RefCell::new(None)),
         }
     }
@@ -120,6 +124,7 @@ impl TabChromeRegistry {
         self.closers.remove(name);
         self.removers.remove(name);
         self.discarders.remove(name);
+        self.savers.remove(name);
     }
 
     pub fn clear(&mut self) {
@@ -127,6 +132,7 @@ impl TabChromeRegistry {
         self.closers.clear();
         self.removers.clear();
         self.discarders.clear();
+        self.savers.clear();
     }
 
     pub fn set_close_hook(&self, hook: Option<CloseHook>) {
@@ -146,7 +152,10 @@ impl TabChromeRegistry {
             panel
                 .as_any()
                 .downcast_ref::<Entity<T>>()
-                .map(|e| e.read(cx).can_close(cx))
+                .map(|e| {
+                    let tab = e.read(cx);
+                    !tab.has_unsaved_changes(cx) || tab.saves_itself_on_close(cx)
+                })
                 .unwrap_or(true)
         });
         self.closers.insert(name, c);
@@ -157,6 +166,12 @@ impl TabChromeRegistry {
             }
         });
         self.discarders.insert(name, d);
+        let s: SaveFn = Rc::new(|panel, window, cx| {
+            if let Some(e) = panel.as_any().downcast_ref::<Entity<T>>() {
+                e.clone().update(cx, |this, cx| this.save_changes(window, cx));
+            }
+        });
+        self.savers.insert(name, s);
         // Typed removal through the public DockArea API, which (unlike the
         // group's close path) is not gated on the area lock — the lock
         // exists to forbid splits, not to trap tabs.
@@ -198,6 +213,12 @@ impl TabChromeRegistry {
             .get(panel.panel_name(cx))
             .map(|f| f(panel, cx))
             .unwrap_or(true)
+    }
+
+    pub fn save(&self, panel: &Arc<dyn PanelView>, window: &mut Window, cx: &mut App) {
+        if let Some(f) = self.savers.get(panel.panel_name(cx)) {
+            f(panel, window, cx);
+        }
     }
 
     pub fn discard(&self, panel: &Arc<dyn PanelView>, window: &mut Window, cx: &mut App) {
@@ -294,4 +315,43 @@ impl Render for EmptyTab {
                     .child(self.hint.clone()),
             )
     }
+}
+
+pub fn close_asking(
+    registry: Rc<TabChromeRegistry>,
+    panel: Arc<dyn PanelView>,
+    area: Entity<DockArea>,
+    after: Rc<dyn Fn(&mut Window, &mut App)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if registry.can_close(&panel, cx) {
+        registry.close_panel(&panel, &area, window, cx);
+        after(window, cx);
+        return;
+    }
+    let label = registry.chrome(&panel, window, cx).label;
+    let saving = (registry.clone(), panel.clone(), area.clone(), after.clone());
+    crate::ui::prompt(
+        window,
+        cx,
+        format!("Save changes to \u{201c}{label}\u{201d}?"),
+        Some("Your changes will be lost if you don't save them.".into()),
+        vec![
+            Choice::new("Save", move |window, cx| {
+                let (registry, panel, area, after) = &saving;
+                registry.save(panel, window, cx);
+                if registry.can_close(panel, cx) {
+                    registry.close_panel(panel, area, window, cx);
+                    after(window, cx);
+                }
+            }),
+            Choice::new("Don't Save", move |window, cx| {
+                registry.discard(&panel, window, cx);
+                registry.close_panel(&panel, &area, window, cx);
+                after(window, cx);
+            }),
+            Choice::cancel(),
+        ],
+    );
 }

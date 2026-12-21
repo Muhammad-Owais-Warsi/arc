@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use crate::ApiClient;
 use crate::actions::arc::{CheckForUpdates, QuitArc, RestartToUpdate, ShowWhatsNew};
-use crate::ui::confirm;
+use crate::ui::{Choice, prompt};
 use crate::update::Updater;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -12,17 +12,10 @@ pub enum Leaving {
 }
 
 impl Leaving {
-    fn question(self) -> &'static str {
+    fn when(self) -> &'static str {
         match self {
-            Self::Quitting => "Quit Arc?",
-            Self::Updating => "Restart Arc?",
-        }
-    }
-
-    fn go_ahead(self) -> &'static str {
-        match self {
-            Self::Quitting => "Quit Anyway",
-            Self::Updating => "Restart Anyway",
+            Self::Quitting => "before quitting",
+            Self::Updating => "before restarting",
         }
     }
 }
@@ -84,20 +77,30 @@ impl ApiClient {
     }
 
     pub fn leave(&mut self, leaving: Leaving, window: &mut Window, cx: &mut Context<Self>) {
-        let unsaved = self.tab_manager.read(cx).unsaved_count(cx);
-        if unsaved == 0 {
+        let names = self.tab_manager.read(cx).unsaved_names(None, cx);
+        if names.is_empty() {
             return self.go(leaving, cx);
         }
-        let client = cx.weak_entity();
-        confirm(
+        let saving = cx.weak_entity();
+        let discarding = cx.weak_entity();
+        ask_to_save(
+            &names,
+            leaving.when(),
+            move |window, cx| {
+                let _ = saving.update(cx, |client, cx| {
+                    let saved = client
+                        .tab_manager
+                        .update(cx, |tabs, cx| tabs.save_unsaved(None, window, cx));
+                    if saved {
+                        client.go(leaving, cx);
+                    }
+                });
+            },
+            move |_, cx| {
+                let _ = discarding.update(cx, |client, cx| client.go(leaving, cx));
+            },
             window,
             cx,
-            leaving.question(),
-            warning(unsaved),
-            leaving.go_ahead(),
-            move |_, cx| {
-                let _ = client.update(cx, |client, cx| client.go(leaving, cx));
-            },
         );
     }
 
@@ -113,10 +116,50 @@ impl ApiClient {
     }
 }
 
-fn warning(unsaved: usize) -> String {
-    let files = match unsaved {
-        1 => "1 file has".into(),
-        many => format!("{many} files have"),
+const LISTED: usize = 8;
+
+pub fn ask_to_save(
+    names: &[SharedString],
+    when: &str,
+    save: impl Fn(&mut Window, &mut App) + 'static,
+    discard: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (message, save_label, discard_label) = match names {
+        [name] => (
+            format!("Save changes to \u{201c}{name}\u{201d} {when}?"),
+            "Save",
+            "Don't Save",
+        ),
+        _ => (
+            format!("Save changes to these {} files {when}?", names.len()),
+            "Save All",
+            "Discard All",
+        ),
     };
-    format!("{files} unsaved changes. They will be lost.")
+    let detail = match names {
+        [_] => "Your changes will be lost if you don't save them.".to_string(),
+        _ => listed(names),
+    };
+    prompt(
+        window,
+        cx,
+        message,
+        Some(detail.into()),
+        vec![
+            Choice::new(save_label, save),
+            Choice::new(discard_label, discard),
+            Choice::cancel(),
+        ],
+    );
+}
+
+fn listed(names: &[SharedString]) -> String {
+    let mut lines: Vec<String> = names.iter().take(LISTED).map(|name| name.to_string()).collect();
+    let hidden = names.len().saturating_sub(LISTED);
+    if hidden > 0 {
+        lines.push(format!("and {hidden} more"));
+    }
+    lines.join("\n")
 }

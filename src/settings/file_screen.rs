@@ -175,8 +175,12 @@ impl Playground for SettingsFileScreen {
         "settings.json".into()
     }
 
-    fn can_close(&self, _cx: &App) -> bool {
-        !self.dirty
+    fn has_unsaved_changes(&self, _cx: &App) -> bool {
+        self.dirty
+    }
+
+    fn save_changes(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.save(cx);
     }
 
     fn discard_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {

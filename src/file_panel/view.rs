@@ -10,7 +10,7 @@ use super::actions::{
     CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
     FolderSettings, StressTestPlayground, TrashItem,
 };
-use super::model::FilePanel;
+use super::model::{FilePanel, FilePanelEvent};
 use crate::actions::arc::{CopyAsCode, CopyAsCurl, CreateWorkspace};
 use crate::ui::tokens::Tokens;
 use crate::ui::{FormControl, IconName, Menu, MenuItem, RightClickMenu, method_tag, tree_row};
@@ -313,6 +313,10 @@ impl Render for FilePanel {
                     }))
                     .on_drop(cx.listener(|panel, dragged: &DraggedNode, _, cx| {
                         panel.drop_onto(dragged.id, None, cx);
+                    }))
+                    .drag_over::<ExternalPaths>(move |area, _, _, _| area.bg(drop_color))
+                    .on_drop(cx.listener(|_, dropped: &ExternalPaths, _, cx| {
+                        cx.emit(FilePanelEvent::Import(dropped.paths().to_vec()));
                     }))
                     .child(content),
             )

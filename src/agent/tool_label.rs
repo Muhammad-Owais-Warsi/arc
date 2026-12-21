@@ -22,7 +22,7 @@ fn kind_of(name: &str) -> ToolKind {
             ToolKind::Look
         }
         "open_request" | "new_tab" => ToolKind::Open,
-        "create_request" | "create_folder" => ToolKind::Create,
+        "create_request" | "create_folder" | "import_postman" => ToolKind::Create,
         "save_request" => ToolKind::Save,
         "delete_request" | "delete_folder" | "delete_cookies" => ToolKind::Delete,
         "edit_request" | "move_item" | "rename_item" => ToolKind::Edit,
@@ -49,6 +49,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "list_cookies" => "Look through cookies".to_string(),
         "delete_cookies" => "Delete cookies".to_string(),
         "create_folder" => "Create folder".to_string(),
+        "import_postman" => "Import".to_string(),
         "new_tab" => "Open a new tab".to_string(),
         _ if kind == ToolKind::Other => title.to_string(),
         _ => name.split('_').next().map(capitalized).unwrap_or_default(),
@@ -64,6 +65,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
             ToolKind::Look | ToolKind::Switch | ToolKind::Other => "",
             ToolKind::Install => "agent",
             _ if matches!(name, "create_folder" | "delete_folder" | "new_tab") => "",
+            _ if name == "import_postman" => "from Postman",
             _ => "request",
         });
     (kind, format!("{verb} {subject}").trim().to_string())

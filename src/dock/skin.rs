@@ -384,34 +384,17 @@ impl TabGroupRenderer for CleanSkin {
                         .tooltip("Close Tab")
                         .icon(IconName::Close)
                         .on_click(move |_, window, cx| {
-                            // Typed removal through the registry: the area
-                            // stays locked (no splits) and the group's own
-                            // close path refuses locked groups, so the skin
-                            // removes through the public DockArea API.
-                            if skin.registry.can_close(&panel, cx) {
-                                if let Some(area) = skin.area.borrow().upgrade() {
-                                    skin.registry.close_panel(&panel, &area, window, cx);
-                                }
-                            } else {
-                                let skin = skin.clone();
-                                let panel = panel.clone();
-                                crate::ui::confirm(
-                                    window,
-                                    cx,
-                                    "Unsaved changes",
-                                    "Closing this tab restores the file to \
-                                     what was last saved. Press Cancel and \
-                                     Ctrl-S to keep your edits.",
-                                    "Close anyway",
-                                    move |window, cx| {
-                                        skin.registry.discard(&panel, window, cx);
-                                        if let Some(area) = skin.area.borrow().upgrade() {
-                                            skin.registry
-                                                .close_panel(&panel, &area, window, cx);
-                                        }
-                                    },
-                                );
-                            }
+                            let Some(area) = skin.area.borrow().upgrade() else {
+                                return;
+                            };
+                            crate::dock::tabs::close_asking(
+                                skin.registry.clone(),
+                                panel.clone(),
+                                area,
+                                Rc::new(|_, _| {}),
+                                window,
+                                cx,
+                            );
                         })
                         .into_any_element();
                 Some(button)

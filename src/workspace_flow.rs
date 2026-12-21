@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::rc::Rc;
 
 use gpui_kit::*;
 
@@ -6,7 +7,8 @@ use crate::ApiClient;
 use crate::actions::arc::CreateWorkspace;
 use crate::fs;
 use crate::playground::RequestPlayground;
-use crate::ui::{NameQuestion, ask_name, confirm};
+use crate::leaving::ask_to_save;
+use crate::ui::{NameQuestion, ask_name};
 
 const FIRST_WORKSPACE: &str = "My Workspace";
 
@@ -71,23 +73,35 @@ impl ApiClient {
         cx: &mut Context<Self>,
     ) {
         let destination = fs::workspace::config_dir().join(workspace);
-        let loses_edits = self
+        let names = self
             .tab_manager
             .read(cx)
-            .loses_edits_entering(&destination, cx);
-        if !loses_edits {
+            .unsaved_names(Some(&destination), cx);
+        if names.is_empty() {
             return leave(self, window, cx);
         }
-        let client = cx.weak_entity();
-        confirm(
+        let leave = Rc::new(leave);
+        let saving = (cx.weak_entity(), leave.clone(), destination);
+        let discarding = cx.weak_entity();
+        ask_to_save(
+            &names,
+            "before switching workspace",
+            move |window, cx| {
+                let (client, leave, destination) = &saving;
+                let _ = client.update(cx, |client, cx| {
+                    let saved = client.tab_manager.update(cx, |tabs, cx| {
+                        tabs.save_unsaved(Some(destination), window, cx)
+                    });
+                    if saved {
+                        leave(client, window, cx);
+                    }
+                });
+            },
+            move |window, cx| {
+                let _ = discarding.update(cx, |client, cx| leave(client, window, cx));
+            },
             window,
             cx,
-            format!("Switch to {workspace}?"),
-            "Unsaved changes will be lost.",
-            "Switch Workspace",
-            move |window, cx| {
-                let _ = client.update(cx, |client, cx| leave(client, window, cx));
-            },
         );
     }
 

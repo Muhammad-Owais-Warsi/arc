@@ -196,7 +196,7 @@ fn render_import(cx: &App) -> Div {
                                 .when(column > 0, |this| this.border_l_1().border_color(border))
                                 .hover(|this| this.bg(hovered))
                                 .child(*source)
-                                .on_click(|_, _, cx| announce_import(source, cx))
+                                .on_click(|_, window, cx| announce_import(source, window, cx))
                         }))
                 })),
         )
@@ -227,7 +227,11 @@ fn render_updates(cx: &App) -> Div {
         )
 }
 
-fn announce_import(source: &str, cx: &mut App) {
+fn announce_import(source: &str, window: &mut Window, cx: &mut App) {
+    if *source == *"Postman" {
+        window.dispatch_action(Box::new(crate::actions::arc::ImportPostman), cx);
+        return;
+    }
     let message = format!("Importing from {source} isn't ready yet");
     ToastRoot::show(cx, ToastVariant::Info, message.into());
 }

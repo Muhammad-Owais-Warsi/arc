@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::editor_model::EnvPlayground;
+use crate::table_paste::{self, Cell};
 use crate::actions::env::SaveEnv;
 use crate::ui::{
     FormControl, IconName, check_cell, edit_cell, edit_head, edit_table_body, edit_table_header,
@@ -128,6 +129,7 @@ impl Render for EnvPlayground {
                 )
                 .into_any_element()
         } else {
+            let table = cx.entity().downgrade();
             let rows = rows
                 .into_iter()
                 .enumerate()
@@ -143,8 +145,16 @@ impl Render for EnvPlayground {
                                     },
                                 )),
                         ))
-                        .child(edit_cell().child(Input::new(&key).form_control()))
-                        .child(edit_cell().child(Input::new(&value).form_control()))
+                        .child(edit_cell().child(
+                            Input::new(&key)
+                                .form_control()
+                                .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
+                        ))
+                        .child(edit_cell().child(
+                            Input::new(&value)
+                                .form_control()
+                                .on_paste(table_paste::handler(table.clone(), i, Cell::Value)),
+                        ))
                         .child(remove_cell(
                             Button::new(format!("del-var-{i}"))
                                 .ghost_on_panel(cx)

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui_kit::base::dock::{
     DockEvent, DockLayout, DockPlacement, InsertTarget, NodeId, PanelId,
@@ -45,6 +46,34 @@ struct RequestTabMeta {
 struct EnvTabMeta {
     panel: PanelId,
     view: Entity<EnvPlayground>,
+}
+
+enum UnsavedTab {
+    Request(Entity<RequestPlayground>),
+    Environment(Entity<EnvPlayground>),
+    Settings(Entity<SettingsFileScreen>),
+}
+
+impl UnsavedTab {
+    fn label(&self, cx: &App) -> SharedString {
+        match self {
+            Self::Request(view) => view.read(cx).tab_label(cx),
+            Self::Environment(view) => view.read(cx).tab_label(cx),
+            Self::Settings(view) => view.read(cx).tab_label(cx),
+        }
+    }
+
+    fn needs_name(&self, cx: &App) -> bool {
+        matches!(self, Self::Request(view) if view.read(cx).path().is_none())
+    }
+
+    fn save(&self, window: &mut Window, cx: &mut App) {
+        match self {
+            Self::Request(view) => view.update(cx, |request, cx| request.save(window, cx)),
+            Self::Environment(view) => view.update(cx, |environment, cx| environment.save(cx)),
+            Self::Settings(view) => view.update(cx, |settings, cx| settings.save(cx)),
+        }
+    }
 }
 
 struct SettingsFileTab {
@@ -326,38 +355,65 @@ impl TabManager {
             .collect()
     }
 
-    pub fn loses_edits_entering(&self, workspace: &Path, cx: &App) -> bool {
-        let loses_request = !saves_on_close(cx)
-            && self
-                .request_tabs
-                .values()
-                .map(|meta| meta.view.read(cx))
-                .any(|request| request.is_dirty() && !request.stays_open_in(workspace));
-        loses_request || self.env_tabs.iter().any(|meta| meta.view.read(cx).is_dirty())
-    }
-
-    pub fn unsaved_count(&self, cx: &App) -> usize {
+    fn unsaved_tabs(&self, entering: Option<&Path>, cx: &App) -> Vec<UnsavedTab> {
         let requests = self
             .request_tabs
             .values()
-            .map(|meta| meta.view.read(cx))
-            .filter(|request| request.is_dirty())
-            .filter(|request| !saves_on_close(cx) || request.path().is_none())
-            .count();
+            .filter(|meta| {
+                let request = meta.view.read(cx);
+                request.is_dirty()
+                    && !(saves_on_close(cx) && request.path().is_some())
+                    && entering.is_none_or(|workspace| !request.stays_open_in(workspace))
+            })
+            .map(|meta| UnsavedTab::Request(meta.view.clone()));
         let environments = self
             .env_tabs
             .iter()
-            .map(|meta| meta.view.read(cx))
-            .filter(|environment| environment.is_dirty())
-            .count();
+            .filter(|meta| meta.view.read(cx).is_dirty())
+            .map(|meta| UnsavedTab::Environment(meta.view.clone()));
         let settings = self
             .settings_file
             .iter()
-            .filter(|tab| self.panel_alive(tab.panel, cx))
-            .map(|tab| tab.view.read(cx))
-            .filter(|settings| settings.is_dirty())
-            .count();
-        requests + environments + settings
+            .filter(|tab| self.panel_alive(tab.panel, cx) && tab.view.read(cx).is_dirty())
+            .map(|tab| UnsavedTab::Settings(tab.view.clone()));
+        let mut tabs: Vec<UnsavedTab> = requests.chain(environments).chain(settings).collect();
+        tabs.sort_by_key(|tab| tab.label(cx));
+        tabs
+    }
+
+    pub fn unsaved_names(&self, entering: Option<&Path>, cx: &App) -> Vec<SharedString> {
+        self.unsaved_tabs(entering, cx)
+            .iter()
+            .map(|tab| tab.label(cx))
+            .collect()
+    }
+
+    pub fn save_unsaved(
+        &mut self,
+        entering: Option<&Path>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (untitled, named): (Vec<UnsavedTab>, Vec<UnsavedTab>) = self
+            .unsaved_tabs(entering, cx)
+            .into_iter()
+            .partition(|tab| tab.needs_name(cx));
+        for tab in named {
+            tab.save(window, cx);
+        }
+        if let Some(UnsavedTab::Request(view)) = untitled.into_iter().next() {
+            if let Some(panel) = self
+                .request_tabs
+                .values()
+                .find(|meta| meta.view == view)
+                .map(|meta| meta.panel)
+            {
+                self.activate_dock_panel(panel, window, cx);
+            }
+            view.update(cx, |request, cx| request.save(window, cx));
+            return false;
+        }
+        self.unsaved_tabs(entering, cx).is_empty()
     }
 
     pub fn save_before_leaving(&self, cx: &mut App) {
@@ -588,29 +644,11 @@ impl TabManager {
         let view = area.read(cx).panel(panel).cloned();
         let Some(view) = view else { return };
         let registry = self.shell.read(cx).tab_registry();
-        if registry.can_close(&view, cx) {
-            registry.close_panel(&view, &area, window, cx);
-            self.focus_active_tab(window, cx);
-        } else {
-            let this = cx.entity().downgrade();
-            crate::ui::confirm(
-                window,
-                cx,
-                "Unsaved changes",
-                "Closing this tab restores the file to what was last saved. \
-                 Press Cancel and Ctrl-S to keep your edits.",
-                "Close anyway",
-                move |window, cx| {
-                    let Some(this) = this.upgrade() else { return };
-                    this.update(cx, |this, cx| {
-                        let registry = this.shell.read(cx).tab_registry();
-                        registry.discard(&view, window, cx);
-                        registry.close_panel(&view, &area, window, cx);
-                        this.focus_active_tab(window, cx);
-                    });
-                },
-            );
-        }
+        let this = cx.entity().downgrade();
+        let after: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.focus_active_tab(window, cx));
+        });
+        crate::dock::tabs::close_asking(registry, view, area, after, window, cx);
     }
 
     /// Activate the center tab at the given strip index, if there is one.
@@ -1308,6 +1346,7 @@ impl TabManager {
                     let req = fs::workspace::with_jar_cookies(HttpRequest::from_file_content(&content));
                     this.open_code_tab_with_request(*node_id, req, window, cx);
                 }
+                crate::file_panel::FilePanelEvent::Import(_) => {}
             },
         )
         .detach();

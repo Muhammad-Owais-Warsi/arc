@@ -161,6 +161,22 @@ impl EnvPlayground {
         }
     }
 
+    fn pasted_row(
+        &mut self,
+        pasted: &crate::pasted_rows::PastedRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> EnvRow {
+        let key = cx.new(|cx| InputState::new(window, cx).default_value(pasted.key.clone()));
+        let value = cx.new(|cx| InputState::new(window, cx).default_value(pasted.value.clone()));
+        self.watch_row(key.clone(), value.clone(), window, cx);
+        EnvRow {
+            key,
+            value,
+            active: pasted.active,
+        }
+    }
+
     fn watch_row(
         &mut self,
         key: Entity<InputState>,
@@ -260,6 +276,14 @@ impl Playground for EnvPlayground {
         self.name(cx).into()
     }
 
+    fn has_unsaved_changes(&self, _cx: &App) -> bool {
+        self.is_dirty()
+    }
+
+    fn save_changes(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.save(cx);
+    }
+
     fn tab_prefix(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
         Some(method_tag("ENV").into_any_element())
     }
@@ -272,3 +296,36 @@ impl Playground for EnvPlayground {
     }
 }
 
+impl crate::table_paste::FillRows for EnvPlayground {
+    fn fill_rows(
+        &mut self,
+        at: usize,
+        rows: Vec<crate::pasted_rows::PastedRow>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((first, rest)) = crate::table_paste::first_and_rest(rows) else {
+            return;
+        };
+        match self.rows.get_mut(at) {
+            Some(row) => {
+                row.active = first.active;
+                let key = row.key.clone();
+                let value = row.value.clone();
+                key.update(cx, |state, cx| state.set_value(first.key, window, cx));
+                value.update(cx, |state, cx| state.set_value(first.value, window, cx));
+            }
+            None => {
+                let row = self.pasted_row(&first, window, cx);
+                self.rows.push(row);
+            }
+        }
+        let next = (at + 1).min(self.rows.len());
+        for (offset, pasted) in rest.iter().enumerate() {
+            let row = self.pasted_row(pasted, window, cx);
+            self.rows.insert(next + offset, row);
+        }
+        self.evaluate_dirty(cx);
+        cx.notify();
+    }
+}

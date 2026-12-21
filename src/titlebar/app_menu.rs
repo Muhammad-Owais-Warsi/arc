@@ -54,6 +54,9 @@ impl Heading {
                 .item(MenuItem::action("Open Settings File", Box::new(OpenSettingsFile)))
                 .item(MenuItem::action("Copy Settings", Box::new(CopySettings)))
                 .separator()
+                .item(MenuItem::submenu("Import From", |menu, _, _| {
+                    menu.item(MenuItem::action("Postman", Box::new(crate::actions::arc::ImportPostman)))
+                }))
                 .item(MenuItem::action("Manage Cookies…", Box::new(crate::actions::arc::OpenCookies)))
                 .separator()
                 .item(MenuItem::action("Select Theme...", Box::new(ThemeChange)))

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
+use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::popover::{Popover, PopoverState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
@@ -20,6 +20,7 @@ const MIN_WIDTH: Pixels = px(200.);
 const ROW_HEIGHT: Rems = rems(1.4375);
 const HEADING_HEIGHT: Rems = rems(1.5);
 const HEADING_WIDTH: Rems = rems(20.);
+const WINDOW_MARGIN: Pixels = px(8.);
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 type StarHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -40,7 +41,10 @@ pub struct MenuItem {
     is_disabled: bool,
     leaves_app: bool,
     handler: Handler,
+    submenu: Option<Builder>,
 }
+
+pub struct LeaveSubmenu;
 
 struct Star {
     is_on: bool,
@@ -61,6 +65,7 @@ impl MenuItem {
             is_disabled: false,
             leaves_app: false,
             handler: Rc::new(handler),
+            submenu: None,
         }
     }
 
@@ -70,6 +75,15 @@ impl MenuItem {
             window.dispatch_action(dispatched.boxed_clone(), cx);
         });
         item.shortcut = Some(action);
+        item
+    }
+
+    pub fn submenu(
+        label: impl Into<SharedString>,
+        builder: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
+    ) -> Self {
+        let mut item = Self::new(label, |_, _| {});
+        item.submenu = Some(Rc::new(builder));
         item
     }
 
@@ -114,6 +128,9 @@ pub struct Menu {
     focus: FocusHandle,
     returns_to: Option<FocusHandle>,
     shortcut_context: Option<&'static str>,
+    open_submenu: Option<(usize, Entity<Menu>)>,
+    nested: bool,
+    hovered: bool,
 }
 
 impl Menu {
@@ -124,6 +141,9 @@ impl Menu {
             focus: cx.focus_handle(),
             returns_to,
             shortcut_context: None,
+            open_submenu: None,
+            nested: false,
+            hovered: false,
         }
     }
 
@@ -194,9 +214,92 @@ impl Menu {
         let Some(Entry::Item(item)) = self.entries.get(ix) else {
             return;
         };
+        if item.submenu.is_some() {
+            self.open_submenu(ix, true, window, cx);
+            return;
+        }
         let handler = item.handler.clone();
         self.close(window, cx);
         window.defer(cx, move |window, cx| handler(window, cx));
+    }
+
+    fn open_submenu(&mut self, ix: usize, focused: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let submenu = match &self.open_submenu {
+            Some((open, submenu)) if *open == ix => submenu.clone(),
+            _ => {
+                let Some(Entry::Item(MenuItem { submenu: Some(builder), .. })) = self.entries.get(ix) else {
+                    return;
+                };
+                let mut built = builder(Menu::new(None, cx), window, cx);
+                built.nested = true;
+                built.shortcut_context = self.shortcut_context;
+                let submenu = cx.new(|_| built);
+                cx.subscribe_in(&submenu, window, |this, _, _: &DismissEvent, window, cx| {
+                    this.close(window, cx);
+                })
+                .detach();
+                cx.subscribe_in(&submenu, window, |this, _, _: &LeaveSubmenu, window, cx| {
+                    this.close_submenu(window, cx);
+                })
+                .detach();
+                self.open_submenu = Some((ix, submenu.clone()));
+                submenu
+            }
+        };
+        self.selected = Some(ix);
+        if focused {
+            submenu.update(cx, |submenu, cx| {
+                let first = submenu.choosable().next();
+                submenu.selected = first;
+                cx.notify();
+            });
+            submenu.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn close_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_submenu.take().is_some() {
+            self.focus.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn step_in(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
+        let opens = self.selected.filter(|ix| {
+            matches!(self.entries.get(*ix), Some(Entry::Item(item)) if item.submenu.is_some())
+        });
+        match opens {
+            Some(ix) => self.open_submenu(ix, true, window, cx),
+            None => cx.propagate(),
+        }
+    }
+
+    fn step_out(&mut self, _: &SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
+        if self.nested {
+            cx.emit(LeaveSubmenu);
+        } else {
+            cx.propagate();
+        }
+    }
+
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.nested {
+            cx.emit(LeaveSubmenu);
+        } else {
+            self.close(window, cx);
+        }
+    }
+
+    fn render_submenu(&self, ix: usize) -> Option<AnyElement> {
+        let (open, submenu) = self.open_submenu.as_ref()?;
+        if *open != ix {
+            return None;
+        }
+        let list = anchored()
+            .snap_to_window_with_margin(WINDOW_MARGIN)
+            .child(div().pl_2().mt_neg_1().child(submenu.clone()));
+        Some(div().absolute().top_0().right_0().child(deferred(list)).into_any_element())
     }
 
     fn toggle_star(&mut self, chosen: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -283,13 +386,22 @@ impl Menu {
             .px_1p5()
             .gap_1p5()
             .rounded_sm()
+            .relative()
             .when(self.selected == Some(ix), |this| this.bg(cx.theme().accent))
             .when(item.is_disabled, |this| this.text_color(muted))
             .when(!item.is_disabled, |this| {
-                this.on_hover(cx.listener(move |this, is_hovered, _, cx| {
+                this.on_hover(cx.listener(move |this, is_hovered, window, cx| {
                     if *is_hovered {
                         this.selected = Some(ix);
-                    } else if this.selected == Some(ix) {
+                        let opens = matches!(this.entries.get(ix), Some(Entry::Item(item)) if item.submenu.is_some());
+                        if opens {
+                            this.open_submenu(ix, false, window, cx);
+                        } else {
+                            this.close_submenu(window, cx);
+                        }
+                    } else if this.selected == Some(ix)
+                        && !this.open_submenu.as_ref().is_some_and(|(open, _)| *open == ix)
+                    {
                         this.selected = None;
                     }
                     cx.notify();
@@ -312,6 +424,10 @@ impl Menu {
             .when(item.leaves_app, |this| this.child(external_mark(cx)))
             .children(shortcut.map(|shortcut| div().pl_4().text_color(muted).child(shortcut)))
             .children(item.star.as_ref().map(|star| self.render_star(ix, star, cx)))
+            .when(item.submenu.is_some(), |this| {
+                this.child(Icon::new(IconName::ChevronRight).small().flex_none().text_color(muted))
+            })
+            .children(self.render_submenu(ix))
             .into_any_element()
     }
 }
@@ -319,6 +435,8 @@ impl Menu {
 impl FluentBuilder for Menu {}
 
 impl EventEmitter<DismissEvent> for Menu {}
+
+impl EventEmitter<LeaveSubmenu> for Menu {}
 
 impl Focusable for Menu {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -356,8 +474,19 @@ impl Render for Menu {
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::select_previous))
             .on_action(cx.listener(Self::confirm))
-            .on_action(cx.listener(|this, _: &Cancel, window, cx| this.close(window, cx)))
-            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(Self::step_in))
+            .on_action(cx.listener(Self::step_out))
+            .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
+            .on_hover(cx.listener(|this, is_hovered, _, _| this.hovered = *is_hovered))
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                let inside_submenu = this
+                    .open_submenu
+                    .as_ref()
+                    .is_some_and(|(_, submenu)| submenu.read(cx).hovered);
+                if !inside_submenu && !this.nested {
+                    this.close(window, cx);
+                }
+            }))
             .floating_surface(cx)
             .font_family(UI_FONT)
             .occlude()

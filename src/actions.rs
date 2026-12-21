@@ -19,6 +19,7 @@ pub mod arc {
             DockResponseBottom,
             DockResponseRight,
             FinishSetup,
+            ImportPostman,
             OpenCookies,
             OpenSettings,
             OpenWorkspace,

@@ -112,7 +112,7 @@ pub struct RequestPlaygroundSettings {
 impl Default for RequestPlaygroundSettings {
     fn default() -> Self {
         Self {
-            save_on_close: false,
+            save_on_close: true,
             response_dock: ResponseDock::Bottom,
         }
     }

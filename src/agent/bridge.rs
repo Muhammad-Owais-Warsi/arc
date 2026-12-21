@@ -148,6 +148,15 @@ async fn run(
         ToolRequest::ListCookies(list) => super::cookie_tools::list_cookies(list),
         ToolRequest::DeleteCookies(delete) => super::cookie_tools::delete_cookies(delete),
         ToolRequest::ListAgents => agent_installs::list_agents(panel, cx).await,
+        ToolRequest::ImportPostman(import) => {
+            let targets = on_panel(panel, cx, |panel, _, _| {
+                Ok(crate::import::flow::Targets {
+                    files: panel.file_panel().clone(),
+                    environments: panel.env_panel().clone(),
+                })
+            })?;
+            targets.import_for_agent(&import.path, cx).await
+        }
         ToolRequest::InstallAgent(install) => {
             agent_installs::install_agent(panel, &install.id, cx).await
         }
