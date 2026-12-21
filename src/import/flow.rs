@@ -7,7 +7,7 @@ use crate::env::EnvPanel;
 use crate::file_panel::FilePanel;
 use crate::file_panel::model::DirTree;
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::{Choice, prompt};
+use crate::ui::prompt::{Choice, Link, notice, prompt};
 
 const NO_WORKSPACE: &str = "Open a workspace first, then import into it.";
 const LIMITS: &str = "https://github.com/Muhammad-Owais-Warsi/arc/blob/master/docs/postman-import.md#not-supported-yet";
@@ -130,11 +130,8 @@ fn show(results: Vec<(PathBuf, Result<Outcome, String>)>, window: &mut Window, c
             (format!("Imported {done} of {} files", many.len()), lines.join("\n"))
         }
     };
-    let mut choices = vec![Choice::new("OK", |_, _| {})];
-    if left_out {
-        choices.push(Choice::new("What Arc Can't Import Yet", |_, cx| cx.open_url(LIMITS)));
-    }
-    prompt(window, cx, title, Some(detail.into()), choices);
+    let link = left_out.then(|| Link::new("What isn't supported yet", LIMITS));
+    notice(window, cx, title, detail, link);
 }
 
 fn file_name(path: &Path) -> String {

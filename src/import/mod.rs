@@ -4,7 +4,7 @@ pub mod write;
 
 use std::path::Path;
 
-use postman::{Imported, left_out};
+use postman::{Imported, joined_names, left_out};
 use write::{Written, unique_name, write_collection};
 
 use crate::env::Environment;
@@ -75,8 +75,8 @@ impl Outcome {
                 if skipped.is_empty() {
                     return summary;
                 }
-                let bullets: Vec<String> = skipped.iter().map(|line| format!("•  {line}")).collect();
-                format!("{summary}\n\nArc can't hold these yet, so they were left out:\n{}", bullets.join("\n"))
+                let skipped: Vec<&str> = skipped.iter().map(String::as_str).collect();
+                format!("{summary}\n\nLeft out {}.", joined_names(&skipped))
             }
             Outcome::Environment { variables, .. } => counted(*variables, "variable"),
         }

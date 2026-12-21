@@ -266,7 +266,7 @@ fn left_out_items_are_grouped_by_kind() {
         vec![
             "2 scripts".to_string(),
             "2 saved example responses".to_string(),
-            "OAuth 2.0 auth, on 1 request".to_string(),
+            "OAuth 2.0 auth (1 request)".to_string(),
         ]
     );
 }

@@ -460,7 +460,7 @@ pub fn left_out(notes: &[Note]) -> Vec<String> {
     }
     if auth_uses > 0 {
         lines.push(format!(
-            "{} auth, on {}",
+            "{} auth ({})",
             joined_names(&auths),
             plural(auth_uses, "request", "requests")
         ));
@@ -471,7 +471,7 @@ pub fn left_out(notes: &[Note]) -> Vec<String> {
     lines
 }
 
-fn joined_names(names: &[&str]) -> String {
+pub fn joined_names(names: &[&str]) -> String {
     match names {
         [] => String::new(),
         [only] => only.to_string(),

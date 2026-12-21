@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
-use gpui_kit::component::{ActiveTheme, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -32,6 +32,20 @@ impl Choice {
     }
 }
 
+pub struct Link {
+    label: SharedString,
+    url: &'static str,
+}
+
+impl Link {
+    pub fn new(label: impl Into<SharedString>, url: &'static str) -> Self {
+        Self {
+            label: label.into(),
+            url,
+        }
+    }
+}
+
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", SelectUp, Some(KEY_CONTEXT)),
@@ -50,10 +64,35 @@ pub fn prompt(
     detail: Option<SharedString>,
     choices: Vec<Choice>,
 ) {
+    show(window, cx, message.into(), detail, choices, None);
+}
+
+pub fn notice(
+    window: &mut Window,
+    cx: &mut App,
+    message: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    link: Option<Link>,
+) {
+    let ok = Choice::new("OK", |_, _| {});
+    show(window, cx, message.into(), Some(detail.into()), vec![ok], link);
+}
+
+fn show(
+    window: &mut Window,
+    cx: &mut App,
+    message: SharedString,
+    detail: Option<SharedString>,
+    choices: Vec<Choice>,
+    link: Option<Link>,
+) {
+    let footer = link.is_some() || choices.len() == 1;
     let view = cx.new(|cx| Prompt {
-        message: message.into(),
+        message,
         detail,
         choices,
+        link,
+        footer,
         active: 0,
         focus: cx.focus_handle(),
     });
@@ -76,6 +115,8 @@ struct Prompt {
     message: SharedString,
     detail: Option<SharedString>,
     choices: Vec<Choice>,
+    link: Option<Link>,
+    footer: bool,
     active: usize,
     focus: FocusHandle,
 }
@@ -109,7 +150,28 @@ impl Prompt {
         OverlayRoot::hide(cx, window, true);
     }
 
-    fn render_choice(&self, ix: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_footer(&self, choices: Vec<Stateful<Div>>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let accent = Tokens::of(cx).text_accent;
+        let link = self.link.as_ref().map(|link| {
+            let url = link.url;
+            div()
+                .id("prompt-link")
+                .text_xs()
+                .text_color(accent)
+                .cursor_pointer()
+                .hover(|text| text.underline())
+                .on_click(move |_, _, cx| cx.open_url(url))
+                .child(link.label.clone())
+        });
+        h_flex()
+            .w_full()
+            .justify_between()
+            .gap_2()
+            .child(div().children(link))
+            .child(h_flex().gap_1().children(choices.into_iter().map(|choice| choice.w_auto().px_4())))
+    }
+
+    fn render_choice(&self, ix: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = cx.theme();
         let active = ix == self.active;
         let accent = Tokens::of(cx).text_accent;
@@ -155,11 +217,17 @@ impl Render for Prompt {
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::cancel))
             .p_4()
-            .gap_4()
+            .gap_3()
             .child(div().w_full().child(self.message.clone()))
             .when_some(self.detail.clone(), |prompt, detail| {
                 prompt.child(div().w_full().text_xs().text_color(muted).child(detail))
             })
-            .child(v_flex().gap_1().children(choices))
+            .map(|prompt| {
+                if self.footer {
+                    prompt.child(self.render_footer(choices, cx))
+                } else {
+                    prompt.child(v_flex().gap_1().children(choices))
+                }
+            })
     }
 }
