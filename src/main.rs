@@ -559,6 +559,15 @@ impl ApiClient {
         }
     }
 
+    fn handle_new_workspace(
+        &mut self,
+        action: &crate::actions::arc::NewWorkspace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.request_create(action.0.clone(), window, cx);
+    }
+
     fn handle_import_postman(
         &mut self,
         _: &crate::actions::arc::ImportPostman,
@@ -1029,6 +1038,7 @@ impl ApiClient {
         global!(OpenWorkspace, handle_open_workspace);
         global!(CreateWorkspace, handle_create_workspace);
         global!(SwitchWorkspace, handle_switch_workspace);
+        global!(crate::actions::arc::NewWorkspace, handle_new_workspace);
         global!(OpenSettingsFile, handle_open_settings_file);
         global!(CopySettings, handle_copy_settings);
         global!(DockSidebarLeft, handle_dock_sidebar_left);

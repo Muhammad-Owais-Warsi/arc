@@ -48,6 +48,13 @@ struct EnvTabMeta {
     view: Entity<EnvPlayground>,
 }
 
+pub struct OpenTab {
+    pub label: SharedString,
+    pub in_front: bool,
+    pub unsaved: bool,
+    pub panel: PanelId,
+}
+
 enum UnsavedTab {
     Request(Entity<RequestPlayground>),
     Environment(Entity<EnvPlayground>),
@@ -636,6 +643,45 @@ impl TabManager {
 
     /// Close the active center tab through the same registry route the strip
     /// × button uses, so the close hook runs all TabManager bookkeeping.
+    pub fn open_tabs(&self, window: &mut Window, cx: &mut App) -> Vec<OpenTab> {
+        let area = self.dock_area(cx);
+        let registry = self.shell.read(cx).tab_registry();
+        let active = self.active_center_panel(cx);
+        let mut panels = Vec::new();
+        if let Some(tree) = area.read(cx).layout(DockPlacement::Center) {
+            tree.root().walk(&mut |node| {
+                if let gpui_kit::base::dock::PaneRef::Tabs { panels: group, .. } = node.kind() {
+                    panels.extend(group.iter().copied());
+                }
+            });
+        }
+        panels
+            .into_iter()
+            .filter_map(|panel| {
+                let view = area.read(cx).panel(panel).cloned()?;
+                if view.panel_name(cx) == crate::dock::tabs::KEEP_ALIVE_NAME {
+                    return None;
+                }
+                Some(OpenTab {
+                    label: registry.chrome(&view, window, cx).label,
+                    in_front: active == Some(panel),
+                    unsaved: !registry.can_close(&view, cx),
+                    panel,
+                })
+            })
+            .collect()
+    }
+
+    pub fn close_tab(&mut self, panel: PanelId, window: &mut Window, cx: &mut Context<Self>) {
+        let area = self.dock_area(cx);
+        let Some(view) = area.read(cx).panel(panel).cloned() else {
+            return;
+        };
+        let registry = self.shell.read(cx).tab_registry();
+        let after: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(|_, _| {});
+        crate::dock::tabs::close_asking(registry, view, area, after, window, cx);
+    }
+
     pub fn close_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.dock_area(cx);
         let Some(panel) = self.active_center_panel(cx) else {
@@ -794,6 +840,19 @@ impl TabManager {
         self.activate_dock_panel(panel, window, cx);
     }
 
+    pub fn show_folder_auth(&mut self, path: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_folder_tab(path.clone(), name, window, cx);
+        let page = self
+            .folder_tabs
+            .iter()
+            .find(|meta| meta.view.read(cx).path() == Path::new(&path))
+            .map(|meta| meta.view.clone());
+        if let Some(page) = page {
+            page.update(cx, |page, cx| page.reload(window, cx));
+        }
+        self.refresh_inherited(cx);
+    }
+
     fn refresh_inherited(&mut self, cx: &mut Context<Self>) {
         for meta in &self.folder_tabs {
             meta.view.update(cx, |page, cx| page.refresh_inherited(cx));
@@ -912,6 +971,13 @@ impl TabManager {
         self.cookies_panel = Some(panel);
         self.nav_push(panel);
         self.activate_dock_panel(panel, window, cx);
+    }
+
+    pub fn env_tab(&self, name: &str, cx: &App) -> Option<Entity<EnvPlayground>> {
+        self.env_tabs
+            .iter()
+            .find(|meta| self.panel_alive(meta.panel, cx) && meta.view.read(cx).name(cx) == name)
+            .map(|meta| meta.view.clone())
     }
 
     pub fn close_env_tab_by_name(

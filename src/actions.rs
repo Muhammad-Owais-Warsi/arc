@@ -41,6 +41,10 @@ pub mod arc {
     #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
     #[action(namespace = arc)]
     pub struct SwitchWorkspace(pub String);
+
+    #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
+    #[action(namespace = arc)]
+    pub struct NewWorkspace(pub String);
 }
 
 pub mod agent {

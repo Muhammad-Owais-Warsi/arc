@@ -8,6 +8,9 @@ mod auth {
 
 #[path = "../src/agent/history.rs"]
 mod history;
+#[path = "../src/agent/tool_inputs.rs"]
+#[allow(dead_code)]
+mod tool_inputs;
 #[path = "../src/agent/tools.rs"]
 #[allow(dead_code)]
 mod tools;

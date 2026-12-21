@@ -16,6 +16,9 @@ mod message;
 mod mention;
 #[path = "../src/agent/thread.rs"]
 mod thread;
+#[path = "../src/agent/tool_inputs.rs"]
+#[allow(dead_code)]
+mod tool_inputs;
 #[path = "../src/agent/tools.rs"]
 mod tools;
 

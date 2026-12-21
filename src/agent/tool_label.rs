@@ -18,16 +18,21 @@ pub enum ToolKind {
 
 fn kind_of(name: &str) -> ToolKind {
     match name {
-        "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies" => {
-            ToolKind::Look
+        "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies"
+        | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" => ToolKind::Look,
+        "open_request" | "new_tab" | "close_tab" | "reopen_closed_tab" => ToolKind::Open,
+        "create_request" | "create_folder" | "import_postman" | "create_environment"
+        | "create_workspace" => ToolKind::Create,
+        "save_request" | "save_stress_report" | "save_response" => ToolKind::Save,
+        "delete_request" | "delete_folder" | "delete_cookies" | "delete_environment" => {
+            ToolKind::Delete
         }
-        "open_request" | "new_tab" => ToolKind::Open,
-        "create_request" | "create_folder" | "import_postman" => ToolKind::Create,
-        "save_request" => ToolKind::Save,
-        "delete_request" | "delete_folder" | "delete_cookies" => ToolKind::Delete,
-        "edit_request" | "move_item" | "rename_item" => ToolKind::Edit,
-        "send_request" | "run_stress_test" => ToolKind::Send,
-        "switch_environment" | "change_layout" | "change_settings" => ToolKind::Switch,
+        "edit_request" | "move_item" | "rename_item" | "set_variables" | "rename_environment"
+        | "folder_auth" => ToolKind::Edit,
+        "send_request" | "run_stress_test" | "stop_stress_test" | "cancel_request" => ToolKind::Send,
+        "switch_environment" | "change_layout" | "change_settings" | "switch_workspace" => {
+            ToolKind::Switch
+        }
         "install_agent" => ToolKind::Install,
         _ => ToolKind::Other,
     }
@@ -50,6 +55,23 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "delete_cookies" => "Delete cookies".to_string(),
         "create_folder" => "Create folder".to_string(),
         "import_postman" => "Import".to_string(),
+        "save_stress_report" => "Save stress test report".to_string(),
+        "stop_stress_test" => "Stop stress test".to_string(),
+        "save_response" => "Save response".to_string(),
+        "cancel_request" => "Cancel".to_string(),
+        "get_code" => "Read code for".to_string(),
+        "list_environments" => "Look through environments".to_string(),
+        "create_environment" => "Create environment".to_string(),
+        "rename_environment" => "Rename environment".to_string(),
+        "delete_environment" => "Delete environment".to_string(),
+        "set_variables" => "Change variables".to_string(),
+        "list_workspaces" => "Look through workspaces".to_string(),
+        "switch_workspace" => "Open workspace".to_string(),
+        "create_workspace" => "Create workspace".to_string(),
+        "folder_auth" => "Folder auth".to_string(),
+        "list_tabs" => "Look through tabs".to_string(),
+        "close_tab" => "Close tab".to_string(),
+        "reopen_closed_tab" => "Reopen closed tab".to_string(),
         "new_tab" => "Open a new tab".to_string(),
         _ if kind == ToolKind::Other => title.to_string(),
         _ => name.split('_').next().map(capitalized).unwrap_or_default(),
@@ -66,6 +88,11 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
             ToolKind::Install => "agent",
             _ if matches!(name, "create_folder" | "delete_folder" | "new_tab") => "",
             _ if name == "import_postman" => "from Postman",
+            _ if matches!(
+                name,
+                "save_stress_report" | "stop_stress_test" | "save_response" | "set_variables"
+                    | "folder_auth" | "close_tab" | "reopen_closed_tab"
+            ) => "",
             _ => "request",
         });
     (kind, format!("{verb} {subject}").trim().to_string())

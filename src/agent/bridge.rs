@@ -157,6 +157,49 @@ async fn run(
             })?;
             targets.import_for_agent(&import.path, cx).await
         }
+        ToolRequest::SaveStressReport(save) => super::output_tools::save_stress_report(panel, save, cx).await,
+        ToolRequest::StopStressTest(target) => on_panel(panel, cx, |panel, _, cx| {
+            super::output_tools::stop_stress_test(panel, target.path.as_deref(), cx)
+        }),
+        ToolRequest::SaveResponse(save) => super::output_tools::save_response(panel, save, cx).await,
+        ToolRequest::CancelRequest(target) => on_panel(panel, cx, |panel, window, cx| {
+            super::output_tools::cancel_request(panel, target.path.as_deref(), window, cx)
+        }),
+        ToolRequest::GetCode(get) => on_panel(panel, cx, |panel, window, cx| {
+            super::output_tools::get_code(panel, get, window, cx)
+        }),
+        ToolRequest::ListEnvironments => super::env_tools::list_environments(),
+        ToolRequest::CreateEnvironment(create) => on_panel(panel, cx, |panel, window, cx| {
+            super::env_tools::create_environment(panel, create, window, cx)
+        }),
+        ToolRequest::RenameEnvironment(rename) => on_panel(panel, cx, |panel, window, cx| {
+            super::env_tools::rename_environment(panel, rename, window, cx)
+        }),
+        ToolRequest::DeleteEnvironment(target) => {
+            super::env_tools::delete_environment(panel, target.name, cx).await
+        }
+        ToolRequest::SetVariables(set) => on_panel(panel, cx, |panel, window, cx| {
+            super::env_tools::set_variables(panel, set, window, cx)
+        }),
+        ToolRequest::ListWorkspaces => super::workspace_tools::list_workspaces(),
+        ToolRequest::SwitchWorkspace(name) => on_panel(panel, cx, |_, window, cx| {
+            super::workspace_tools::switch_workspace(name, window, cx)
+        }),
+        ToolRequest::CreateWorkspace(name) => on_panel(panel, cx, |_, window, cx| {
+            super::workspace_tools::create_workspace(name, window, cx)
+        }),
+        ToolRequest::FolderAuth(change) => on_panel(panel, cx, |panel, window, cx| {
+            super::workspace_tools::folder_auth(panel, change, window, cx)
+        }),
+        ToolRequest::ListTabs => on_panel(panel, cx, |panel, window, cx| {
+            super::tab_tools::list_tabs(panel, window, cx)
+        }),
+        ToolRequest::CloseTab(number) => on_panel(panel, cx, |panel, window, cx| {
+            super::tab_tools::close_tab(panel, number, window, cx)
+        }),
+        ToolRequest::ReopenClosedTab => on_panel(panel, cx, |panel, window, cx| {
+            super::tab_tools::reopen_closed_tab(panel, window, cx)
+        }),
         ToolRequest::InstallAgent(install) => {
             agent_installs::install_agent(panel, &install.id, cx).await
         }
@@ -217,6 +260,16 @@ fn apply(
 
 fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<Change>, String> {
     let mut changes = Vec::new();
+    if let Some(curl) = edit.curl.as_deref() {
+        if !CurlRequest::is_curl_command(curl) {
+            return Err("curl must be a command that starts with curl".into());
+        }
+        let parsed = CurlRequest::parse(curl).map_err(|err| format!("Arc couldn't read that curl command: {err}"))?;
+        changes.push(Change {
+            tab: None,
+            content: parsed,
+        });
+    }
     let mut address = serde_json::Map::new();
     if let Some(method) = edit.method {
         address.insert("method".into(), json!(method.as_str()));
@@ -271,7 +324,7 @@ fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<C
     if let Some(auth) = edit.auth {
         changes.push(Change {
             tab: Some(AUTH_TAB),
-            content: json!({"auth": credentials(auth, current)}),
+            content: json!({"auth": credentials(auth, &current.auth)}),
         });
     }
     if let Some(headers) = edit.headers {
@@ -305,8 +358,8 @@ fn rows(edited: Vec<Field>, current: &[KeyValue]) -> Vec<KeyValue> {
         .collect()
 }
 
-fn credentials(auth: AuthEdit, current: &RequestFileContent) -> Credentials {
-    let kept = current.auth.parts();
+pub(super) fn credentials(auth: AuthEdit, current: &Credentials) -> Credentials {
+    let kept = current.parts();
     let mut parts = Parts {
         username: auth.username,
         password: auth.password,
@@ -760,7 +813,7 @@ impl AgentPanel {
             .map_err(|err| refusal(err, &name, "that folder"))
     }
 
-    fn locate_folder(&self, path: Option<&str>, cx: &App) -> Result<usize, String> {
+    pub(super) fn locate_folder(&self, path: Option<&str>, cx: &App) -> Result<usize, String> {
         let snapshot = self.file_panel().read(cx).snapshot();
         match path.map(|path| path.trim_matches('/')) {
             None | Some("") => snapshot.root_id,

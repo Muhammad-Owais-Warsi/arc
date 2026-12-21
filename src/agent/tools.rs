@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 use crate::auth::{Placement, Scheme};
 
+pub use super::tool_inputs::*;
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
@@ -102,6 +104,8 @@ pub struct EditRequest {
     pub auth: Option<AuthEdit>,
     pub body: Option<BodyEdit>,
     pub settings: Option<SettingsEdit>,
+    #[schemars(description = "A curl command to turn into this request, as if the user pasted it. Applied before the other fields")]
+    pub curl: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
@@ -228,6 +232,8 @@ pub struct ChangeSettings {
     pub code_font_size: Option<f32>,
     #[schemars(description = "Save a request when its tab is closed")]
     pub save_on_close: Option<bool>,
+    #[schemars(description = "Light or dark look of the current theme, or follow the system")]
+    pub appearance: Option<AppearanceChoice>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
@@ -361,6 +367,23 @@ pub enum ToolRequest {
     ListAgents,
     InstallAgent(InstallAgent),
     ImportPostman(ImportPostman),
+    SaveStressReport(SaveStressReport),
+    StopStressTest(Target),
+    SaveResponse(SaveResponse),
+    CancelRequest(Target),
+    GetCode(GetCode),
+    ListEnvironments,
+    CreateEnvironment(CreateEnvironment),
+    RenameEnvironment(RenameEnvironment),
+    DeleteEnvironment(EnvironmentName),
+    SetVariables(SetVariables),
+    ListWorkspaces,
+    SwitchWorkspace(WorkspaceName),
+    CreateWorkspace(WorkspaceName),
+    FolderAuth(FolderAuth),
+    ListTabs,
+    CloseTab(TabNumber),
+    ReopenClosedTab,
 }
 
 const INSTRUCTIONS_OPENING: &str = "You are working inside Arc, a desktop API client";
@@ -394,13 +417,35 @@ const NAMES: &[&str] = &[
     "list_agents",
     "install_agent",
     "import_postman",
+    "save_stress_report",
+    "stop_stress_test",
+    "save_response",
+    "cancel_request",
+    "get_code",
+    "list_environments",
+    "create_environment",
+    "rename_environment",
+    "delete_environment",
+    "set_variables",
+    "list_workspaces",
+    "switch_workspace",
+    "create_workspace",
+    "folder_auth",
+    "list_tabs",
+    "close_tab",
+    "reopen_closed_tab",
 ];
 
 pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client, and the user is \
 watching its window. Use the arc tools for everything: they act on the real tabs the user sees. \
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
-file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman, never a script. Do not use a terminal, files or web tools from outside Arc, except to look \
+file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman, never a script. Environments and their variables are changed with list_environments, \
+set_variables and the other environment tools; folder and workspace auth with folder_auth. Save stress test \
+reports and response bodies with save_stress_report and save_response: pass file only when the user named a \
+place, otherwise Arc asks them. Use get_code for a curl command or code, and edit_request with curl to turn a \
+curl command into a request. list_tabs, close_tab and reopen_closed_tab manage tabs; list_workspaces, \
+switch_workspace and create_workspace manage workspaces. Do not use a terminal, files or web tools from outside Arc, except to look \
 inside something the user attached. Edits stay unsaved until the user saves them or asks you to. \
 Never invent secrets: refer to variables such as {{token}} by name. Values shown as \
 <hidden by Arc> are secrets; send them back unchanged to keep them. In a message, @Folder/Name \
@@ -449,6 +494,23 @@ pub fn definitions() -> Value {
         tool::<DeleteCookies>("delete_cookies", "Delete kept cookies: one by domain and name, every cookie of a domain, or all of them. Only when the user asked for it", false),
         tool::<ListAgents>("list_agents", "List the coding agents Arc can install and which ones are installed", true),
         tool::<ImportPostman>("import_postman", "Import a Postman collection into the workspace as a folder of requests, or a Postman environment as an environment. Reports what could not be imported, such as scripts", false),
+        tool::<SaveStressReport>("save_stress_report", "Save the results of a finished stress test as an HTML report, JSON or CSV, or read a short summary. Without a file Arc asks the user where to save it", false),
+        tool::<Target>("stop_stress_test", "Stop a stress test that is running. The results so far are kept", false),
+        tool::<SaveResponse>("save_response", "Save the latest response body of a request to a file. Without a file Arc asks the user where to save it", false),
+        tool::<Target>("cancel_request", "Stop waiting for a request that is being sent, or stop a live stream", false),
+        tool::<GetCode>("get_code", "Read a request as a curl command or as code in another language. Secret values are hidden", true),
+        tool::<Nothing>("list_environments", "List the environments, which one is active, and their variables. Secret values are hidden", true),
+        tool::<CreateEnvironment>("create_environment", "Create an environment, empty or as a copy of another", false),
+        tool::<RenameEnvironment>("rename_environment", "Rename an environment", false),
+        tool::<EnvironmentName>("delete_environment", "Delete an environment and its variables. Only when the user asked for it; Arc asks them to confirm", false),
+        tool::<SetVariables>("set_variables", "Add, change, turn on or off, or remove variables of an environment. Saved right away", false),
+        tool::<Nothing>("list_workspaces", "List the workspaces and which one is open", true),
+        tool::<WorkspaceName>("switch_workspace", "Open another workspace. Arc asks the user about unsaved changes first", false),
+        tool::<WorkspaceName>("create_workspace", "Create a workspace and open it. Arc asks the user about unsaved changes first", false),
+        tool::<FolderAuth>("folder_auth", "Read or change the auth a folder, or the whole workspace, gives the requests inside that inherit it", false),
+        tool::<Nothing>("list_tabs", "List the open tabs, which one is in front, and which have unsaved changes", true),
+        tool::<TabNumber>("close_tab", "Close a tab. If it has unsaved changes Arc asks the user whether to save", false),
+        tool::<Nothing>("reopen_closed_tab", "Reopen the request tab that was closed last", false),
         tool::<InstallAgent>("install_agent", "Install a coding agent in Arc. Only when the user asked for it; Arc asks them to confirm", false),
     ])
 }
@@ -494,6 +556,23 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "list_agents" => read::<ListAgents>(arguments).map(|_| ToolRequest::ListAgents),
         "install_agent" => read(arguments).map(ToolRequest::InstallAgent),
         "import_postman" => read(arguments).map(ToolRequest::ImportPostman),
+        "save_stress_report" => read(arguments).map(ToolRequest::SaveStressReport),
+        "stop_stress_test" => read(arguments).map(ToolRequest::StopStressTest),
+        "save_response" => read(arguments).map(ToolRequest::SaveResponse),
+        "cancel_request" => read(arguments).map(ToolRequest::CancelRequest),
+        "get_code" => read(arguments).map(ToolRequest::GetCode),
+        "list_environments" => read::<Nothing>(arguments).map(|_| ToolRequest::ListEnvironments),
+        "create_environment" => read(arguments).map(ToolRequest::CreateEnvironment),
+        "rename_environment" => read(arguments).map(ToolRequest::RenameEnvironment),
+        "delete_environment" => read(arguments).map(ToolRequest::DeleteEnvironment),
+        "set_variables" => read(arguments).map(ToolRequest::SetVariables),
+        "list_workspaces" => read::<Nothing>(arguments).map(|_| ToolRequest::ListWorkspaces),
+        "switch_workspace" => read(arguments).map(ToolRequest::SwitchWorkspace),
+        "create_workspace" => read(arguments).map(ToolRequest::CreateWorkspace),
+        "folder_auth" => read(arguments).map(ToolRequest::FolderAuth),
+        "list_tabs" => read::<Nothing>(arguments).map(|_| ToolRequest::ListTabs),
+        "close_tab" => read(arguments).map(ToolRequest::CloseTab),
+        "reopen_closed_tab" => read::<Nothing>(arguments).map(|_| ToolRequest::ReopenClosedTab),
         _ => Err(format!("Arc has no tool called {name}")),
     }
 }

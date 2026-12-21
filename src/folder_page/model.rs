@@ -52,6 +52,14 @@ impl FolderPage {
         &self.path
     }
 
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = fs::folder::read(&self.path);
+        self.auth.update(cx, |auth, cx| {
+            auth.load_from_json(&json!({ "auth": saved.auth }), window, cx)
+        });
+        self.refresh_inherited(cx);
+    }
+
     pub fn follow_move(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let Ok(rest) = self.path.strip_prefix(from) else {
             return;

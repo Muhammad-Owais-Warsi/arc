@@ -35,6 +35,7 @@ mod agent {
     pub mod login;
     pub mod registry;
     pub mod thread_index;
+    pub mod tool_inputs;
     pub mod tools;
     pub mod wire;
 }

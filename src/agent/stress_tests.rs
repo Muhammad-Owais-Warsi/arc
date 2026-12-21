@@ -125,7 +125,7 @@ impl AgentPanel {
         Ok(test)
     }
 
-    fn find_stress_test(
+    pub(super) fn find_stress_test(
         &self,
         path: Option<&str>,
         cx: &App,

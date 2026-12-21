@@ -14,6 +14,9 @@ mod connection;
 mod tool_label;
 #[path = "../src/agent/tool_server.rs"]
 mod tool_server;
+#[path = "../src/agent/tool_inputs.rs"]
+#[allow(dead_code)]
+mod tool_inputs;
 #[path = "../src/agent/tools.rs"]
 mod tools;
 #[path = "../src/agent/wire.rs"]
@@ -202,4 +205,65 @@ fn cookie_tools_need_a_clear_target() {
         Ok(ToolRequest::DeleteCookies(delete)) if !delete.all
     ));
     assert!(parse("delete_cookies", json!({"value": "x"})).is_err());
+}
+
+#[test]
+fn agents_can_reach_everything_the_user_can() {
+    let names: Vec<String> = definitions()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_string())
+        .collect();
+    for wanted in [
+        "save_stress_report", "stop_stress_test", "save_response", "cancel_request", "get_code",
+        "list_environments", "create_environment", "rename_environment", "delete_environment",
+        "set_variables", "list_workspaces", "switch_workspace", "create_workspace", "folder_auth",
+        "list_tabs", "close_tab", "reopen_closed_tab",
+    ] {
+        assert!(names.iter().any(|name| name == wanted), "{wanted}");
+    }
+}
+
+#[test]
+fn saving_names_a_format_and_only_optionally_a_file() {
+    assert!(matches!(
+        parse("save_stress_report", json!({"format": "html"})),
+        Ok(ToolRequest::SaveStressReport(save)) if save.file.is_none()
+    ));
+    assert!(parse("save_stress_report", json!({"format": "pdf"})).is_err());
+    assert!(matches!(
+        parse("save_response", json!({"file": "C:/out/body.json"})),
+        Ok(ToolRequest::SaveResponse(save)) if save.file.as_deref() == Some("C:/out/body.json")
+    ));
+    assert!(matches!(parse("get_code", json!({"language": "python"})), Ok(ToolRequest::GetCode(_))));
+    assert!(parse("get_code", json!({"language": "cobol"})).is_err());
+}
+
+#[test]
+fn variables_are_set_and_removed_by_name() {
+    assert!(matches!(
+        parse("set_variables", json!({"set": [{"key": "base_url", "value": "http://localhost"}], "remove": ["old"]})),
+        Ok(ToolRequest::SetVariables(set)) if set.set[0].enabled.is_none() && set.remove == ["old"]
+    ));
+    assert!(parse("set_variables", json!({"variables": []})).is_err());
+    assert!(matches!(
+        parse("edit_request", json!({"curl": "curl https://example.test"})),
+        Ok(ToolRequest::EditRequest(edit)) if edit.curl.is_some()
+    ));
+    assert!(matches!(
+        parse("change_settings", json!({"appearance": "dark"})),
+        Ok(ToolRequest::ChangeSettings(change)) if change.appearance.is_some()
+    ));
+}
+
+#[test]
+fn new_tool_labels_read_like_sentences() {
+    let label = |title: &str, input: Value| describe(title, Some(&input)).1;
+    assert_eq!(label("arc_save_stress_report", json!({"format": "html"})), "Save stress test report");
+    assert_eq!(label("arc_set_variables", json!({})), "Change variables");
+    assert_eq!(label("arc_create_environment", json!({"name": "Staging"})), "Create environment Staging");
+    assert_eq!(label("arc_switch_workspace", json!({"name": "Demo"})), "Open workspace Demo");
+    assert_eq!(label("arc_close_tab", json!({"tab": 2})), "Close tab");
+    assert_eq!(label("arc_get_code", json!({"path": "Users/List"})), "Read code for Users/List");
 }

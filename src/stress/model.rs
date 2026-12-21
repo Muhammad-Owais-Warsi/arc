@@ -319,9 +319,9 @@ impl StressTesting {
         matches!(self.progress, Progress::Finished | Progress::Stopped)
     }
 
-    pub(super) fn export(&self, format: Format, cx: &mut Context<Self>) {
+    pub fn export_text(&self, format: Format, cx: &App) -> Option<String> {
         if !self.can_export() {
-            return;
+            return None;
         }
         let content = self.request(cx);
         let hide = crate::agent::secret_hider(&content);
@@ -351,7 +351,17 @@ impl StressTesting {
             report: &report,
             samples: &samples,
         };
-        let text = run.render(format, &look(&content.method, cx));
+        Some(run.render(format, &look(&content.method, cx)))
+    }
+
+    pub fn export_name(&self, format: Format) -> String {
+        format!("{}-stress-test.{}", file_stem(&self.tab_name), format.extension())
+    }
+
+    pub(super) fn export(&self, format: Format, cx: &mut Context<Self>) {
+        let Some(text) = self.export_text(format, cx) else {
+            return;
+        };
         if format == Format::Summary {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
             crate::toast::root::ToastRoot::show(
@@ -361,7 +371,7 @@ impl StressTesting {
             );
             return;
         }
-        let name = format!("{}-stress-test.{}", file_stem(&self.tab_name), format.extension());
+        let name = self.export_name(format);
         cx.spawn(async move |_, cx| {
             let Some(handle) = rfd::AsyncFileDialog::new()
                 .set_file_name(&name)

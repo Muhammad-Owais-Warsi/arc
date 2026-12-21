@@ -92,17 +92,20 @@ impl ResponsePanel {
         Some(crate::http::response::hex_dump(raw, HEX_LIMIT).into())
     }
 
-    pub fn save_body(&self, cx: &mut Context<Self>) {
-        let Some(data) = self.data.as_ref() else {
-            return;
-        };
-        let Some(raw) = data.body.raw.clone() else {
-            return;
-        };
+    pub fn body_file(&self) -> Option<(String, Vec<u8>)> {
+        let data = self.data.as_ref()?;
+        let raw = data.body.raw.as_ref()?;
         let name = format!(
             "response.{}",
             crate::http::response::extension_for(&data.body.content_type)
         );
+        Some((name, raw.to_vec()))
+    }
+
+    pub fn save_body(&self, cx: &mut Context<Self>) {
+        let Some((name, raw)) = self.body_file() else {
+            return;
+        };
         cx.spawn(async move |_, cx| {
             let Some(handle) = rfd::AsyncFileDialog::new()
                 .set_file_name(&name)
@@ -114,7 +117,7 @@ impl ResponsePanel {
             let path = handle.path().to_path_buf();
             let written = cx
                 .background_executor()
-                .spawn(async move { std::fs::write(&path, raw.as_ref()) })
+                .spawn(async move { std::fs::write(&path, raw) })
                 .await;
             let _ = cx.update(|cx| match written {
                 Ok(()) => crate::toast::root::ToastRoot::show(

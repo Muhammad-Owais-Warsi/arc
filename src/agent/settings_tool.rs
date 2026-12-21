@@ -3,9 +3,10 @@ use gpui_kit::*;
 use serde_json::json;
 
 use super::bridge::Reply;
-use super::tools::ChangeSettings;
+use super::tools::{AppearanceChoice, ChangeSettings};
 use crate::settings::AppSettings;
 use crate::theme::{apply_theme, get_themes};
+use crate::theme_choice::{Appearance, Family};
 
 const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=72.0;
 
@@ -18,6 +19,17 @@ pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &
 
     if let Some(theme) = change.theme.as_deref() {
         apply_theme(theme, cx);
+    }
+    if let Some(choice) = change.appearance {
+        let family = Family::current(cx).ok_or(
+            "This theme has no light and dark pair. Pick a theme with the look you want instead",
+        )?;
+        let appearance = match choice {
+            AppearanceChoice::Light => Appearance::Light,
+            AppearanceChoice::Dark => Appearance::Dark,
+            AppearanceChoice::System => Appearance::System,
+        };
+        crate::theme_choice::choose(family, appearance, cx);
     }
     let settings = AppSettings::global_mut(cx);
     if let Some(family) = change.interface_font.clone() {
@@ -50,6 +62,7 @@ pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &
     let settings = AppSettings::global(cx);
     Ok(json!({
         "theme": settings.theme.name,
+        "appearance": Appearance::current(cx).label(),
         "interface_font": settings.font.family,
         "interface_font_size": settings.font.size,
         "code_font": settings.font.buffer_family,
