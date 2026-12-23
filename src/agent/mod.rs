@@ -9,6 +9,7 @@ mod catalog;
 mod composing;
 mod connection;
 mod cookie_tools;
+mod keymap_tools;
 mod env_tools;
 mod git_tools;
 mod output_tools;

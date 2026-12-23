@@ -145,6 +145,10 @@ async fn run(
         ToolRequest::ChangeSettings(change) => on_panel(panel, cx, |_, window, cx| {
             super::settings_tool::change_settings(change, window, cx)
         }),
+        ToolRequest::ListKeybindings(list) => {
+            on_panel(panel, cx, |_, _, cx| super::keymap_tools::list_keybindings(list, cx))
+        }
+        ToolRequest::ChangeKeybinding(change) => super::keymap_tools::change_keybinding(panel, change, cx).await,
         ToolRequest::ListCookies(list) => super::cookie_tools::list_cookies(list),
         ToolRequest::DeleteCookies(delete) => super::cookie_tools::delete_cookies(delete),
         ToolRequest::ListAgents => agent_installs::list_agents(panel, cx).await,

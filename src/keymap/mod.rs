@@ -1,3 +1,4 @@
+pub mod agent_change;
 pub mod dialog;
 pub mod edit;
 pub mod editor;

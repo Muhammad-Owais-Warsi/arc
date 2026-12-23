@@ -221,6 +221,7 @@ fn agents_can_reach_everything_the_user_can() {
         "set_variables", "list_workspaces", "switch_workspace", "create_workspace", "folder_auth",
         "list_tabs", "close_tab", "reopen_closed_tab", "git_status", "git_diff", "git_stage",
         "git_unstage", "git_commit", "git_branch", "git_fetch", "git_pull", "git_push",
+        "list_keybindings", "change_keybinding",
     ] {
         assert!(names.iter().any(|name| name == wanted), "{wanted}");
     }
@@ -286,4 +287,21 @@ fn git_tools_take_what_the_panel_takes() {
     assert!(matches!(parse("git_branch", json!({"name": "x", "create": true})), Ok(ToolRequest::GitBranch(_))));
     assert!(matches!(parse("git_push", json!({})), Ok(ToolRequest::GitPush(push)) if push.force.is_none()));
     assert!(parse("git_push", json!({"remote": "evil"})).is_err());
+}
+
+#[test]
+fn keybinding_tools_name_the_action_and_keys() {
+    assert!(matches!(
+        parse("list_keybindings", json!({"search": "theme"})),
+        Ok(ToolRequest::ListKeybindings(list)) if list.search.as_deref() == Some("theme")
+    ));
+    assert!(matches!(
+        parse("change_keybinding", json!({"action": "arc::ThemeChange", "keys": "ctrl-k ctrl-e", "old_keys": "ctrl-k ctrl-t"})),
+        Ok(ToolRequest::ChangeKeybinding(change)) if change.old_keys.as_deref() == Some("ctrl-k ctrl-t")
+    ));
+    assert!(parse("change_keybinding", json!({"keys": "ctrl-k ctrl-e"})).is_err());
+    assert!(parse("change_keybinding", json!({"action": "arc::ThemeChange", "key": "ctrl-e"})).is_err());
+    let label = |title: &str| describe(title, Some(&json!({}))).1;
+    assert_eq!(label("arc_list_keybindings"), "Look through key bindings");
+    assert_eq!(label("arc_change_keybinding"), "Change key binding");
 }

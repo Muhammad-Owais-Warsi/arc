@@ -11,7 +11,7 @@ use gpui_kit::*;
 use super::edit::{Binding, Change, apply, same_binding};
 use super::recorder::{KeystrokeRecorder, Purpose, RecorderEvent};
 use super::rows::{Row, Source, State, chord_text, matches_keys, matches_name};
-use super::dialog::binding_of;
+use super::agent_change::binding_of;
 use super::{dialog, read_user_keymap, table, write_user_keymap};
 use crate::actions::arc::OpenKeymapFile;
 use crate::actions::keymap_editor::{

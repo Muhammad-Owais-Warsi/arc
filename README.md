@@ -35,10 +35,6 @@ cargo run --release
 
 On Linux, install the system libraries listed in the [build workflow](.github/workflows/builds.yml) first.
 
-### Importing from Postman
-
-Use **Import From → Postman** in the Arc menu, or drop the exported files onto the file panel. [docs/postman-import.md](docs/postman-import.md) lists what comes over and what isn't supported yet.
-
 ### Video
 
 Made by [Mohd Anas](https://x.com/mdanassaif).

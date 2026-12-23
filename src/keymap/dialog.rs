@@ -5,6 +5,7 @@ use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::agent_change::binding_of;
 use super::edit::{Binding, Change, apply, same_binding};
 use super::recorder::{KeystrokeRecorder, MODIFIER_KEYS, Purpose, RecorderEvent};
 use super::rows::{Row, Source};
@@ -251,15 +252,6 @@ fn catch_stray_shortcuts(cx: &mut Context<KeybindingDialog>) -> Subscription {
         keys.update(cx, |keys, cx| keys.record_from(stroke, window, cx));
         cx.stop_propagation();
     })
-}
-
-pub fn binding_of(row: &Row) -> Binding {
-    Binding {
-        context: row.context.clone(),
-        chord: row.chord.clone().unwrap_or_default(),
-        action: row.action.clone(),
-        args: row.args.as_deref().and_then(|args| serde_json::from_str(args).ok()),
-    }
 }
 
 fn suggest(names: &[String], query: &str) -> Vec<String> {

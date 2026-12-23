@@ -18,7 +18,7 @@ pub enum ToolKind {
 
 fn kind_of(name: &str) -> ToolKind {
     match name {
-        "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies"
+        "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies" | "list_keybindings"
         | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" | "git_status" | "git_diff" => {
             ToolKind::Look
         }
@@ -33,7 +33,7 @@ fn kind_of(name: &str) -> ToolKind {
             ToolKind::Delete
         }
         "edit_request" | "move_item" | "rename_item" | "set_variables" | "rename_environment"
-        | "folder_auth" => ToolKind::Edit,
+        | "folder_auth" | "change_keybinding" => ToolKind::Edit,
         "send_request" | "run_stress_test" | "stop_stress_test" | "cancel_request" => ToolKind::Send,
         "switch_environment" | "change_layout" | "change_settings" | "switch_workspace" => {
             ToolKind::Switch
@@ -57,6 +57,8 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "change_layout" => "Change layout".to_string(),
         "change_settings" => "Change settings".to_string(),
         "list_cookies" => "Look through cookies".to_string(),
+        "list_keybindings" => "Look through key bindings".to_string(),
+        "change_keybinding" => "Change key binding".to_string(),
         "delete_cookies" => "Delete cookies".to_string(),
         "create_folder" => "Create folder".to_string(),
         "import_postman" | "import_openapi" => "Import".to_string(),
@@ -107,7 +109,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
                 name,
                 "save_stress_report" | "stop_stress_test" | "save_response" | "set_variables"
                     | "folder_auth" | "close_tab" | "reopen_closed_tab" | "git_stage" | "git_unstage"
-                    | "git_commit" | "git_fetch" | "git_pull" | "git_push"
+                    | "git_commit" | "git_fetch" | "git_pull" | "git_push" | "change_keybinding"
             ) => "",
             _ => "request",
         });
