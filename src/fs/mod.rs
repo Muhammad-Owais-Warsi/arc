@@ -5,6 +5,7 @@ pub mod file_name;
 pub mod first_run;
 pub mod folder;
 pub mod folders;
+pub mod format;
 pub mod request;
 pub mod settings;
 pub mod var_suggest;

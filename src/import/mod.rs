@@ -13,8 +13,24 @@ use crate::fs;
 
 const NOT_OPENAPI_YAML: &str = "This YAML file isn't an OpenAPI or Swagger file.";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Postman,
+    OpenApi,
+}
+
+impl Format {
+    pub fn limits(self) -> &'static str {
+        match self {
+            Format::Postman => "https://muhammad-owais-warsi.github.io/arc/docs/postman.html#not-supported-yet",
+            Format::OpenApi => "https://muhammad-owais-warsi.github.io/arc/docs/openapi.html#not-supported-yet",
+        }
+    }
+}
+
 pub enum Outcome {
     Collection {
+        format: Format,
         written: Written,
         environment: Option<String>,
     },
@@ -39,9 +55,11 @@ pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
     if yaml && !parsed.as_ref().is_ok_and(openapi::is_openapi) {
         return Err(parsed.err().unwrap_or_else(|| NOT_OPENAPI_YAML.into()));
     }
-    let imported = match parsed {
-        Ok(spec) if openapi::is_openapi(&spec) => Imported::Collection(openapi::parse(&spec)?),
-        _ => postman::parse(text)?,
+    let (imported, format) = match parsed {
+        Ok(spec) if openapi::is_openapi(&spec) => {
+            (Imported::Collection(openapi::parse(&spec)?), Format::OpenApi)
+        }
+        _ => (postman::parse(text)?, Format::Postman),
     };
     match imported {
         Imported::Collection(collection) => {
@@ -51,6 +69,7 @@ pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
                 .then(|| add_environment(&collection.name, collection.variables))
                 .transpose()?;
             Ok(Outcome::Collection {
+                format,
                 written,
                 environment,
             })
@@ -85,6 +104,7 @@ impl Outcome {
             Outcome::Collection {
                 written,
                 environment,
+                ..
             } => {
                 let mut summary = counts(written);
                 if let Some(environment) = environment {
@@ -101,8 +121,11 @@ impl Outcome {
         }
     }
 
-    pub fn left_anything_out(&self) -> bool {
-        matches!(self, Outcome::Collection { written, .. } if !written.notes.is_empty())
+    pub fn left_out_of(&self) -> Option<Format> {
+        match self {
+            Outcome::Collection { format, written, .. } if !written.notes.is_empty() => Some(*format),
+            _ => None,
+        }
     }
 
     pub fn for_agent(&self) -> String {
@@ -111,6 +134,7 @@ impl Outcome {
             Outcome::Collection {
                 written,
                 environment,
+                ..
             } => {
                 report["folder"] = folder_name(written).into();
                 report["requests"] = written.requests.into();

@@ -10,7 +10,6 @@ use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::prompt::{Choice, Link, notice, prompt};
 
 const NO_WORKSPACE: &str = "Open a workspace first, then import into it.";
-const LIMITS: &str = "https://github.com/Muhammad-Owais-Warsi/arc/blob/master/docs/postman-import.md#not-supported-yet";
 
 #[derive(Clone, Copy)]
 pub enum Source {
@@ -142,7 +141,7 @@ fn run(path: PathBuf, workspace: &Path) -> Finished {
 fn show(results: Vec<(PathBuf, Result<Outcome, String>)>, window: &mut Window, cx: &mut App) {
     let left_out = results
         .iter()
-        .any(|(_, result)| result.as_ref().is_ok_and(Outcome::left_anything_out));
+        .find_map(|(_, result)| result.as_ref().ok().and_then(Outcome::left_out_of));
     let (title, detail) = match results.as_slice() {
         [] => return,
         [(_, Ok(outcome))] => (outcome.title(), outcome.detail()),
@@ -159,7 +158,7 @@ fn show(results: Vec<(PathBuf, Result<Outcome, String>)>, window: &mut Window, c
             (format!("Imported {done} of {} files", many.len()), lines.join("\n"))
         }
     };
-    let link = left_out.then(|| Link::new("What isn't supported yet", LIMITS));
+    let link = left_out.map(|format| Link::new("What isn't supported yet", format.limits()));
     notice(window, cx, title, detail, link);
 }
 

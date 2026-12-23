@@ -1,6 +1,6 @@
 use std::{
     fs::{OpenOptions, create_dir, read_to_string, remove_dir_all, remove_file},
-    io::{self},
+    io::{self, Write},
     path::Path,
     time::Duration,
 };
@@ -8,7 +8,7 @@ use std::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::atomic;
+use super::{atomic, format};
 use crate::auth::Credentials;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
@@ -129,7 +129,8 @@ pub fn read(path: &Path) -> io::Result<serde_json::Value> {
     if content.trim().is_empty() {
         return Ok(serde_json::json!({}));
     }
-    Ok(serde_json::from_str(&content)?)
+    let value = serde_json::from_str(&content)?;
+    Ok(format::upgrade(value, format::UPGRADES))
 }
 
 #[derive(Deserialize)]
@@ -148,8 +149,13 @@ pub fn read_method(path: &Path) -> String {
 }
 
 pub fn write(path: &Path, content: &RequestFileContent) -> io::Result<()> {
-    let content = serde_json::to_vec_pretty(content).map_err(io::Error::other)?;
-    atomic::write(path, content)
+    format::guard(path, "request")?;
+    atomic::write(path, encode(content)?)
+}
+
+fn encode(content: &RequestFileContent) -> io::Result<Vec<u8>> {
+    let value = serde_json::to_value(content).map_err(io::Error::other)?;
+    serde_json::to_vec_pretty(&format::stamp(value)).map_err(io::Error::other)
 }
 
 pub fn delete(path: &Path) -> io::Result<()> {
@@ -173,7 +179,7 @@ pub fn rename(old_path: &str, new_path: &str) -> io::Result<String> {
 pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
     let path = format!("{parent_dir}/{name}.json");
 
-    let file = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)?;
@@ -211,7 +217,7 @@ pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
         settings: RequestSettings::default(),
     };
 
-    serde_json::to_writer_pretty(file, &content).map_err(io::Error::other)?;
+    file.write_all(&encode(&content)?)?;
 
     Ok(path)
 }

@@ -28,11 +28,7 @@ struct FontItem {
 
 impl FontItem {
     fn display_name(&self) -> SharedString {
-        match self.family.as_str() {
-            crate::theme::MONO_FONT => "Zed Mono".into(),
-            crate::theme::UI_FONT => "Zed Sans".into(),
-            other => other.into(),
-        }
+        self.family.clone().into()
     }
 }
 

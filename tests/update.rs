@@ -8,6 +8,8 @@ mod update {
     pub mod handover;
     #[path = "../src/update/signature.rs"]
     pub mod signature;
+    #[path = "../src/update/disk_image.rs"]
+    pub mod disk_image;
     #[path = "../src/update/swap.rs"]
     pub mod swap;
     #[path = "../src/update/version.rs"]
@@ -264,4 +266,79 @@ mod signed_updates {
         let bytes = STANDARD.decode(key.trim()).expect("the public key is base64");
         assert_eq!(bytes.len(), 32);
     }
+}
+
+#[test]
+fn a_mac_program_is_installed_as_its_whole_app() {
+    let program = PathBuf::from("/Applications/Arc API Client.app/Contents/MacOS/arc");
+    assert_eq!(swap::bundle_of(&program), Some(PathBuf::from("/Applications/Arc API Client.app")));
+    assert_eq!(swap::installed(&PathBuf::from("/usr/bin/arc")), PathBuf::from("/usr/bin/arc"));
+    assert_eq!(swap::bundle_of(&PathBuf::from("/Apps/Arc/Contents/MacOS/arc")), None);
+    assert_eq!(
+        swap::staged_program(&program),
+        PathBuf::from("/Applications/Arc API Client.app.new/Contents/MacOS/arc")
+    );
+}
+
+fn fake_app(app: &std::path::Path, program: &str, version: &str) {
+    fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+    fs::write(app.join("Contents/MacOS/arc"), program).unwrap();
+    fs::write(app.join("Contents/Info.plist"), version).unwrap();
+}
+
+#[test]
+fn the_whole_app_is_swapped_and_can_be_swapped_back() {
+    let folder = folder("app-swap");
+    let app = folder.join("Arc API Client.app");
+    let program = app.join("Contents/MacOS/arc");
+    fake_app(&app, "old", "0.1.0");
+    fake_app(&swap::staged(&program), "new", "0.2.0");
+    swap::replace(&program).unwrap();
+    assert_eq!(fs::read_to_string(&program).unwrap(), "new");
+    assert_eq!(fs::read_to_string(app.join("Contents/Info.plist")).unwrap(), "0.2.0");
+    assert!(!swap::staged(&program).exists());
+    swap::undo(&program).unwrap();
+    assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+    assert_eq!(fs::read_to_string(app.join("Contents/Info.plist")).unwrap(), "0.1.0");
+    assert!(!swap::was_replaced(&program));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_app_without_a_program_inside_is_not_swapped_in() {
+    let folder = folder("empty-app");
+    let app = folder.join("Arc API Client.app");
+    let program = app.join("Contents/MacOS/arc");
+    fake_app(&app, "old", "0.1.0");
+    fs::create_dir_all(swap::staged(&program).join("Contents")).unwrap();
+    assert!(swap::replace(&program).is_err());
+    assert_eq!(fs::read_to_string(&program).unwrap(), "old");
+    swap::clear_staged(&program).unwrap();
+    assert!(!swap::staged(&program).exists());
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_app_is_replaced_from_a_real_disk_image() {
+    let Ok(image) = std::env::var("ARC_TEST_DISK_IMAGE") else {
+        return;
+    };
+    let version = std::env::var("ARC_TEST_VERSION").unwrap();
+    let folder = folder("disk-image");
+    let app = folder.join("Arc API Client.app");
+    let program = app.join("Contents/MacOS/arc");
+    fake_app(&app, "old", "0.0.0");
+    let staged = swap::stage(&program, std::path::Path::new(&image)).unwrap();
+    assert!(handover::check_run(&staged));
+    swap::replace(&program).unwrap();
+    let plist = fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
+    assert!(plist.contains(&format!("<string>{version}</string>")));
+    let verified = std::process::Command::new("codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(&app)
+        .status()
+        .unwrap();
+    assert!(verified.success());
+    fs::remove_dir_all(folder).unwrap();
 }

@@ -477,6 +477,15 @@ impl TabManager {
         cx: &mut Context<Self>,
     ) -> std::io::Result<()> {
         let request = fs::request::read(Path::new(&path))?;
+        if fs::format::is_newer(&request) {
+            let version = fs::format::version_of(&request);
+            ToastRoot::show_detail(
+                cx,
+                ToastVariant::Info,
+                "Made by a newer Arc".into(),
+                fs::format::too_new("request", version).into(),
+            );
+        }
         let shown = self.active_center_panel(cx);
 
         let playground = cx.new(|cx| RequestPlayground::new(window, cx));

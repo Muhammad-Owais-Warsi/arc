@@ -18,6 +18,11 @@ use crate::toast::{ToastAction, ToastRoot, ToastVariant};
 
 const PUBLIC_FEED: &str =
     "https://github.com/Muhammad-Owais-Warsi/arc/releases/latest/download/updates.json";
+const PACKAGE_SUFFIX: &str = if cfg!(target_os = "macos") {
+    ".dmg"
+} else {
+    std::env::consts::EXE_SUFFIX
+};
 const FEED_BUILT_IN: Option<&str> = option_env!("ARC_FEED");
 const TEST_FEED: &str = "ARC_UPDATE_FEED";
 const PUBLIC_KEY: &str = include_str!("../../assets/update/arc-updates.pub");
@@ -406,8 +411,7 @@ fn updates_folder() -> PathBuf {
 }
 
 fn update_file(version: Version) -> PathBuf {
-    let suffix = std::env::consts::EXE_SUFFIX;
-    updates_folder().join(format!("arc-{version}{suffix}"))
+    updates_folder().join(format!("arc-{version}{PACKAGE_SUFFIX}"))
 }
 
 async fn fetch_update(update: Update, report: watch::Sender<f32>) -> Result<(), String> {

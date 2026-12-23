@@ -92,6 +92,8 @@ jobs:
           codesign --verify --deep "/tmp/arc-disk/Arc API Client.app"
           python3 tools/opens.py "/tmp/arc-disk/Arc API Client.app/Contents/MacOS/arc"
           hdiutil detach /tmp/arc-disk
+      - name: Update a copy of the app from the disk image
+        run: ARC_TEST_DISK_IMAGE="$PWD/dist/Arc-macos.dmg" ARC_TEST_VERSION="$VERSION" cargo test --release --locked --test update --target aarch64-apple-darwin disk_image
       - uses: actions/upload-artifact@v4
         with:
           name: mac

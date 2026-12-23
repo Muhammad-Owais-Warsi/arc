@@ -8,8 +8,8 @@ PROJECT = Path(__file__).resolve().parent.parent
 DOWNLOADS = "https://github.com/Muhammad-Owais-Warsi/arc/releases/download"
 PROGRAMS = {
     "windows-x86_64": "arc-windows-x86_64.exe",
-    "macos-aarch64": "arc-macos-universal",
-    "macos-x86_64": "arc-macos-universal",
+    "macos-aarch64": "Arc-macos.dmg",
+    "macos-x86_64": "Arc-macos.dmg",
     "linux-x86_64": "arc-linux-x86_64",
 }
 HEADINGS = {"new": "New", "better": "Better", "fixed": "Fixed"}

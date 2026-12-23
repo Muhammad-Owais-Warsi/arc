@@ -7,6 +7,7 @@ use std::sync::{OnceLock, RwLock};
 use serde::{Deserialize, Serialize};
 
 use super::atomic;
+use super::format;
 use super::request::KeyValue;
 use crate::env::Environment;
 
@@ -30,7 +31,8 @@ impl Document {
     }
 
     fn parse(content: &str) -> Option<Self> {
-        serde_json::from_str(content).ok()
+        let value = serde_json::from_str(content.trim_start_matches('\u{feff}')).ok()?;
+        serde_json::from_value(format::upgrade(value, format::UPGRADES)).ok()
     }
 
     fn find_or_add(&mut self, name: &str) -> &mut Environment {
@@ -77,13 +79,15 @@ fn write_document(path: &std::path::Path, document: &Document) -> io::Result<()>
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let content = serde_json::to_vec_pretty(document).map_err(io::Error::other)?;
+    let value = serde_json::to_value(document).map_err(io::Error::other)?;
+    let content = serde_json::to_vec_pretty(&format::stamp(value)).map_err(io::Error::other)?;
     atomic::write(path, content)
 }
 
 fn update(change: impl FnOnce(&mut Document)) -> io::Result<Option<PathBuf>> {
     let path = env_file_path()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no workspace is open"))?;
+    format::guard(&path, "environment file")?;
     let loaded = atomic::load_or_preserve(&path, Document::parse)?;
     let mut document = loaded.value.unwrap_or_else(Document::starter);
     change(&mut document);

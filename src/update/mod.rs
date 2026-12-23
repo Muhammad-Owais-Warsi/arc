@@ -1,5 +1,6 @@
 pub mod button;
 pub mod cover;
+pub mod disk_image;
 pub mod feed;
 pub mod focus;
 pub mod handover;
