@@ -19,7 +19,8 @@ const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dar
 const fold=(d,ms)=>{if(!d.open||d.classList.contains('out'))return;d.classList.add('out');d.timer=setTimeout(()=>d.close(),ms)};
 const unfold=d=>{clearTimeout(d.timer);d.classList.remove('out');d.showModal()};
 const settle=d=>d.addEventListener('close',()=>{clearTimeout(d.timer);d.classList.remove('out')});
-const shut=()=>fold(menu,220);settle(menu);
+const sheets=[...menu.querySelectorAll('.sheet')],show=name=>sheets.forEach(s=>s.hidden=s.dataset.sheet!==name);menu.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>show(b.dataset.open));menu.querySelectorAll('.back').forEach(b=>b.onclick=()=>show('main'));
+const shut=()=>{fold(menu,220);setTimeout(()=>show('main'),220)};settle(menu);
 $('more').onclick=()=>{name();unfold(menu)};$('shut').onclick=shut;
 menu.oncancel=e=>{e.preventDefault();shut()};
 menu.onclick=e=>{if(e.target===menu||e.target.closest('a'))shut()};
@@ -57,6 +58,9 @@ const ease=t=>1-Math.pow(1-t,3),spell=n=>Math.round(n).toLocaleString('en-US');
 const roll=(el,to,last=0)=>{const start=performance.now(),length=1400;const step=now=>{const t=Math.min((now-start)/length,1);el.textContent=typeof to==='number'?spell(to*ease(t)):to.replace(/\d+$/,d=>Math.round(+d*ease(t)));if(t<1)requestAnimationFrame(step)};requestAnimationFrame(step)};
 const values={},seen=new Promise(go=>new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();go()}},{threshold:.4}).observe(document.querySelector('.stats')));
 const show=(id,value)=>seen.then(()=>roll($(id),value));
+const INSTALLERS=['Arc-windows-x64-setup.exe','Arc-macos.dmg','Arc-linux-x64.tar.gz'],showsDownloads='downloads' in document.querySelector('.stats').dataset;
+const countDownloads=async()=>{const reply=await fetch(repo+'/releases?per_page=100');if(!reply.ok)return;show('downloads',(await reply.json()).flatMap(r=>r.assets).filter(a=>INSTALLERS.includes(a.name)).reduce((n,a)=>n+a.download_count,0))};
+if(showsDownloads&&$('downloads-tile')){$('downloads-tile').hidden=false;$('latest-tile').hidden=true;$('downloads').textContent='0';countDownloads().catch(()=>{})}
 const fill=async()=>{const [info,people,release]=await Promise.all([fetch(repo),fetch(repo+'/contributors?per_page=1&anon=1'),fetch(repo+'/releases/latest')]);
 if(info.ok){const r=await info.json();show('stars',r.stargazers_count);show('forks',r.forks_count)}
 if(people.ok){const last=/page=(\d+)>; rel="last"/.exec(people.headers.get('link')||'');show('people',last?+last[1]:(await people.json()).length)}

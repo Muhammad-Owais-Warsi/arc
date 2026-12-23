@@ -30,6 +30,7 @@ A request is a `.json` file named after it:
 
 ```
 {
+  "version": 1,
   "name": "Create user",
   "url": "{{baseUrl}}/users",
   "method": "POST",
@@ -47,3 +48,9 @@ Other files Arc keeps in a workspace:
 | `.arc/environments.json` | Your environments and their values |
 
 Both are kept out of Git, so tokens and passwords stay on your computer.
+
+## File Versions
+
+Request files and `environments.json` start with a `version`, the file format they use. Arc adds it whenever it saves, and treats a file without one as version 1.
+
+When a later Arc changes the format, it updates older files as it opens them. An older Arc that opens a file from a newer format can still read it, but won't save over it, so nothing the newer version added gets lost. It tells you to update instead. This matters when teammates share a workspace through Git and aren't all on the same Arc version.
