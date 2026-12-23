@@ -12,7 +12,7 @@ use crate::agent::StarterAgents;
 use crate::settings::{AUTO_UPDATE_DESCRIPTION, AUTO_UPDATE_TITLE, AppSettings};
 use crate::theme_choice::{self, Appearance, FAMILIES, Family};
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::{FormControl, segmented};
+use crate::ui::{FormControl, filled, segmented};
 
 pub const SETUP_CONTEXT: &str = "Setup";
 const COLUMN_WIDTH: Rems = rems(52.);
@@ -140,9 +140,8 @@ fn render_theme(
 
 fn render_header(window: &Window, cx: &App) -> Div {
     let shortcut = Kbd::binding_for_action(&FinishSetup, Some(SETUP_CONTEXT), window);
-    h_flex().flex_wrap().justify_between().gap_4().child(render_brand(cx)).child(
+    h_flex().flex_wrap().justify_between().gap_4().child(render_brand(cx)).child(filled(
         Button::new("finish-setup")
-            .outline()
             .form_control()
             .flex_none()
             .child(
@@ -157,7 +156,8 @@ fn render_header(window: &Window, cx: &App) -> Div {
                     })),
             )
             .on_click(|_, window, cx| window.dispatch_action(Box::new(FinishSetup), cx)),
-    )
+        cx,
+    ))
 }
 
 fn render_import(cx: &App) -> Div {

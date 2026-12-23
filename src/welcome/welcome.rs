@@ -16,7 +16,7 @@ use crate::file_panel::FilePanel;
 use crate::fs::first_run;
 use crate::tab_manager::actions::NewRequestTab;
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::{FormControl, GhostButton, IconName};
+use crate::ui::{FormControl, GhostButton, IconName, filled};
 
 const COLUMN_WIDTH: Rems = rems(32.);
 const LOGO_SIZE: Rems = rems(3.25);
@@ -223,9 +223,8 @@ fn render_agent_card(window: &Window, cx: &App) -> impl IntoElement {
                 .text_color(theme.muted_foreground)
                 .child(AGENT_PITCH),
         )
-        .child(
+        .child(filled(
             Button::new("welcome-agent")
-                .outline()
                 .form_control()
                 .w_full()
                 .child(
@@ -236,7 +235,9 @@ fn render_agent_card(window: &Window, cx: &App) -> impl IntoElement {
                         .children(shortcut_for(&ToggleAgentPanel, window, cx)),
                 )
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleAgentPanel), cx)),
+            cx,
         )
+        .w_full())
 }
 
 fn shortcut_for(action: &dyn Action, window: &Window, cx: &App) -> Option<Div> {

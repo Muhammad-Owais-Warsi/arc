@@ -388,6 +388,15 @@ pub enum ToolRequest {
     ListTabs,
     CloseTab(TabNumber),
     ReopenClosedTab,
+    GitStatus,
+    GitDiff(GitDiff),
+    GitStage(GitPaths),
+    GitUnstage(GitPaths),
+    GitCommit(GitCommit),
+    GitBranch(GitBranch),
+    GitFetch,
+    GitPull,
+    GitPush(GitPush),
 }
 
 const INSTRUCTIONS_OPENING: &str = "You are working inside Arc, a desktop API client";
@@ -439,6 +448,15 @@ const NAMES: &[&str] = &[
     "list_tabs",
     "close_tab",
     "reopen_closed_tab",
+    "git_status",
+    "git_diff",
+    "git_stage",
+    "git_unstage",
+    "git_commit",
+    "git_branch",
+    "git_fetch",
+    "git_pull",
+    "git_push",
 ];
 
 pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client, and the user is \
@@ -450,7 +468,9 @@ set_variables and the other environment tools; folder and workspace auth with fo
 reports and response bodies with save_stress_report and save_response: pass file only when the user named a \
 place, otherwise Arc asks them. Use get_code for a curl command or code, and edit_request with curl to turn a \
 curl command into a request. list_tabs, close_tab and reopen_closed_tab manage tabs; list_workspaces, \
-switch_workspace and create_workspace manage workspaces. Do not use a terminal, files or web tools from outside Arc, except to look \
+switch_workspace and create_workspace manage workspaces. For git, use git_status, git_diff, git_stage, \
+git_unstage, git_commit, git_branch, git_fetch, git_pull and git_push, never a terminal; push only when the user \
+asked, and Arc asks them to confirm. Do not use a terminal, files or web tools from outside Arc, except to look \
 inside something the user attached. Edits stay unsaved until the user saves them or asks you to. \
 Never invent secrets: refer to variables such as {{token}} by name. Values shown as \
 <hidden by Arc> are secrets; send them back unchanged to keep them. In a message, @Folder/Name \
@@ -517,6 +537,15 @@ pub fn definitions() -> Value {
         tool::<Nothing>("list_tabs", "List the open tabs, which one is in front, and which have unsaved changes", true),
         tool::<TabNumber>("close_tab", "Close a tab. If it has unsaved changes Arc asks the user whether to save", false),
         tool::<Nothing>("reopen_closed_tab", "Reopen the request tab that was closed last", false),
+        tool::<Nothing>("git_status", "Read the workspace's git state: branch, how far it is ahead of or behind the remote, each changed file with its line counts and whether it is staged, and the last commits", true),
+        tool::<GitDiff>("git_diff", "Read what changed in one file since the last commit. Secret values in requests are hidden, and only line counts are shown for files that are not requests", true),
+        tool::<GitPaths>("git_stage", "Stage changed files for the next commit, or every change", false),
+        tool::<GitPaths>("git_unstage", "Unstage files, or every staged change. The files keep their changes", false),
+        tool::<GitCommit>("git_commit", "Commit the staged changes, or every tracked change when nothing is staged. New files must be staged first", false),
+        tool::<GitBranch>("git_branch", "Switch to a branch, or create one and switch to it", false),
+        tool::<Nothing>("git_fetch", "Check the remote for new commits without changing any files", false),
+        tool::<Nothing>("git_pull", "Bring in the remote's new commits", false),
+        tool::<GitPush>("git_push", "Send commits to the remote, publishing the branch the first time. Only when the user asked for it; Arc asks them to confirm", false),
         tool::<InstallAgent>("install_agent", "Install a coding agent in Arc. Only when the user asked for it; Arc asks them to confirm", false),
     ])
 }
@@ -579,6 +608,15 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "list_tabs" => read::<Nothing>(arguments).map(|_| ToolRequest::ListTabs),
         "close_tab" => read(arguments).map(ToolRequest::CloseTab),
         "reopen_closed_tab" => read::<Nothing>(arguments).map(|_| ToolRequest::ReopenClosedTab),
+        "git_status" => read::<Nothing>(arguments).map(|_| ToolRequest::GitStatus),
+        "git_diff" => read(arguments).map(ToolRequest::GitDiff),
+        "git_stage" => read(arguments).map(ToolRequest::GitStage),
+        "git_unstage" => read(arguments).map(ToolRequest::GitUnstage),
+        "git_commit" => read(arguments).map(ToolRequest::GitCommit),
+        "git_branch" => read(arguments).map(ToolRequest::GitBranch),
+        "git_fetch" => read::<Nothing>(arguments).map(|_| ToolRequest::GitFetch),
+        "git_pull" => read::<Nothing>(arguments).map(|_| ToolRequest::GitPull),
+        "git_push" => read(arguments).map(ToolRequest::GitPush),
         _ => Err(format!("Arc has no tool called {name}")),
     }
 }

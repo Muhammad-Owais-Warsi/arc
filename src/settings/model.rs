@@ -60,16 +60,20 @@ impl Default for FontSettings {
     }
 }
 
+pub const PANEL_WIDTH: f32 = 300.0;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FilePanelSettings {
     pub sidebar_dock: SidebarDock,
+    pub default_width: f32,
 }
 
 impl Default for FilePanelSettings {
     fn default() -> Self {
         Self {
             sidebar_dock: SidebarDock::Left,
+            default_width: PANEL_WIDTH,
         }
     }
 }
@@ -78,12 +82,30 @@ impl Default for FilePanelSettings {
 #[serde(default)]
 pub struct EnvPanelSettings {
     pub sidebar_dock: SidebarDock,
+    pub default_width: f32,
 }
 
 impl Default for EnvPanelSettings {
     fn default() -> Self {
         Self {
             sidebar_dock: SidebarDock::Right,
+            default_width: PANEL_WIDTH,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GitPanelSettings {
+    pub sidebar_dock: SidebarDock,
+    pub default_width: f32,
+}
+
+impl Default for GitPanelSettings {
+    fn default() -> Self {
+        Self {
+            sidebar_dock: SidebarDock::Left,
+            default_width: PANEL_WIDTH,
         }
     }
 }
@@ -92,12 +114,14 @@ impl Default for EnvPanelSettings {
 #[serde(default)]
 pub struct AgentPanelSettings {
     pub sidebar_dock: SidebarDock,
+    pub default_width: f32,
 }
 
 impl Default for AgentPanelSettings {
     fn default() -> Self {
         Self {
             sidebar_dock: SidebarDock::Right,
+            default_width: PANEL_WIDTH,
         }
     }
 }
@@ -132,6 +156,7 @@ pub struct PanelSettings {
     #[serde(alias = "project_panel")]
     pub file_panel: FilePanelSettings,
     pub env_panel: EnvPanelSettings,
+    pub git_panel: GitPanelSettings,
     pub agent_panel: AgentPanelSettings,
 }
 
@@ -140,6 +165,7 @@ impl Default for PanelSettings {
         Self {
             file_panel: FilePanelSettings::default(),
             env_panel: EnvPanelSettings::default(),
+            git_panel: GitPanelSettings::default(),
             agent_panel: AgentPanelSettings::default(),
         }
     }

@@ -15,7 +15,7 @@ const FIXED: &[(&str, &[&str])] = &[
     ("auto_update", &["true", "false"]),
 ];
 
-const UNQUOTED: &[&str] = &["save_on_close", "auto_update", "size", "buffer_size"];
+const UNQUOTED: &[&str] = &["save_on_close", "auto_update", "size", "buffer_size", "default_width"];
 
 pub struct SettingsCompletions {
     themes: Vec<String>,

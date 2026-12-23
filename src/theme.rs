@@ -58,7 +58,7 @@ pub fn apply_theme(name: &str, cx: &mut App) {
     };
 
     let mode = theme_config.mode;
-    Theme::update(cx, |theme| {
+    crate::ui::zed_theme::update(cx, |theme| {
         if mode.is_dark() {
             theme.dark_theme = theme_config.clone();
         } else {
@@ -68,7 +68,7 @@ pub fn apply_theme(name: &str, cx: &mut App) {
     Theme::change(mode, None, cx);
 
     let app_settings = AppSettings::global(cx).clone();
-    Theme::update(cx, |theme| {
+    crate::ui::zed_theme::update(cx, |theme| {
         theme.font_family = app_settings.font.family.clone().into();
         theme.mono_font_family = app_settings.font.buffer_family.clone().into();
         theme.font_size = px(app_settings.font.size);

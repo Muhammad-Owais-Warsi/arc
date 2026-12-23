@@ -87,7 +87,7 @@
         "ring": "#47679eff",
         "scrollbar.background": "#2f343e00",
         "scrollbar.thumb.background": "#c8ccd44c",
-        "scrollbar.thumb.hover.background": "#D0D3DA",
+        "scrollbar.thumb.hover.background": "#363c46ff",
         "secondary.background": "#2e343eff",
         "secondary.active.background": "#454a56ff",
         "secondary.foreground": "#dce0e5ff",
@@ -149,7 +149,10 @@
         "base.cyan": "#56b6c2ff",
         "base.cyan.light": "#88CBD4",
         "chart_bullish": "#98c379ff",
-        "chart_bearish": "#e06c75ff"
+        "chart_bearish": "#e06c75ff",
+        "version_control.added": "#27a657ff",
+        "version_control.deleted": "#e06c76ff",
+        "version_control.modified": "#d3b020ff"
       },
       "highlight": {
         "editor.foreground": "#acb2beff",
@@ -328,7 +331,7 @@
         "ring": "#7d82e8ff",
         "scrollbar.background": "#ebebec00",
         "scrollbar.thumb.background": "#383a414c",
-        "scrollbar.thumb.hover.background": "#55575D",
+        "scrollbar.thumb.hover.background": "#dfdfe0ff",
         "secondary.background": "#ebebecff",
         "secondary.active.background": "#cacacaff",
         "secondary.foreground": "#242529ff",
@@ -390,7 +393,10 @@
         "base.cyan": "#0997b3ff",
         "base.cyan.light": "#52B6C9",
         "chart_bullish": "#3f953aff",
-        "chart_bearish": "#de3e35ff"
+        "chart_bearish": "#de3e35ff",
+        "version_control.added": "#27a657ff",
+        "version_control.deleted": "#e06c76ff",
+        "version_control.modified": "#d3b020ff"
       },
       "highlight": {
         "editor.foreground": "#242529ff",

@@ -20,7 +20,7 @@ impl Render for EnvPlayground {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let draft = crate::ui::draft_row::draft(self, window, cx);
         let rows = self.row_inputs();
-        let is_empty = rows.is_empty();
+        let is_empty = !self.shows_table();
 
         let toolbar = pane_toolbar(cx)
             .child(
@@ -85,17 +85,17 @@ impl Render for EnvPlayground {
                         this.add_variable(window, cx);
                     })),
             )
-            .child(
+            .child(crate::ui::filled(
                 Button::new("save-env")
                     .form_control()
-                    .outline()
                     .label("Save")
                     .tooltip("Save changes")
                     .when(self.is_dirty(), |this| this.child(crate::ui::dirty_dot(cx)))
                     .on_click(cx.listener(|this, _, _window, cx| {
                         this.save(cx);
                     })),
-            );
+                cx,
+            ));
 
         let body = if is_empty {
             div()

@@ -1,4 +1,3 @@
-use gpui_kit::component::Theme;
 use gpui_kit::*;
 use serde_json::json;
 
@@ -48,7 +47,7 @@ pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &
         settings.playground.request_playground.save_on_close = save;
     }
     let font = settings.font.clone();
-    Theme::update(cx, |theme| {
+    crate::ui::zed_theme::update(cx, |theme| {
         theme.font_family = font.family.clone().into();
         theme.mono_font_family = font.buffer_family.clone().into();
         theme.font_size = px(font.size);

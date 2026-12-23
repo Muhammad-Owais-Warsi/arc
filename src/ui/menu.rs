@@ -92,8 +92,9 @@ impl MenuItem {
         self
     }
 
-    pub fn link(label: impl Into<SharedString>, url: &'static str) -> Self {
-        let mut item = Self::new(label, move |_, cx| cx.open_url(url));
+    pub fn link(label: impl Into<SharedString>, url: impl Into<SharedString>) -> Self {
+        let url = url.into();
+        let mut item = Self::new(label, move |_, cx| cx.open_url(&url));
         item.leaves_app = true;
         item
     }

@@ -1,4 +1,3 @@
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tree::tree;
@@ -13,7 +12,7 @@ use super::actions::{
 use super::model::{FilePanel, FilePanelEvent};
 use crate::actions::arc::{CopyAsCode, CopyAsCurl, CreateWorkspace};
 use crate::ui::tokens::Tokens;
-use crate::ui::{FormControl, IconName, Menu, MenuItem, RightClickMenu, method_tag, tree_row};
+use crate::ui::{IconName, Menu, MenuItem, RightClickMenu, method_tag, tree_row};
 
 #[derive(Clone)]
 pub struct DraggedNode {
@@ -128,31 +127,20 @@ impl Render for FilePanel {
         let pending_error = snap.pending_error.clone();
         let menu_focus = snap.focus.clone();
         let root_id = snap.root_id;
+        let git = snap.git.clone();
         let drop_area = self
             .drop_target()
             .and_then(|id| nodes.get(&id))
             .map(|folder| std::path::PathBuf::from(&folder.path));
         let drop_color = Tokens::of(cx).drop_target_background;
         let content = if self.is_empty() {
-            div()
-                .size_full()
-                .v_flex()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child("No workspace")
-                .child(
-                    Button::new("create-workspace")
-                        .outline()
-                        .form_control()
-                        .label("Create Workspace")
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(CreateWorkspace), cx);
-                        }),
-                )
-                .into_any_element()
+            crate::ui::empty_state(
+                "No Workspace",
+                "Create Workspace",
+                |window, cx| window.dispatch_action(Box::new(CreateWorkspace), cx),
+                cx,
+            )
+            .into_any_element()
         } else {
             tree(
                 &self.tree_state(),
@@ -183,19 +171,8 @@ impl Render for FilePanel {
                         }
                     }
                     let expanded = entry.is_expanded();
-                    let chevron = if node.is_file {
-                        None
-                    } else if expanded {
-                        Some(IconName::ChevronDown)
-                    } else {
-                        Some(IconName::ChevronRight)
-                    };
-                    let muted = cx.theme().muted_foreground;
-                    let name_color = if selected {
-                        cx.theme().foreground
-                    } else {
-                        muted
-                    };
+                    let change = git.change(std::path::Path::new(&node.path), node.is_file);
+                    let name_color = super::row_look::name_color(change, selected, cx);
                     let is_root = root_id == Some(node_id);
                     let is_file = node.is_file;
                     let row_panel = panel.clone();
@@ -212,7 +189,7 @@ impl Render for FilePanel {
                         is_file,
                     };
                     tree_row(("file-row", ix), entry.depth())
-                        .children(super::row_look::guides(entry.depth(), cx))
+                        .children(crate::ui::tree_row::guides(entry.depth(), cx))
                         .when(in_drop_area, |row| row.bg(drop_color))
                         .when(!is_root, |row| {
                             row.on_drag(dragged, |node, offset, _, cx| {
@@ -251,12 +228,9 @@ impl Render for FilePanel {
                                         .min_w_0()
                                         .truncate()
                                         .text_color(name_color)
-                                        .child(super::row_look::folder_name(node.name.clone(), is_file, cx)),
+                                        .child(div().child(node.name.clone())),
                                 )
-                                .when(is_file, |this| this.child(method_tag(&node.method)))
-                                .children(chevron.map(|icon| {
-                                    Icon::new(icon).xsmall().flex_none().text_color(muted)
-                                })),
+                                .when(is_file, |this| this.child(method_tag(&node.method))),
                         )
                         .on_click(move |_, window, cx| {
                             row_panel

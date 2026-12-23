@@ -75,6 +75,7 @@ pub struct FixedPanel {
     label: SharedString,
     view: AnyView,
     open: bool,
+    width: Pixels,
 }
 
 impl FixedPanel {
@@ -84,7 +85,13 @@ impl FixedPanel {
             label: label.into(),
             view,
             open: true,
+            width: px(DEFAULT_PANEL_WIDTH),
         }
+    }
+
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = width;
+        self
     }
 
     pub fn id(&self) -> &SharedString {
@@ -110,6 +117,7 @@ struct AuxSlot {
     visible: bool,
 }
 pub const PANEL_MIN_WIDTH: f32 = 220.0;
+pub const DEFAULT_PANEL_WIDTH: f32 = 300.0;
 pub const PANEL_MAX_WIDTH: f32 = 600.0;
 
 
@@ -171,6 +179,7 @@ pub struct DockShell {
     active_right: Option<SharedString>,
     aux: Option<AuxSlot>,
     zoomed: Option<SharedString>,
+    fitting: Option<(Side, Pixels)>,
 }
 
 impl DockShell {
@@ -244,6 +253,7 @@ impl DockShell {
             active_right: None,
             aux: None,
             zoomed: None,
+            fitting: None,
         }
     }
 
@@ -378,7 +388,41 @@ impl DockShell {
         for p in slot.iter_mut() {
             p.open = &p.id == id;
         }
+        let width = slot.iter().find(|p| &p.id == id).map(|p| p.width);
         *active = Some(id.clone());
+        self.fitting = width.map(|width| (side, width));
+    }
+
+    pub fn set_panel_width(&mut self, id: &str, width: Pixels, cx: &mut Context<Self>) {
+        let side = self.side_of(id);
+        let Some(panel) = self.left.iter_mut().chain(self.right.iter_mut()).find(|p| p.id.as_ref() == id) else {
+            return;
+        };
+        if panel.width == width {
+            return;
+        }
+        panel.width = width;
+        let shown = panel.open;
+        if let (Some(side), true) = (side, shown) {
+            self.fitting = Some((side, width));
+            cx.notify();
+        }
+    }
+
+    fn fit_side(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((side, width)) = self.fitting.take() else {
+            return;
+        };
+        let slot = match side {
+            Side::Left => 0,
+            Side::Right => 2,
+        };
+        let width = width.clamp(px(PANEL_MIN_WIDTH), px(PANEL_MAX_WIDTH));
+        self.shell_state.update(cx, |state, cx| {
+            if state.sizes().get(slot).is_some_and(|size| *size != width) {
+                state.resize_panel(slot, width, window, cx);
+            }
+        });
     }
 
     /// Insert or replace a fixed panel on a side. One call to plug a
@@ -505,28 +549,6 @@ impl DockShell {
         }
         cx.emit(DockShellEvent::Changed);
         cx.notify();
-    }
-
-    /// Footer-toggle behavior: hide the panel when it is the side's shown
-    /// one, otherwise show it (closing its side-mates). Closing the last
-    /// open panel collapses the slot entirely — nothing lingers.
-    pub fn widen_panel(
-        &mut self,
-        id: &str,
-        width: Pixels,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let slot = match self.side_of(id) {
-            Some(Side::Left) => 0,
-            Some(Side::Right) => 2,
-            None => return,
-        };
-        self.shell_state.update(cx, |state, cx| {
-            if state.sizes().get(slot).is_some_and(|size| *size < width) {
-                state.resize_panel(slot, width, window, cx);
-            }
-        });
     }
 
     pub fn toggle_zoom(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -728,6 +750,10 @@ impl DockShell {
             Side::Right => self.active_right.as_ref(),
         };
         let active_id = Self::resolve_active_id(slot, stored);
+        let width = active_id
+            .as_ref()
+            .and_then(|id| slot.iter().find(|p| &p.id == id))
+            .map_or(width, |p| p.width);
         let mut panel = resizable_panel()
             .size(width)
             .size_range(px(PANEL_MIN_WIDTH)..px(PANEL_MAX_WIDTH))
@@ -794,7 +820,8 @@ impl DockShell {
 }
 
 impl Render for DockShell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fit_side(window, cx);
         let o = self.shell_options.clone();
         let key = SharedString::from(format!("{}-shell", o.group_prefix));
         if let Some(view) = self.zoomed_view() {

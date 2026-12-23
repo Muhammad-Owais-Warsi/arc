@@ -5,6 +5,7 @@ use super::actions::{
 use super::moving::{self, Refusal};
 use crate::actions::arc::{CopyAsCode, CopyAsCurl};
 use crate::fs;
+use crate::git::{self, GitStatus};
 use crate::id::next_id;
 use gpui_kit::*;
 
@@ -14,8 +15,11 @@ use gpui_kit::component::tree::{TreeEvent, TreeItem, TreeState};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use walkdir::WalkDir;
+
+const GIT_RECHECK: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 pub struct DirTree {
@@ -106,6 +110,10 @@ pub struct FilePanel {
     drop_target: Option<usize>,
     claimed_at: Option<Point<Pixels>>,
     opening: Option<Task<()>>,
+    git: Rc<GitStatus>,
+    git_reading: Option<Task<()>>,
+    _git_watch: Task<()>,
+    _git_on_focus: Subscription,
 }
 
 /// Owned clone of the bits `view.rs` needs to render a frame.
@@ -117,6 +125,7 @@ pub struct PanelSnapshot {
     pub pending_new: Option<Entity<InputState>>,
     pub pending_rename: Option<(usize, Entity<InputState>)>,
     pub pending_error: Option<String>,
+    pub git: Rc<GitStatus>,
 }
 
 impl EventEmitter<FilePanelEvent> for FilePanel {}
@@ -140,6 +149,7 @@ impl FilePanel {
             pending_new,
             pending_rename,
             pending_error: self.pending_error.clone(),
+            git: self.git.clone(),
         }
     }
 
@@ -194,6 +204,17 @@ impl FilePanel {
             },
         )
         .detach();
+        let git_watch = cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(GIT_RECHECK).await;
+            if this.update(cx, |this, cx| this.read_git_status(cx)).is_err() {
+                break;
+            }
+        });
+        let git_on_focus = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.read_git_status(cx);
+            }
+        });
         Self {
             name: String::new(),
             path: String::new(),
@@ -208,7 +229,29 @@ impl FilePanel {
             drop_target: None,
             claimed_at: None,
             opening: None,
+            git: Rc::new(GitStatus::default()),
+            git_reading: None,
+            _git_watch: git_watch,
+            _git_on_focus: git_on_focus,
         }
+    }
+
+    fn read_git_status(&mut self, cx: &mut Context<Self>) {
+        if self.path.is_empty() || self.git_reading.is_some() {
+            return;
+        }
+        let folder = PathBuf::from(&self.path);
+        let reading = cx.background_spawn(async move { git::repo::read_status(&folder) });
+        self.git_reading = Some(cx.spawn(async move |this, cx| {
+            let status = reading.await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                this.git_reading = None;
+                if *this.git != status {
+                    this.git = Rc::new(status);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     pub fn set_tree(&mut self, name: String, path: String, tree: DirTree, cx: &mut Context<Self>) {
@@ -249,6 +292,7 @@ impl FilePanel {
         self.tree.update(cx, |tree, cx| {
             tree.set_items(items, cx);
         });
+        self.read_git_status(cx);
     }
 
     fn build_tree_item(&self, node_id: usize) -> Option<TreeItem> {
@@ -312,15 +356,12 @@ impl FilePanel {
             .max_depth(8)
             .into_iter()
             .filter_entry(|e| {
-                !(e.file_type().is_dir()
-                    && matches!(
-                        e.file_name().to_str(),
-                        Some("target" | "node_modules" | ".git" | "dist" | ".arc")
-                    ))
+                let name = e.file_name().to_string_lossy();
+                let hidden = name.starts_with('.') || (e.file_type().is_dir() && matches!(name.as_ref(), "target" | "node_modules" | "dist"));
+                e.depth() == 0 || !hidden
             })
             .filter_map(Result::ok)
             .filter(|entry| entry.path() != active_dir_path)
-            .filter(|entry| !fs::folder::is_folder_file(entry.path()))
         {
             let path = entry.path();
 
@@ -722,6 +763,19 @@ impl FilePanel {
         self.rebuild_tree(cx);
         cx.notify();
         Some(id)
+    }
+
+    pub fn activate_path(&mut self, path: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let wanted = comparable(path);
+        let found = self
+            .nodes
+            .iter()
+            .find(|(_, node)| node.is_file && comparable(std::path::Path::new(&node.path)) == wanted)
+            .map(|(id, _)| *id);
+        if let Some(id) = found {
+            self.click_node(id, window, cx);
+        }
+        found.is_some()
     }
 
     pub fn workspace_path(&self) -> Option<PathBuf> {
@@ -1170,4 +1224,9 @@ fn removal_failed(title: &str, err: std::io::Error, cx: &mut App) {
         title.to_string().into(),
         err.to_string().into(),
     );
+}
+
+fn comparable(path: &std::path::Path) -> String {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
 }

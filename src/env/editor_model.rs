@@ -31,6 +31,7 @@ pub struct EnvPlayground {
     is_editing: bool,
     rows: Vec<EnvRow>,
     draft: Option<Draft>,
+    adding: bool,
     dirty: bool,
     initial: Vec<KeyValue>,
     focus: FocusHandle,
@@ -62,6 +63,7 @@ impl EnvPlayground {
             is_editing: false,
             rows,
             draft: None,
+            adding: false,
             dirty: false,
             initial_name,
             initial,
@@ -96,9 +98,14 @@ impl EnvPlayground {
     }
 
     pub fn add_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = cx.new(|cx| InputState::new(window, cx));
-        let value = cx.new(|cx| InputState::new(window, cx));
-        self.adopt(key, value, window, cx);
+        self.adding = true;
+        let draft = crate::ui::draft_row::draft(self, window, cx);
+        draft.key.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    pub fn shows_table(&self) -> bool {
+        self.adding || !self.rows.is_empty()
     }
 }
 

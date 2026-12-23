@@ -51,6 +51,7 @@
       "ctrl-q": "arc::QuitArc",
       "ctrl-b": "arc::ToggleFilePanel",
       "ctrl-alt-b": "arc::ToggleEnvPanel",
+      "ctrl-alt-g": "arc::ToggleGitPanel",
       "ctrl-j": "arc::ToggleResponse",
       "ctrl-shift-/": "arc::ToggleAgentPanel",
       "ctrl-alt-j": "arc::ToggleThreads",

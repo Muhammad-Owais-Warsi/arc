@@ -1,19 +1,19 @@
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::*;
 
+use crate::git::Change;
 use crate::ui::IconName;
-use crate::ui::tree_row::INDENT;
-
-const ICON_BOX: Rems = rems(0.875);
+use crate::ui::tree_row::ICON_BOX;
 
 pub fn leading(is_file: bool, expanded: bool, selected: bool, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let (icon, color) = match (is_file, expanded) {
-        (true, _) if selected => (IconName::DiamondFilled, theme.primary),
-        (true, _) => (IconName::Diamond, theme.muted_foreground),
-        (false, true) => (IconName::FolderOpenLight, theme.primary),
-        (false, false) => (IconName::FolderLight, theme.muted_foreground),
+    let icon = match (is_file, expanded) {
+        (true, _) => IconName::Send,
+        (false, true) => IconName::FolderOpen,
+        (false, false) => IconName::Folder,
     };
+    let highlighted = if is_file { selected } else { expanded };
+    let color = if highlighted { theme.primary } else { theme.muted_foreground };
     div()
         .flex_none()
         .size(ICON_BOX)
@@ -24,27 +24,16 @@ pub fn leading(is_file: bool, expanded: bool, selected: bool, cx: &App) -> AnyEl
         .into_any_element()
 }
 
-pub fn folder_name(name: String, is_file: bool, cx: &App) -> AnyElement {
-    if is_file {
-        return div().child(name).into_any_element();
+pub fn name_color(change: Option<Change>, selected: bool, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    let git = crate::ui::git_colors(cx);
+    match change {
+        Some(Change::Untracked | Change::Added) => git.added,
+        Some(Change::Modified) => git.modified,
+        Some(Change::Deleted) => git.deleted,
+        Some(Change::Conflict) => theme.danger,
+        Some(Change::Ignored) => theme.muted_foreground.opacity(0.5),
+        None if selected => theme.foreground,
+        None => theme.muted_foreground,
     }
-    div()
-        .text_xs()
-        .font_family(cx.theme().mono_font_family.clone())
-        .child(name.to_uppercase())
-        .into_any_element()
-}
-
-pub fn guides(depth: usize, cx: &App) -> impl Iterator<Item = AnyElement> + use<> {
-    let line = cx.theme().border;
-    (0..depth).map(move |level| {
-        div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left(rems((level as f32 - depth as f32) * INDENT + ICON_BOX.0 / 2.0))
-            .w(px(1.))
-            .bg(line)
-            .into_any_element()
-    })
 }

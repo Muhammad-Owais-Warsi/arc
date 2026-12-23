@@ -19,7 +19,12 @@ pub enum ToolKind {
 fn kind_of(name: &str) -> ToolKind {
     match name {
         "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies"
-        | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" => ToolKind::Look,
+        | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" | "git_status" | "git_diff" => {
+            ToolKind::Look
+        }
+        "git_stage" | "git_unstage" | "git_commit" => ToolKind::Save,
+        "git_branch" => ToolKind::Switch,
+        "git_fetch" | "git_pull" | "git_push" => ToolKind::Send,
         "open_request" | "new_tab" | "close_tab" | "reopen_closed_tab" => ToolKind::Open,
         "create_request" | "create_folder" | "import_postman" | "import_openapi" | "create_environment"
         | "create_workspace" => ToolKind::Create,
@@ -73,6 +78,15 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "close_tab" => "Close tab".to_string(),
         "reopen_closed_tab" => "Reopen closed tab".to_string(),
         "new_tab" => "Open a new tab".to_string(),
+        "git_status" => "Look at git changes".to_string(),
+        "git_diff" => "Read changes in".to_string(),
+        "git_stage" => "Stage".to_string(),
+        "git_unstage" => "Unstage".to_string(),
+        "git_commit" => "Commit".to_string(),
+        "git_branch" => "Switch to branch".to_string(),
+        "git_fetch" => "Fetch".to_string(),
+        "git_pull" => "Pull".to_string(),
+        "git_push" => "Push".to_string(),
         _ if kind == ToolKind::Other => title.to_string(),
         _ => name.split('_').next().map(capitalized).unwrap_or_default(),
     };
@@ -92,7 +106,8 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
             _ if matches!(
                 name,
                 "save_stress_report" | "stop_stress_test" | "save_response" | "set_variables"
-                    | "folder_auth" | "close_tab" | "reopen_closed_tab"
+                    | "folder_auth" | "close_tab" | "reopen_closed_tab" | "git_stage" | "git_unstage"
+                    | "git_commit" | "git_fetch" | "git_pull" | "git_push"
             ) => "",
             _ => "request",
         });

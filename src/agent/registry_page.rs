@@ -16,7 +16,7 @@ use crate::dock::tabs::Playground;
 use crate::settings::{AgentServer, AppSettings};
 use crate::ui::metrics::button;
 use crate::ui::tokens::{Tokens, alpha};
-use crate::ui::{FormControl, GhostButton, IconName, TintedButton, external_mark, segmented};
+use crate::ui::{FormControl, GhostButton, IconName, TintedButton, external_mark, filled, segmented};
 
 const TITLE: &str = "ACP Registry";
 const LEARN_MORE: &str = "https://agentclientprotocol.com/get-started/registry";
@@ -82,9 +82,8 @@ impl RegistryPage {
         h_flex()
             .justify_between()
             .child(div().text_xl().child(TITLE))
-            .child(
+            .child(filled(
                 Button::new("registry-learn-more")
-                    .outline()
                     .form_control()
                     .child(
                         h_flex()
@@ -93,7 +92,8 @@ impl RegistryPage {
                             .child(external_mark(cx)),
                     )
                     .on_click(|_, _, cx| cx.open_url(LEARN_MORE)),
-            )
+                cx,
+            ))
     }
 
     fn render_filters(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -149,15 +149,15 @@ impl RegistryPage {
             .text_color(cx.theme().muted_foreground)
             .child(text)
             .when_some(failure, |this, reason| {
-                this.child(div().text_xs().child(reason)).child(
+                this.child(div().text_xs().child(reason)).child(filled(
                     Button::new("registry-reload")
-                        .outline()
                         .small()
                         .label("Try Again")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.store.update(cx, |store, cx| store.refresh(cx));
                         })),
-                )
+                    cx,
+                ))
             })
             .into_any_element()
     }
@@ -263,45 +263,43 @@ impl RegistryPage {
         let setup = server.map(|_| self.store.read(cx).setup(&id, cx));
         let button = match setup {
             _ if matches!(listing.source, Source::Unavailable(_)) => {
-                button.outline().label("Install").disabled(true)
+                button.label("Install").disabled(true)
             }
-            _ if is_custom => button.outline().label("Installed").disabled(true),
+            _ if is_custom => button.label("Installed").disabled(true),
             Some(Setup::Installing(installing)) => button
-                .outline()
                 .label("Cancel")
                 .disabled(installing.stage == Stage::Stopping)
                 .on_click(move |_, _, cx| {
                     store.update(cx, |store, cx| store.cancel(&id, cx));
                 }),
-            Some(Setup::Ready) => button.outline().label("Remove").on_click(move |_, _, cx| {
+            Some(Setup::Ready) => button.label("Remove").on_click(move |_, _, cx| {
                 store.update(cx, |store, cx| store.remove(&id, cx));
             }),
             Some(Setup::Failed(_)) => {
                 let (dropped, from) = (id.clone(), store.clone());
                 let again = button
-                    .outline()
                     .label("Try Again")
                     .on_click(move |_, _, cx| {
                         store.update(cx, |store, cx| store.install(&id, cx));
                     });
                 let remove = action_button(format!("registry-drop-{dropped}"))
-                    .outline()
                     .label("Remove")
                     .on_click(move |_, _, cx| {
                         from.update(cx, |store, cx| store.remove(&dropped, cx));
                     });
-                return h_flex().gap_2().child(again).child(remove).into_any_element();
+                return h_flex().gap_2().child(filled(again, cx)).child(filled(remove, cx)).into_any_element();
             }
-            None | Some(Setup::Missing | Setup::Unchosen) => button
+            None | Some(Setup::Missing | Setup::Unchosen) => return button
                 .tinted(cx)
                 .icon(Icon::new(IconName::Download).xsmall())
                 .label("Install")
                 .on_click(move |_, window, cx| {
                     store.update(cx, |store, cx| store.install(&id, cx));
                     window.dispatch_action(Box::new(UseAgent(id.clone())), cx);
-                }),
+                })
+                .into_any_element(),
         };
-        button.into_any_element()
+        filled(button, cx).into_any_element()
     }
 }
 

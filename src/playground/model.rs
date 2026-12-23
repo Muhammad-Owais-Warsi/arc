@@ -507,12 +507,16 @@ impl RequestPlayground {
 
         ToastRoot::hide(cx);
 
-        self.body.update(cx, |body, cx| body.format_on_save(window, cx));
-
         let Some(path) = self.path.clone() else {
+            self.body.update(cx, |body, cx| body.format_on_save(window, cx));
             cx.emit(RequestPlaygroundEvent::NameNeeded);
             return;
         };
+        if !self.dirty && std::path::Path::new(&path).exists() {
+            ToastRoot::show(cx, ToastVariant::Success, "Request saved".into());
+            return;
+        }
+        self.body.update(cx, |body, cx| body.format_on_save(window, cx));
 
         let current = self.current_content(cx);
         match fs::request::write(std::path::Path::new(&path), &current) {

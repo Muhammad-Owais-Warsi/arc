@@ -7,11 +7,11 @@ use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
 use crate::env::save_report;
+use crate::git_panel::{GitPanel, PickerSpot, branch_picker};
 use crate::fs;
 use crate::ui::metrics::button;
 use crate::ui::{
-    GhostButton, IconName, PICKER_WIDTH, picker_add_button, picker_footer,
-    picker_panel, prepare_picker,
+    GhostButton, IconName, PICKER_WIDTH, create_row, picker_panel, prepare_picker,
 };
 use crate::update::update_button;
 
@@ -85,6 +85,8 @@ impl Render for TitleBarView {
                                         .iter()
                                         .map(|(name, _)| name.clone().into())
                                         .collect();
+                                    let count = workspaces.len();
+                                    let query = palette.read(cx).query(cx);
                                     let items: Vec<CommandItem> = workspaces
                                         .iter()
                                         .enumerate()
@@ -94,52 +96,20 @@ impl Render for TitleBarView {
                                                 .icon(IconName::BriefcaseBusiness)
                                                 .checked(Some(i) == selected_workspace)
                                         })
+                                        .chain(create_row(&query, &query, &existing, |name| format!("Create \"{name}\"")))
                                         .collect();
                                     picker_panel(
-                                        &palette,
-                                        {
-                                            let this = this.clone();
-                                            move |_, cx| {
-                                                this.update(cx, |t, cx| {
-                                                    t.create_workspace_from_picker(cx)
-                                                })
-                                            }
-                                        },
                                         Command::new(&palette)
                                             .bordered(false)
-                                            .placeholder("Switch workspace…")
+                                            .placeholder("Find or create a workspace…")
                                             .w(PICKER_WIDTH)
                                             .items(items)
-                                            .footer({
-                                                let this = this.clone();
-                                                move |state, _, cx| {
-                                                    picker_footer(
-                                                        picker_add_button(
-                                                            "add-workspace",
-                                                            &state.query(cx),
-                                                            &existing,
-                                                            cx,
-                                                        )
-                                                        .on_click({
-                                                            let this = this.clone();
-                                                            move |_, _, cx| {
-                                                                this.update(cx, |t, cx| {
-                                                                    t.create_workspace_from_picker(
-                                                                        cx,
-                                                                    )
-                                                                })
-                                                            }
-                                                        }),
-                                                        cx,
-                                                    )
-                                                    .into_any_element()
-                                                }
-                                            })
                                             .on_confirm({
                                                 let this = this.clone();
                                                 move |index, _, cx| {
-                                                    this.update(cx, |t, cx| {
-                                                        t.pick_workspace(index.row, cx);
+                                                    this.update(cx, |t, cx| match index.row < count {
+                                                        true => t.pick_workspace(index.row, cx),
+                                                        false => t.create_workspace_from_picker(cx),
                                                     });
                                                 }
                                             }),
@@ -194,6 +164,7 @@ impl Render for TitleBarView {
                                     let active = active_env.clone();
                                     let existing: Vec<SharedString> =
                                         envs.iter().map(|name| name.clone().into()).collect();
+                                    let query = palette.read(cx).query(cx);
                                     let items: Vec<CommandItem> = envs
                                         .iter()
                                         .map(|name| {
@@ -202,51 +173,22 @@ impl Render for TitleBarView {
                                                 .icon(IconName::Variable)
                                                 .checked(name == &active)
                                         })
+                                        .chain(create_row(&query, &query, &existing, |name| format!("Create \"{name}\"")))
                                         .collect();
                                     picker_panel(
-                                        &palette,
-                                        {
-                                            let this = this.clone();
-                                            move |_, cx| {
-                                                this.update(cx, |t, cx| {
-                                                    t.create_env_from_picker(cx)
-                                                })
-                                            }
-                                        },
                                         Command::new(&palette)
                                             .bordered(false)
-                                            .placeholder("Switch environment…")
+                                            .placeholder("Find or create an environment…")
                                             .w(PICKER_WIDTH)
                                             .items(items)
-                                            .footer({
-                                                let this = this.clone();
-                                                move |state, _, cx| {
-                                                    picker_footer(
-                                                        picker_add_button(
-                                                            "add-env",
-                                                            &state.query(cx),
-                                                            &existing,
-                                                            cx,
-                                                        )
-                                                        .on_click({
-                                                            let this = this.clone();
-                                                            move |_, _, cx| {
-                                                                this.update(cx, |t, cx| {
-                                                                    t.create_env_from_picker(cx)
-                                                                })
-                                                            }
-                                                        }),
-                                                        cx,
-                                                    )
-                                                    .into_any_element()
-                                                }
-                                            })
                                             .on_confirm({
                                                 let this = this.clone();
                                                 let ep = ep.clone();
                                                 move |index, _window, cx| {
                                                     let envs = ep.read(cx).env_names(cx);
-                                                    if let Some(name) = envs.get(index.row) {
+                                                    if index.row >= envs.len() {
+                                                        this.update(cx, |t, cx| t.create_env_from_picker(cx));
+                                                    } else if let Some(name) = envs.get(index.row) {
                                                         let name = name.clone();
                                                         save_report::saved(
                                                             fs::env::save_active(&name),
@@ -266,6 +208,9 @@ impl Render for TitleBarView {
                                     .into_any_element()
                                 }),
                         )
+                    })
+                    .when_some(self.git_panel().filter(|_| selected_workspace.is_some() && !is_menu_open).cloned(), |builder, panel| {
+                        builder.children(branch_switcher(panel, cx))
                     }),
             )
             .child(h_flex().h_full().pr_1().gap_1().children(update_button(cx)))
@@ -279,4 +224,39 @@ fn bar_height(window: &Window) -> Pixels {
     } else {
         (window.rem_size() * 1.75).max(px(34.))
     }
+}
+
+fn branch_switcher(panel: Entity<GitPanel>, cx: &App) -> Option<impl IntoElement> {
+    let state = panel.read(cx);
+    let branch = state.branch_name()?;
+    let open = state.branch_picker_open_at(PickerSpot::TitleBar);
+    let weak = panel.downgrade();
+    let opening = weak.clone();
+    let muted = cx.theme().muted_foreground;
+    Some(
+        h_flex()
+            .gap_1()
+            .child(div().text_sm().text_color(muted.opacity(0.6)).child("/"))
+            .child(
+                Popover::new("title-branch-picker")
+                    .appearance(false)
+                    .anchor(Anchor::TopLeft)
+                    .open(open)
+                    .on_open_change(move |open, window, cx| {
+                        let spot = open.then_some(PickerSpot::TitleBar);
+                        let _ = opening.update(cx, |panel, cx| panel.place_branch_picker(spot, window, cx));
+                    })
+                    .trigger(
+                        Button::new("branch-trigger")
+                            .ghost_on_bar(cx)
+                            .xsmall()
+                            .h(button::size())
+                            .px(button::spacing())
+                            .icon(Icon::new(IconName::GitBranch).text_color(muted))
+                            .label(branch)
+                            .tooltip("Switch Branch"),
+                    )
+                    .content(move |_, _, cx| branch_picker(weak.clone(), cx)),
+            ),
+    )
 }

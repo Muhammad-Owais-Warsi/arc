@@ -6,11 +6,13 @@ pub struct Footer {
     show_toggle: bool,
     file_panel_collapsed: bool,
     env_panel_collapsed: bool,
+    git_panel_open: bool,
     agent_panel_open: bool,
     threads_open: bool,
     response_collapsed: bool,
     file_panel_dock: SidebarDock,
     env_panel_dock: SidebarDock,
+    git_panel_dock: SidebarDock,
     agent_panel_dock: SidebarDock,
     response_dock: ResponseDock,
 }
@@ -20,6 +22,7 @@ pub enum FooterEvent {
     ToggleResponse,
     ToggleFilePanel,
     ToggleEnvPanel,
+    ToggleGitPanel,
     ToggleAgentPanel,
     ToggleThreads,
 }
@@ -32,11 +35,13 @@ impl Footer {
             show_toggle: false,
             file_panel_collapsed: true,
             env_panel_collapsed: true,
+            git_panel_open: false,
             agent_panel_open: false,
             threads_open: false,
             response_collapsed: true,
             file_panel_dock: SidebarDock::Left,
             env_panel_dock: SidebarDock::Right,
+            git_panel_dock: SidebarDock::Left,
             agent_panel_dock: SidebarDock::Right,
             response_dock: ResponseDock::Bottom,
         }
@@ -141,6 +146,28 @@ impl Footer {
 
     pub fn file_panel_open(&self) -> bool {
         !self.file_panel_collapsed
+    }
+
+    pub fn set_git_panel_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.git_panel_open != open {
+            self.git_panel_open = open;
+            cx.notify();
+        }
+    }
+
+    pub fn set_git_panel_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
+        if self.git_panel_dock != dock {
+            self.git_panel_dock = dock;
+            cx.notify();
+        }
+    }
+
+    pub fn git_panel_open(&self) -> bool {
+        self.git_panel_open
+    }
+
+    pub fn git_panel_dock(&self) -> SidebarDock {
+        self.git_panel_dock
     }
 
     pub fn env_panel_open(&self) -> bool {

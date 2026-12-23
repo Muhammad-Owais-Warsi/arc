@@ -8,6 +8,7 @@ use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::prepare_picker;
+use crate::git_panel::GitPanel;
 use crate::update::Updater;
 
 pub enum TitleBarEvent {
@@ -29,6 +30,7 @@ pub struct TitleBarView {
     workspace_palette_open: bool,
     env_palette_open: bool,
     app_menu: Entity<AppMenu>,
+    git_panel: Option<Entity<GitPanel>>,
 }
 
 impl TitleBarView {
@@ -42,6 +44,8 @@ impl TitleBarView {
         cx.observe(&updater, |_, _, cx| cx.notify()).detach();
         let app_menu = cx.new(|_| AppMenu::default());
         cx.observe(&app_menu, |_, _, cx| cx.notify()).detach();
+        cx.observe(&workspace_palette, |_, _, cx| cx.notify()).detach();
+        cx.observe(&env_palette, |_, _, cx| cx.notify()).detach();
         Self {
             workspaces: Vec::new(),
             selected_workspace: None,
@@ -51,7 +55,18 @@ impl TitleBarView {
             workspace_palette_open: false,
             env_palette_open: false,
             app_menu,
+            git_panel: None,
         }
+    }
+
+    pub fn git_panel(&self) -> Option<&Entity<GitPanel>> {
+        self.git_panel.as_ref()
+    }
+
+    pub fn set_git_panel(&mut self, panel: Entity<GitPanel>, cx: &mut Context<Self>) {
+        cx.observe(&panel, |_, _, cx| cx.notify()).detach();
+        self.git_panel = Some(panel);
+        cx.notify();
     }
 
     pub fn load_workspaces(&mut self, cx: &mut Context<Self>) {

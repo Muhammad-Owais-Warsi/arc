@@ -22,6 +22,7 @@ use crate::settings::{AppSettings, SettingsFileScreen};
 use crate::stress::StressTesting;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::update::WhatsNewPage;
+use crate::git_panel::{DiffPage, DiffTarget, OpenFile};
 use crate::welcome::welcome::WelcomeScreen;
 
 // ---------------------------------------------------------------------------
@@ -133,6 +134,7 @@ pub struct TabManager {
     settings_file: Option<SettingsFileTab>,
     agent_registry_panel: Option<PanelId>,
     whats_new_panel: Option<PanelId>,
+    diff_tab: Option<(PanelId, Entity<DiffPage>)>,
     cookies_panel: Option<PanelId>,
     stress_tests: Vec<WeakEntity<StressTesting>>,
     /// Recently closed request tabs, newest last. Powers ReopenClosedTab.
@@ -165,6 +167,7 @@ impl TabManager {
             settings_file: None,
             agent_registry_panel: None,
             whats_new_panel: None,
+            diff_tab: None,
             cookies_panel: None,
             stress_tests: Vec::new(),
             closed_tabs: Vec::new(),
@@ -551,8 +554,9 @@ impl TabManager {
             return;
         };
         if saves_on_close(cx) {
-            let content = meta.view.read(cx).current_content(cx);
-            if let Some(path) = meta.view.read(cx).path() {
+            let request = meta.view.read(cx);
+            let content = request.current_content(cx);
+            if let Some(path) = request.path().filter(|_| request.is_dirty()) {
                 save_closing_request(Path::new(&path), &content, cx);
             }
         }
@@ -963,6 +967,24 @@ impl TabManager {
         self.activate_dock_panel(panel, window, cx);
     }
 
+    pub fn open_diff_tab(&mut self, target: DiffTarget, open: OpenFile, window: &mut Window, cx: &mut Context<Self>) {
+        let open_tab = self.diff_tab.clone().filter(|(panel, _)| self.panel_alive(*panel, cx));
+        let panel = match open_tab {
+            Some((panel, page)) => {
+                page.update(cx, |page, cx| page.show(target, open, cx));
+                panel
+            }
+            None => {
+                let page = cx.new(|cx| DiffPage::new(target, open, window, cx));
+                let panel = self.add_center_panel(page.clone(), None, window, cx);
+                self.diff_tab = Some((panel, page));
+                panel
+            }
+        };
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
     pub fn open_cookies_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let open = self
             .cookies_panel
@@ -1168,8 +1190,9 @@ impl TabManager {
         if let Some(node_id) = found {
             if let Some(meta) = self.request_tabs.remove(&node_id) {
                 if saves_on_close(cx) {
-                    let content = meta.view.read(cx).current_content(cx);
-                    if let Some(path) = meta.view.read(cx).path() {
+                    let request = meta.view.read(cx);
+                    let content = request.current_content(cx);
+                    if let Some(path) = request.path().filter(|_| request.is_dirty()) {
                         save_closing_request(Path::new(&path), &content, cx);
                     }
                 }

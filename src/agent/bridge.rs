@@ -200,6 +200,15 @@ async fn run(
         ToolRequest::ReopenClosedTab => on_panel(panel, cx, |panel, window, cx| {
             super::tab_tools::reopen_closed_tab(panel, window, cx)
         }),
+        ToolRequest::GitStatus => super::git_tools::git_status(cx).await,
+        ToolRequest::GitDiff(diff) => super::git_tools::git_diff(diff, cx).await,
+        ToolRequest::GitStage(paths) => super::git_tools::git_stage(paths, cx).await,
+        ToolRequest::GitUnstage(paths) => super::git_tools::git_unstage(paths, cx).await,
+        ToolRequest::GitCommit(commit) => super::git_tools::git_commit(commit, cx).await,
+        ToolRequest::GitBranch(branch) => super::git_tools::git_branch(branch, cx).await,
+        ToolRequest::GitFetch => super::git_tools::git_fetch(cx).await,
+        ToolRequest::GitPull => super::git_tools::git_pull(cx).await,
+        ToolRequest::GitPush(push) => super::git_tools::git_push(panel, push, cx).await,
         ToolRequest::InstallAgent(install) => {
             agent_installs::install_agent(panel, &install.id, cx).await
         }

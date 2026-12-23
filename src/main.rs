@@ -11,6 +11,8 @@ mod dock;
 mod env;
 mod file_panel;
 mod footer;
+mod git;
+mod git_panel;
 pub mod fs;
 mod headers;
 mod http;
@@ -45,8 +47,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel,
+    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
+    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel, ToggleGitPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -80,8 +82,8 @@ use gpui_kit::*;
 /// shell is addressed by symbol rather than scattered string literals.
 const FILE_PANEL_ID: &str = "file-panel";
 const ENV_PANEL_ID: &str = "environment-panel";
+const GIT_PANEL_ID: &str = "git-panel";
 const AGENT_PANEL_ID: &str = "agent-panel";
-const AGENT_PANEL_WIDTH: f32 = 380.;
 const THREADS_WIDTH: Pixels = px(300.);
 const THREADS_WIDTH_RANGE: std::ops::Range<Pixels> = px(220.)..px(480.);
 
@@ -96,6 +98,7 @@ pub struct ApiClient {
     file_panel: Entity<file_panel::FilePanel>,
     footer: Entity<Footer>,
     env_panel: Entity<env::EnvPanel>,
+    git_panel: Entity<git_panel::GitPanel>,
     agent_panel: Entity<AgentPanel>,
     threads: Entity<ThreadsSidebar>,
     threads_layout: Entity<ResizableState>,
@@ -113,6 +116,7 @@ impl ApiClient {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let file_panel = cx.new(|cx| FilePanel::new(window, cx));
         let env_panel = cx.new(|cx| env::EnvPanel::new(window, cx));
+        let git_panel = cx.new(|cx| git_panel::GitPanel::new(window, cx));
         cx.subscribe_in(&file_panel, window, |this: &mut Self, _, event, window, cx| {
             if let file_panel::FilePanelEvent::Import(paths) = event {
                 this.import_targets().import(paths.clone(), window, cx);
@@ -134,6 +138,7 @@ impl ApiClient {
         registry.register::<crate::update::WhatsNewPage>("whats-new");
         registry.register::<crate::folder_page::FolderPage>("folder-settings");
         registry.register::<crate::cookies::CookiesPage>("cookies");
+        registry.register::<crate::git_panel::DiffPage>("git-diff");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -184,6 +189,7 @@ impl ApiClient {
             file_panel,
             footer,
             env_panel,
+            git_panel,
             agent_panel,
             threads,
             threads_layout: cx.new(|_| ResizableState::default()),
@@ -201,25 +207,33 @@ impl ApiClient {
         let fp_dock = AppSettings::global(cx).panel.file_panel.sidebar_dock;
         let ep_dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
         let agent_dock = AppSettings::global(cx).panel.agent_panel.sidebar_dock;
+        let git_dock = AppSettings::global(cx).panel.git_panel.sidebar_dock;
+        let widths = panel_widths(&AppSettings::global(cx).panel);
         this.shell.update(cx, |shell, cx| {
             shell.set_panel(
                 side_for(fp_dock),
-                FixedPanel::new(FILE_PANEL_ID, "Files", this.file_panel.clone().into()),
+                FixedPanel::new(FILE_PANEL_ID, "Files", this.file_panel.clone().into()).width(widths[0].1),
                 cx,
             );
             shell.set_panel(
                 side_for(ep_dock),
-                FixedPanel::new(ENV_PANEL_ID, "Environments", this.env_panel.clone().into()),
+                FixedPanel::new(ENV_PANEL_ID, "Environments", this.env_panel.clone().into()).width(widths[1].1),
                 cx,
             );
             shell.set_panel(
                 side_for(agent_dock),
-                FixedPanel::new(AGENT_PANEL_ID, "Agent", this.agent_panel.clone().into()),
+                FixedPanel::new(AGENT_PANEL_ID, "Agent", this.agent_panel.clone().into()).width(widths[2].1),
                 cx,
             );
             shell.set_panel_open(AGENT_PANEL_ID, false, cx);
             shell.set_panel_open(FILE_PANEL_ID, false, cx);
+            shell.set_panel(
+                side_for(git_dock),
+                FixedPanel::new(GIT_PANEL_ID, "Git", this.git_panel.clone().into()).width(widths[3].1),
+                cx,
+            );
             shell.set_panel_open(ENV_PANEL_ID, false, cx);
+            shell.set_panel_open(GIT_PANEL_ID, false, cx);
         });
 
         this
@@ -363,18 +377,21 @@ impl ApiClient {
         .detach();
         self.start_walkdir(window, cx);
         self.footer_event_handler(window, cx);
+        self.git_panel_event_handler(window, cx);
         self.init_footer_state(cx);
     }
 
     fn sync_footer_from_shell(&mut self, cx: &mut Context<Self>) {
         let vis = self.shell.read(cx).visibility(FILE_PANEL_ID, ENV_PANEL_ID);
         let agent_open = self.shell.read(cx).is_panel_open(AGENT_PANEL_ID);
+        let git_open = self.shell.read(cx).is_panel_open(GIT_PANEL_ID);
         let has_request_tab = self.tab_manager.read(cx).active_response(cx).is_some();
         self.footer.update(cx, |f, cx| {
             f.set_file_panel_collapsed(!vis.left_open, cx);
             f.set_env_panel_collapsed(!vis.right_open, cx);
             f.set_response_collapsed(!vis.aux_visible, cx);
             f.set_agent_panel_open(agent_open, cx);
+            f.set_git_panel_open(git_open, cx);
             f.set_show_toggle(has_request_tab, cx);
         });
     }
@@ -389,6 +406,9 @@ impl ApiClient {
             .update(cx, |f, cx| f.set_env_panel_dock(ep_dock, cx));
         self.footer
             .update(cx, |f, cx| f.set_agent_panel_dock(agent_dock, cx));
+        let git_dock = AppSettings::global(cx).panel.git_panel.sidebar_dock;
+        self.footer
+            .update(cx, |f, cx| f.set_git_panel_dock(git_dock, cx));
         let response_dock = AppSettings::global(cx).playground.request_playground.response_dock;
         self.place_response(response_dock, cx);
     }
@@ -446,6 +466,8 @@ impl ApiClient {
         self.tab_manager
             .update(cx, |tabs, cx| tabs.enter_workspace(Path::new(&path), window, cx));
         self.env_panel.update(cx, |ep, cx| ep.refresh(cx));
+        self.git_panel
+            .update(cx, |panel, cx| panel.set_workspace(Path::new(&path), cx));
 
         let file_panel = self.file_panel.clone();
         let tab_manager = self.tab_manager.clone();
@@ -482,6 +504,30 @@ impl ApiClient {
             });
     }
 
+    fn git_panel_event_handler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = self.git_panel.clone();
+        self.titlebar.update(cx, |bar, cx| bar.set_git_panel(panel, cx));
+        cx.subscribe_in(&self.git_panel, window, |this: &mut Self, _, event, window, cx| match event {
+            git_panel::GitPanelEvent::Diff(target) => {
+                let file_panel = this.file_panel.downgrade();
+                let root = target.repo.root().to_path_buf();
+                let open: git_panel::OpenFile = Rc::new(move |path, window, cx| {
+                    let path = root.join(path);
+                    let opened = file_panel
+                        .update(cx, |panel, cx| panel.activate_path(&path, window, cx))
+                        .unwrap_or(false);
+                    if !opened {
+                        toast::root::ToastRoot::show(cx, toast::ToastVariant::Info, "Only requests open from the Git panel".into());
+                    }
+                });
+                let target = target.clone();
+                this.tab_manager
+                    .update(cx, |tabs, cx| tabs.open_diff_tab(target, open, window, cx));
+            }
+        })
+        .detach();
+    }
+
     fn footer_event_handler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.subscribe_in(&self.footer, window, {
             move |this: &mut Self, _, event, window, cx| match event {
@@ -504,6 +550,7 @@ impl ApiClient {
                         shell.toggle_panel(ENV_PANEL_ID, cx);
                     });
                 }
+                FooterEvent::ToggleGitPanel => this.toggle_git_panel(cx),
             }
         })
         .detach();
@@ -521,17 +568,9 @@ impl ApiClient {
             .update(cx, |agent, cx| agent.focus_composer(window, cx));
     }
 
-    fn show_agent_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_agent_panel(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.shell.update(cx, |shell, cx| {
             shell.set_panel_open(AGENT_PANEL_ID, true, cx);
-        });
-        let shell = self.shell.clone();
-        window.on_next_frame(move |window, _| {
-            window.on_next_frame(move |window, cx| {
-                shell.update(cx, |shell, cx| {
-                    shell.widen_panel(AGENT_PANEL_ID, px(AGENT_PANEL_WIDTH), window, cx);
-                });
-            });
         });
     }
 
@@ -675,15 +714,22 @@ impl ApiClient {
     pub fn reapply_settings(&mut self, cx: &mut Context<Self>) {
         let settings = AppSettings::global(cx).clone();
         theme_choice::reapply(cx);
-        Theme::update(cx, |theme| {
+        crate::ui::zed_theme::update(cx, |theme| {
             theme.font_family = settings.font.family.clone().into();
             theme.mono_font_family = settings.font.buffer_family.clone().into();
             theme.font_size = px(settings.font.size);
             theme.mono_font_size = px(settings.font.buffer_size);
         });
         crate::ui::zed_theme::apply(cx);
+        let widths = panel_widths(&settings.panel);
+        self.shell.update(cx, |shell, cx| {
+            for (id, width) in widths {
+                shell.set_panel_width(id, width, cx);
+            }
+        });
         self.set_file_dock(settings.panel.file_panel.sidebar_dock, cx);
         self.set_env_dock(settings.panel.env_panel.sidebar_dock, cx);
+        self.set_git_dock(settings.panel.git_panel.sidebar_dock, cx);
         self.set_agent_dock(settings.panel.agent_panel.sidebar_dock, cx);
         cx.refresh_windows();
     }
@@ -716,6 +762,34 @@ impl ApiClient {
             );
         });
         self.refresh_settings_window(cx);
+    }
+
+    fn set_git_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
+        AppSettings::global_mut(cx).panel.git_panel.sidebar_dock = dock;
+        AppSettings::save(cx);
+        self.footer
+            .update(cx, |f, cx| f.set_git_panel_dock(dock, cx));
+        self.shell.update(cx, |shell, cx| {
+            shell.set_panel_side(GIT_PANEL_ID, side_for(dock), cx);
+        });
+        self.refresh_settings_window(cx);
+    }
+
+    fn toggle_git_panel(&mut self, cx: &mut Context<Self>) {
+        self.shell.update(cx, |shell, cx| shell.toggle_panel(GIT_PANEL_ID, cx));
+        self.git_panel.update(cx, |panel, cx| panel.refresh(cx));
+    }
+
+    fn handle_toggle_git_panel(&mut self, _: &ToggleGitPanel, _window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_git_panel(cx);
+    }
+
+    fn handle_dock_git_panel_left(&mut self, _: &DockGitPanelLeft, _window: &mut Window, cx: &mut Context<Self>) {
+        self.set_git_dock(SidebarDock::Left, cx);
+    }
+
+    fn handle_dock_git_panel_right(&mut self, _: &DockGitPanelRight, _window: &mut Window, cx: &mut Context<Self>) {
+        self.set_git_dock(SidebarDock::Right, cx);
     }
 
     fn set_agent_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
@@ -1036,6 +1110,9 @@ impl ApiClient {
         global!(ThemeChange, handle_theme_change);
         global!(ToggleFilePanel, handle_toggle_file_panel);
         global!(ToggleEnvPanel, handle_toggle_env_panel);
+        global!(ToggleGitPanel, handle_toggle_git_panel);
+        global!(DockGitPanelLeft, handle_dock_git_panel_left);
+        global!(DockGitPanelRight, handle_dock_git_panel_right);
         global!(ToggleResponse, handle_toggle_response);
         global!(ToggleAgentPanel, handle_toggle_agent_panel);
         global!(ToggleThreads, handle_toggle_threads);
@@ -1200,6 +1277,9 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_activate_tab))
             .on_action(cx.listener(Self::handle_toggle_file_panel))
             .on_action(cx.listener(Self::handle_toggle_env_panel))
+            .on_action(cx.listener(Self::handle_toggle_git_panel))
+            .on_action(cx.listener(Self::handle_dock_git_panel_left))
+            .on_action(cx.listener(Self::handle_dock_git_panel_right))
             .on_action(cx.listener(Self::handle_toggle_response))
             .on_action(cx.listener(Self::handle_toggle_agent_panel))
             .on_action(cx.listener(Self::handle_toggle_threads))
@@ -1253,7 +1333,19 @@ fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
     .detach();
 }
 
+fn panel_widths(panels: &settings::PanelSettings) -> [(&'static str, Pixels); 4] {
+    [
+        (FILE_PANEL_ID, px(panels.file_panel.default_width)),
+        (ENV_PANEL_ID, px(panels.env_panel.default_width)),
+        (AGENT_PANEL_ID, px(panels.agent_panel.default_width)),
+        (GIT_PANEL_ID, px(panels.git_panel.default_width)),
+    ]
+}
+
 fn main() {
+    if crate::git::askpass::answer_for_git() {
+        return;
+    }
     if crate::update::handover::is_check_run() {
         return;
     }
@@ -1261,7 +1353,6 @@ fn main() {
 
     app.run(move |cx| {
         gpui_kit::init(cx);
-        crate::ui::prompt::bind_keys(cx);
         crate::keymap::ensure_user_keymap();
         crate::keymap::reload_keymaps(cx);
         let _ = fs::workspace::init();
@@ -1308,7 +1399,7 @@ fn main() {
             Theme::change(mode, None, cx);
         }
         let settings = AppSettings::global(cx).clone();
-        Theme::update(cx, |theme| {
+        crate::ui::zed_theme::update(cx, |theme| {
             theme.font_family = settings.font.family.into();
             theme.mono_font_family = settings.font.buffer_family.into();
             theme.font_size = px(settings.font.size);
@@ -1320,11 +1411,11 @@ fn main() {
         drive::start(cx);
         cx.spawn(async move |cx| {
             cx.open_window(
-                WindowOptions {
+                drive::quiet(WindowOptions {
                     titlebar: Some(TitleBar::title_bar_options()),
                     window_decorations: Some(WindowDecorations::Client),
                     ..Default::default()
-                },
+                }),
                 |window, cx| {
                     let view = cx.new(|cx| {
                         let mut client = ApiClient::new(window, cx);
@@ -1336,7 +1427,9 @@ fn main() {
                     ApiClient::register_global_actions(&view, window, cx);
                     ApiClient::ask_before_closing(&view, window, cx);
                     crate::update::Updater::start(cx);
-                    window.activate_window();
+                    if !drive::in_background() {
+                        window.activate_window();
+                    }
                     window.on_next_frame(|_, _| crate::update::handover::announce_ready());
                     cx.new(|cx| Root::new(view, window, cx))
                 },

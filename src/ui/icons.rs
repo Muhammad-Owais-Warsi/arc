@@ -50,10 +50,12 @@ pub enum IconName {
     Settings,
     Minus,
     Search,
+    #[strum(serialize = "undo-2")]
     Undo2,
     Info,
     Variable,
     SquareMenu,
+    #[strum(serialize = "settings-2")]
     Settings2,
     Menu,
     Monitor,
@@ -85,10 +87,24 @@ pub enum IconName {
     FileText,
     Download,
     ArrowUpRight,
-    FolderLight,
-    FolderOpenLight,
-    Diamond,
-    DiamondFilled,
+    GitBranch,
+    SquareDot,
+    SquarePlus,
+    Diff,
+    ArrowUpFromLine,
+    Maximize,
+    Minimize,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    #[strum(serialize = "rows-2")]
+    Rows2,
+    DiffUnified,
+    DiffSplit,
+    #[strum(serialize = "columns-2")]
+    Columns2,
+    SquareMinus,
+    RefreshCw,
+    CloudUpload,
 }
 
 impl IconNamed for IconName {

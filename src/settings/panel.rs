@@ -138,13 +138,13 @@ impl SettingsPanel {
     fn ensure_font_states(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.font_state.is_none() {
             self.font_state = Some(Self::font_combobox(window, cx, |family, cx| {
-                Theme::update(cx, |theme| theme.font_family = family.clone().into());
+                crate::ui::zed_theme::update(cx, |theme| theme.font_family = family.clone().into());
                 AppSettings::global_mut(cx).font.family = family;
             }));
         }
         if self.buffer_font_state.is_none() {
             self.buffer_font_state = Some(Self::font_combobox(window, cx, |family, cx| {
-                Theme::update(cx, |theme| theme.mono_font_family = family.clone().into());
+                crate::ui::zed_theme::update(cx, |theme| theme.mono_font_family = family.clone().into());
                 AppSettings::global_mut(cx).font.buffer_family = family;
             }));
         }
@@ -245,7 +245,7 @@ impl SettingsPanel {
                         },
                         |cx: &App| Theme::global(cx).font_size.as_f32() as f64,
                         |val: f64, cx: &mut App| {
-                            Theme::update(cx, |theme| theme.font_size = px(val as f32));
+                            crate::ui::zed_theme::update(cx, |theme| theme.font_size = px(val as f32));
                             AppSettings::global_mut(cx).font.size = val as f32;
                             AppSettings::save(cx);
                         },
@@ -264,7 +264,7 @@ impl SettingsPanel {
                         },
                         |cx: &App| Theme::global(cx).mono_font_size.as_f32() as f64,
                         |val: f64, cx: &mut App| {
-                            Theme::update(cx, |theme| theme.mono_font_size = px(val as f32));
+                            crate::ui::zed_theme::update(cx, |theme| theme.mono_font_size = px(val as f32));
                             AppSettings::global_mut(cx).font.buffer_size = val as f32;
                             AppSettings::save(cx);
                         },

@@ -19,20 +19,8 @@ impl ApiClient {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let titlebar = self.titlebar.clone();
-        ask_name(
-            NameQuestion {
-                title: "Create Workspace",
-                note: "A workspace keeps your requests and environments together.".into(),
-                placeholder: "Workspace name",
-                confirm_label: "Create",
-            },
-            window,
-            cx,
-            move |name, window, cx| {
-                titlebar.update(cx, |titlebar, cx| titlebar.create_workspace(name, window, cx))
-            },
-        );
+        self.titlebar
+            .update(cx, |titlebar, cx| titlebar.open_workspace_picker(window, cx));
     }
 
     pub fn request_switch(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {

@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use super::model::{Footer, FooterEvent};
 use crate::actions::arc::{
-    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockSidebarLeft,
+    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft,
     DockSidebarRight,
 };
 use crate::agent::{icon_button, tinted};
@@ -58,6 +58,26 @@ impl Footer {
                 dock,
                 Box::new(DockSidebarLeft),
                 Box::new(DockSidebarRight),
+            )
+        })
+    }
+
+    fn render_git_panel_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let dock = self.git_panel_dock();
+        panel_toggle(
+            "toggle-git-panel",
+            IconName::GitBranch,
+            "Git Panel",
+            self.git_panel_open(),
+            cx,
+        )
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(FooterEvent::ToggleGitPanel)))
+        .right_click_menu(move |menu, _, _| {
+            dock_menu(
+                menu,
+                dock,
+                Box::new(DockGitPanelLeft),
+                Box::new(DockGitPanelRight),
             )
         })
     }
@@ -156,6 +176,11 @@ impl Render for Footer {
         match self.file_panel_dock() {
             SidebarDock::Left => left.push(file_panel),
             SidebarDock::Right => right.push(file_panel),
+        }
+        let git_panel = self.render_git_panel_toggle_button(cx).into_any_element();
+        match self.git_panel_dock() {
+            SidebarDock::Left => left.push(git_panel),
+            SidebarDock::Right => right.push(git_panel),
         }
         let env_panel = self.render_env_panel_toggle_button(cx).into_any_element();
         match self.env_panel_dock() {

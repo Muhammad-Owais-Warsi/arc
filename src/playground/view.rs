@@ -58,16 +58,16 @@ impl RequestPlayground {
                         cx,
                     )),
             )
-            .child(
+            .child(crate::ui::filled(
                 Button::new("save")
                     .form_control()
-                    .secondary()
                     .label("Save")
                     .when(self.is_dirty(), |this| this.child(dirty_dot(cx)))
                     .on_click(cx.listener(|this: &mut Self, _, window, cx| {
                         this.save(window, cx);
                     })),
-            )
+                cx,
+            ))
             .child(self.render_send(cx))
             .into_any_element()
     }

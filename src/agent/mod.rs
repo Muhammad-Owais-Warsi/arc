@@ -10,6 +10,7 @@ mod composing;
 mod connection;
 mod cookie_tools;
 mod env_tools;
+mod git_tools;
 mod output_tools;
 mod tab_tools;
 mod hidden;

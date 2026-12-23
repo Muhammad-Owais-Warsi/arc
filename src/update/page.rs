@@ -12,7 +12,7 @@ use crate::actions::arc::RestartToUpdate;
 use crate::dock::tabs::Playground;
 use crate::ui::metrics::button;
 use crate::ui::tokens::Tokens;
-use crate::ui::{IconName, Spinner, TintedButton};
+use crate::ui::{IconName, Spinner, TintedButton, filled};
 
 const TITLE: &str = "What's New";
 const COLUMN_WIDTH: Rems = rems(40.);
@@ -84,13 +84,15 @@ impl WhatsNewPage {
                 .label("Restart to Update")
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(RestartToUpdate), cx))
                 .into_any_element(),
-            Stage::Resting | Stage::Checking | Stage::UpToDate | Stage::Failed(_) => page_button("whats-new-check")
-                .outline()
-                .label("Check for Updates")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.updater.update(cx, |updater, cx| updater.check_now(cx));
-                }))
-                .into_any_element(),
+            Stage::Resting | Stage::Checking | Stage::UpToDate | Stage::Failed(_) => filled(
+                page_button("whats-new-check")
+                    .label("Check for Updates")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.updater.update(cx, |updater, cx| updater.check_now(cx));
+                    })),
+                cx,
+            )
+            .into_any_element(),
         }
     }
 

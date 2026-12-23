@@ -219,7 +219,8 @@ fn agents_can_reach_everything_the_user_can() {
         "save_stress_report", "stop_stress_test", "save_response", "cancel_request", "get_code",
         "list_environments", "create_environment", "rename_environment", "delete_environment",
         "set_variables", "list_workspaces", "switch_workspace", "create_workspace", "folder_auth",
-        "list_tabs", "close_tab", "reopen_closed_tab",
+        "list_tabs", "close_tab", "reopen_closed_tab", "git_status", "git_diff", "git_stage",
+        "git_unstage", "git_commit", "git_branch", "git_fetch", "git_pull", "git_push",
     ] {
         assert!(names.iter().any(|name| name == wanted), "{wanted}");
     }
@@ -266,4 +267,23 @@ fn new_tool_labels_read_like_sentences() {
     assert_eq!(label("arc_switch_workspace", json!({"name": "Demo"})), "Open workspace Demo");
     assert_eq!(label("arc_close_tab", json!({"tab": 2})), "Close tab");
     assert_eq!(label("arc_get_code", json!({"path": "Users/List"})), "Read code for Users/List");
+}
+
+#[test]
+fn git_tools_take_what_the_panel_takes() {
+    assert!(matches!(parse("git_status", json!({})), Ok(ToolRequest::GitStatus)));
+    assert!(matches!(parse("git_diff", json!({"path": "Auth/post"})), Ok(ToolRequest::GitDiff(diff)) if diff.path == "Auth/post"));
+    assert!(parse("git_diff", json!({})).is_err());
+    assert!(matches!(parse("git_stage", json!({})), Ok(ToolRequest::GitStage(paths)) if paths.paths.is_none()));
+    assert!(matches!(
+        parse("git_unstage", json!({"paths": ["a", "b"]})),
+        Ok(ToolRequest::GitUnstage(paths)) if paths.paths.as_deref() == Some(&["a".to_string(), "b".to_string()][..])
+    ));
+    assert!(matches!(
+        parse("git_commit", json!({"message": "Fix login", "amend": true})),
+        Ok(ToolRequest::GitCommit(commit)) if commit.amend == Some(true)
+    ));
+    assert!(matches!(parse("git_branch", json!({"name": "x", "create": true})), Ok(ToolRequest::GitBranch(_))));
+    assert!(matches!(parse("git_push", json!({})), Ok(ToolRequest::GitPush(push)) if push.force.is_none()));
+    assert!(parse("git_push", json!({"remote": "evil"})).is_err());
 }

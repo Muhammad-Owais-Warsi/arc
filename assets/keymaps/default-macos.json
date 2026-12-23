@@ -51,6 +51,7 @@
       "cmd-q": "arc::QuitArc",
       "cmd-b": "arc::ToggleFilePanel",
       "cmd-alt-b": "arc::ToggleEnvPanel",
+      "cmd-alt-g": "arc::ToggleGitPanel",
       "cmd-j": "arc::ToggleResponse",
       "cmd-shift-/": "arc::ToggleAgentPanel",
       "cmd-alt-j": "arc::ToggleThreads",

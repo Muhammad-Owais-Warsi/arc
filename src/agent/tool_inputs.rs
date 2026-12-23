@@ -127,3 +127,40 @@ pub enum AppearanceChoice {
     Dark,
     System,
 }
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GitDiff {
+    #[schemars(description = "Path of a changed file, as git_status lists it")]
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GitPaths {
+    #[schemars(description = "Paths as git_status lists them. Leave out for every change")]
+    pub paths: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GitCommit {
+    pub message: String,
+    #[schemars(description = "Replace the last commit instead of adding one")]
+    pub amend: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GitBranch {
+    pub name: String,
+    #[schemars(description = "Create the branch from the current one first")]
+    pub create: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GitPush {
+    #[schemars(description = "Replace the remote branch with --force-with-lease. Only when the user asked for a force push")]
+    pub force: Option<bool>,
+}
