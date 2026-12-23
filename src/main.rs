@@ -20,6 +20,7 @@ mod headers;
 mod http;
 mod id;
 mod import;
+mod background_window;
 #[cfg(debug_assertions)]
 mod drive;
 mod keymap;
@@ -1442,7 +1443,7 @@ fn main() {
         drive::start(cx);
         cx.spawn(async move |cx| {
             cx.open_window(
-                drive::quiet(WindowOptions {
+                background_window::quiet(WindowOptions {
                     titlebar: Some(TitleBar::title_bar_options()),
                     window_decorations: Some(WindowDecorations::Client),
                     ..Default::default()
@@ -1458,7 +1459,7 @@ fn main() {
                     ApiClient::register_global_actions(&view, window, cx);
                     ApiClient::ask_before_closing(&view, window, cx);
                     crate::update::Updater::start(cx);
-                    if !drive::in_background() {
+                    if !background_window::in_background() {
                         window.activate_window();
                     }
                     window.on_next_frame(|_, _| crate::update::handover::announce_ready());
