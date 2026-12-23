@@ -25,4 +25,5 @@ rm -r "$icons"
 
 codesign --force --deep --sign - "$bundle"
 ln -s /Applications "$stage/Applications"
-hdiutil create -volname Arc -srcfolder "$stage" -ov -format UDZO "dist/Arc-macos.dmg"
+room="$(( $(du -sm "$stage" | cut -f1) * 13 / 10 + 32 ))m"
+hdiutil create -volname Arc -srcfolder "$stage" -fs HFS+ -size "$room" -ov -format UDZO "dist/Arc-macos.dmg"
