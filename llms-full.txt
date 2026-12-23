@@ -1458,6 +1458,19 @@ Source: https://muhammad-owais-warsi.github.io/arc/docs/key-bindings.md
 
 Arc's key bindings can be changed. You can rebind any action, bind sequences of keys, and limit a binding to one part of the app.
 
+## Keymap Editor
+
+Open it with `Ctrl+K Ctrl+S`, or **Open Keymap** in the Arc menu. It lists every action, its keys, where it works and whether the binding is yours or a default.
+
+- Type in the search box to filter by action name. Click the keyboard button to search by the keys you press instead, and **Aa** to match those keys exactly.
+- The filter button shows only conflicts, only your bindings or only the defaults.
+- Double-click a row, or press `Enter`, to change its keys. Press `Ctrl+K` to bind a new action. Right-click a row to edit, delete or copy it.
+- While recording keys, every key you press is taken as part of the shortcut. Press `Escape` three times, or click the stop button, to finish.
+
+Changes go straight into your `keymap.json`. Changing or deleting a default writes an `unbind` for the old keys, so the default stays dimmed in the list. A default that one of your bindings replaces shows dimmed with an info icon, and two of your own bindings on the same keys are marked as a conflict.
+
+**Edit in JSON** (`Ctrl+E`) opens `keymap.json` itself, and **Open Default Key Bindings** in the Arc menu shows the built-in bindings, read only.
+
 ## Default Key Bindings
 
 On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
@@ -1474,11 +1487,12 @@ On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
 | Go back or forward | `Alt+Left`, `Alt+Right` on Windows |
 | Open settings | `Ctrl+,` |
 | Open settings file | `Ctrl+Alt+,` |
+| Keymap editor | `Ctrl+K Ctrl+S` |
 | Command palette | `Ctrl+Shift+P` |
 | Bigger code font | `Ctrl+=` |
 | Smaller code font | `Ctrl+-` |
 | Reset code font | `Ctrl+0` |
-| Pick a theme | `Ctrl+K` |
+| Pick a theme | `Ctrl+K Ctrl+T` |
 | Copy as code | `Ctrl+Shift+G` |
 | Quit | `Ctrl+Q` |
 
@@ -1550,7 +1564,7 @@ The file is a list of sections. Each has `bindings`, and can have a `context` an
 
 ### Contexts
 
-A binding with a `context` only works in that part of the app. The deepest match wins. Contexts are `RequestPlayground`, `FilePanel`, `EnvPanel`, `EnvPlayground` and `ResponsePanel`.
+A binding with a `context` only works in that part of the app. The deepest match wins. Contexts include `Workspace`, `RequestPlayground`, `ResponsePanel`, `FilePanel`, `EnvPanel`, `EnvPlayground`, `GitPanel`, `AgentPanel`, `ThreadsSidebar`, `StressTest` and `KeymapEditor`. Join them with `>` for one inside another, such as `AgentPanel > Input`.
 
 A section with a mistake is skipped, and the rest still work.
 
