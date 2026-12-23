@@ -1465,9 +1465,12 @@ Open it with `Ctrl+K Ctrl+S`, or **Open Keymap** in the Arc menu. It lists every
 - Type in the search box to filter by action name. Click the keyboard button to search by the keys you press instead, and **Aa** to match those keys exactly.
 - The filter button shows only conflicts, only your bindings or only the defaults.
 - Double-click a row, or press `Enter`, to change its keys. Press `Ctrl+K` to bind a new action. Right-click a row to edit, delete or copy it.
-- While recording keys, every key you press is taken as part of the shortcut. Press `Escape` three times, or click the stop button, to finish.
+- While recording keys, every key you press is taken as part of the shortcut, `Enter` included, so click **Save** when you are done. Press `Escape` three times, or click the stop button, to stop recording.
+- After you save, the list shows every binding for that action, with the one you just saved selected.
 
-Changes go straight into your `keymap.json`. Changing or deleting a default writes an `unbind` for the old keys, so the default stays dimmed in the list. A default that one of your bindings replaces shows dimmed with an info icon, and two of your own bindings on the same keys are marked as a conflict.
+Changes go straight into your `keymap.json`. Changing or deleting a default adds your new keys and an `unbind` that turns the old keys off. The old default then stays in the list, dimmed, marked "This action is unbound". It can't be edited: change your own row instead. Deleting your last binding for an action removes that `unbind` too, so the default comes back.
+
+A default that one of your bindings replaces on the same keys shows dimmed with an info icon, and two of your own bindings on the same keys are marked as a conflict. Saving a binding you already have is refused.
 
 **Edit in JSON** (`Ctrl+E`) opens `keymap.json` itself, and **Open Default Key Bindings** in the Arc menu shows the built-in bindings, read only.
 
