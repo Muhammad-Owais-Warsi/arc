@@ -19,7 +19,17 @@ shots="".join(f'<figure class="pair{"" if n=="edits" else " narrow"}" data-shot{
 n=len({r[0] for r in json.loads((SITE/"licenses.json").read_text(encoding="utf-8"))})
 s=R("page.html")
 release=json.loads(R("release.json"))
-for k,v in dict(VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
+from html import escape as esc
+road=json.loads(R("roadmap.json"))
+STATES=dict(progress=('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',"In progress"),done=('<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',"Done"))
+ISSUES="https://github.com/Muhammad-Owais-Warsi/arc/issues/"
+def card(title,text,state=None,issue=None):
+    badge=f'<span class="state {state}">{STATES[state][0]}{STATES[state][1]}</span>' if state else f'<span class="state">#{issue}</span>'
+    body=f'<div><h3>{esc(title)}</h3>{badge}</div><p>{esc(text)}</p>'
+    return f'<li><a href="{ISSUES}{issue}">{body}</a></li>' if issue else f'<li>{body}</li>'
+def column(label,cards): return f'<div class="lane"><p class="lanehead"><em>{label}</em><span>{len(cards)}</span></p><ul>{"".join(cards)}</ul></div>'
+ROADMAP=column("Currently working on",[card(t,d,s,*rest) for t,s,d,*rest in road["now"]])+column("Coming up next",[card(t,d,issue=i) for t,d,i in road["next"]])
+for k,v in dict(ROADMAP=ROADMAP,VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
  BIG_ARC=big("arc",None,inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
  BIG_STRESS=big("stress",None,"A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
@@ -36,5 +46,8 @@ NODES='<span class="nodes" aria-hidden="true">'+'<i></i>'*8+'</span>'
 s,marked=re.subn(r'(<section class="band[^"]*"[^>]*>|<footer class="foot">)',lambda m:m.group(1)+NODES,s)
 assert marked>10,marked
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
-from llms import build as llms
-(SITE/"llms.txt").write_text(llms(s,R("home.js")),encoding="utf-8",newline="\n")
+from docs import build as docs
+pages=docs(SITE,R("style.css"))
+from llms import build as llms, full
+(SITE/"llms.txt").write_text(llms(s,R("home.js"),pages),encoding="utf-8",newline="\n")
+(SITE/"llms-full.txt").write_text(full(s,pages),encoding="utf-8",newline="\n")

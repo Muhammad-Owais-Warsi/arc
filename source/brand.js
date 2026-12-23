@@ -6,7 +6,7 @@ const mk='<svg viewBox="0 0 612 612" aria-hidden="true"><use href="#arc"/></svg>
 $('rules').innerHTML=[["Don't stretch it",'transform:scale(1.35,.7)'],["Don't tilt it",'transform:rotate(-18deg)'],["Don't recolour it",'color:#d8481d'],["Don't add a shadow",'filter:drop-shadow(5px 7px 2px #0008)'],["Don't crop it",'width:130%;transform:translate(26%,12%)']].map(([h,s])=>`<div class="no"><div class="pic">${mk.replace('<svg',`<svg style="${s}"`)}</div><h3>${h}</h3></div>`).join('');
 $('cols').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const s=b.querySelector('span');try{await navigator.clipboard.writeText(b.dataset.c);s.textContent='Copied'}catch{s.textContent='Copy failed'}setTimeout(()=>s.textContent=b.dataset.c,1400)};
 $('kit').onclick=e=>{const f=e.target.closest('button')?.dataset.f;if(!f)return;const a=document.createElement('a');a.href=`brand/${f}`;a.download=f;a.click();$('saved').textContent=`Downloading ${f}`};
-const pages=['download','brand','licenses'];
+const pages=['download','roadmap','brand','licenses'];
 const show=()=>{const on=pages.find(p=>location.hash==='#'+p);pages.forEach(p=>$(p).hidden=p!==on);$('home').hidden=!!on;if(on)scrollTo(0,0);else if(location.hash.length>1)document.getElementById(location.hash.slice(1))?.scrollIntoView()};
 const loose=()=>{const id=location.hash.slice(1);if(!id||pages.includes(id))return show();history.replaceState(null,'',location.pathname+location.search);reach(id)};
 addEventListener('hashchange',loose);if(pages.includes(location.hash.slice(1)))show();

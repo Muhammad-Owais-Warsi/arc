@@ -66,7 +66,24 @@ def section(title, blocks, extra=()):
     return [line for line in lines + list(extra) + rows] + [""]
 
 
-def build(page, script):
+def docs_section(pages):
+    lines = ["## Docs", "", f"Every page is also plain Markdown. All of them in one file: {SITE_URL}llms-full.txt", ""]
+    for group in dict.fromkeys(entry["group"] for entry in pages):
+        lines += [f"### {group}", ""]
+        lines += [f"- [{entry['title']}]({SITE_URL}docs/{entry['slug']}.md): {entry['description']}" for entry in pages if entry["group"] == group]
+        lines.append("")
+    return lines
+
+
+def full(page, pages):
+    summary = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
+    lines = ["# Arc Docs", "", f"> {summary}", "", f"Website: {SITE_URL}", f"Source code: {REPO}", ""]
+    for entry in pages:
+        lines += ["---", "", f"Source: {SITE_URL}docs/{entry['slug']}.md", "", entry["markdown"].strip(), ""]
+    return "\n".join(lines)
+
+
+def build(page, script, pages=()):
     found = Sections()
     found.feed(page)
     found = found.found
@@ -87,8 +104,9 @@ def build(page, script):
     if linux:
         lines.append(f"- Linux install command: `{html.unescape(linux.group(1))}`")
     lines += [f"- [All releases and changelog]({REPO}/releases)", ""]
+    lines += docs_section(pages)
     lines += ["## More", ""]
     lines += [f"- [README]({REPO}#readme)", f"- [Contributing]({REPO}/blob/master/CONTRIBUTING.md)"]
     lines += [f"- [Report an issue]({REPO}/issues)", f"- [License: Apache 2.0]({REPO}/blob/master/LICENSE)"]
-    lines += [f"- [Brand kit]({SITE_URL}#brand)", ""]
+    lines += [f"- [Docs]({SITE_URL}docs/)", f"- [Roadmap]({SITE_URL}#roadmap)", f"- [Brand kit]({SITE_URL}#brand)", ""]
     return "\n".join(lines)

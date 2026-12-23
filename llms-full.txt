@@ -1,0 +1,1592 @@
+# Arc Docs
+
+> Arc is an open source desktop app for building and sending API requests, by hand or with your coding agent.
+
+Website: https://muhammad-owais-warsi.github.io/arc/
+Source code: https://github.com/Muhammad-Owais-Warsi/arc
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/index.md
+
+# Getting Started
+
+Arc is an open source API client with built-in support for coding agents.
+
+This guide covers the essential commands, workspace setup and navigation basics.
+
+## Quick Start
+
+### Welcome Page
+
+When you open Arc for the first time, a short setup page lets you pick a theme, install an agent, import collections and choose whether Arc updates itself. Select **Finish Setup** or press `Ctrl+Enter` (`Cmd+Enter` on macOS).
+
+After that, the Welcome page offers quick actions to create a request, create or open a workspace, or browse your agent threads. To reopen it, open the Help menu and select **Show Welcome**.
+
+### 1. Open a Workspace
+
+A workspace is a folder of requests, folders and environments. Select **Create Workspace** on the Welcome page and give it a name. Arc creates two environments in it, `local` and `production`.
+
+To switch workspaces later, select the workspace name at the top left of the window.
+
+### 2. Learn the Essential Commands
+
+| Action | Windows & Linux | macOS |
+|---|---|---|
+| New request | `Ctrl+N` | `Cmd+N` |
+| Send | `Ctrl+Enter` | `Cmd+Enter` |
+| Save | `Ctrl+S` | `Cmd+S` |
+| Close tab | `Ctrl+W` | `Cmd+W` |
+| Copy as code | `Ctrl+Shift+G` | `Cmd+Shift+G` |
+| Pick a theme | `Ctrl+K` | `Cmd+K` |
+| Open settings | `Ctrl+,` | `Cmd+,` |
+
+See [Key Bindings](https://muhammad-owais-warsi.github.io/arc/docs/key-bindings.md) for the full list.
+
+### Panel Layout
+
+| Panel | Windows & Linux | macOS | Shows |
+|---|---|---|---|
+| Files | `Ctrl+B` | `Cmd+B` | Requests and folders |
+| Environments | `Ctrl+Alt+B` | `Cmd+Alt+B` | Environments and variables |
+| Git | `Ctrl+Alt+G` | `Cmd+Alt+G` | Changes, history and branches |
+| Response | `Ctrl+J` | `Cmd+J` | The latest response |
+| Agent | `Ctrl+Shift+/` | `Cmd+Shift+/` | Your agent chat |
+
+Each panel can sit on the left or the right. Change it in Settings, under **Panels**.
+
+### 3. Configure Arc
+
+Open Settings with `Ctrl+,` (`Cmd+,`), or edit the settings file directly with `Ctrl+Alt+,` (`Cmd+Alt+,`). See [All Settings](https://muhammad-owais-warsi.github.io/arc/docs/all-settings.md).
+
+### 4. Send Your First Request
+
+1. Press `Ctrl+N` (`Cmd+N`).
+2. Type an address in the URL bar, such as `https://httpbin.org/get`.
+3. Press `Ctrl+Enter` (`Cmd+Enter`).
+
+The response opens below the request.
+
+> **Tip**: Paste a cURL command into the URL bar and Arc fills in the whole request.
+
+### 5. Try an Agent
+
+Open the Agent Panel with `Ctrl+Shift+/` (`Cmd+Shift+/`), install an agent and ask it to build or send a request. Arc asks before it sends anything that can change data. See [AI](https://muhammad-owais-warsi.github.io/arc/docs/ai.md).
+
+## Coming from Another API Client?
+
+Arc imports Postman collections and environments, and OpenAPI files. See [Importing](https://muhammad-owais-warsi.github.io/arc/docs/import.md).
+
+## Join the Community
+
+Arc is open source. Join us on [GitHub](https://github.com/Muhammad-Owais-Warsi/arc) to report bugs, suggest features or contribute code. See what's coming on the [roadmap](https://muhammad-owais-warsi.github.io/arc/#roadmap).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/installation.md
+
+# Installing Arc
+
+## Download Arc
+
+### macOS
+
+Get the latest build from the [download page](https://muhammad-owais-warsi.github.io/arc/#download). Open the disk image and drag Arc to Applications.
+
+### Windows
+
+Get the latest build from the [download page](https://muhammad-owais-warsi.github.io/arc/#download) and run the installer. It installs Arc for your user only, so it doesn't need administrator rights.
+
+### Linux
+
+The easiest way to install Arc is the installation script:
+
+```
+curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh
+```
+
+## System Requirements
+
+### macOS
+
+Arc requires macOS 11 (Big Sur) or later. One app runs on both Apple silicon and Intel Macs.
+
+### Windows
+
+Arc runs on 64-bit Windows 10 and later, on Intel and AMD processors.
+
+### Linux
+
+Arc supports 64-bit Intel and AMD (x86_64) processors.
+
+### Web
+
+Not supported.
+
+## Build from Source
+
+Arc is written in Rust. With Rust installed:
+
+```
+git clone https://github.com/Muhammad-Owais-Warsi/arc
+cd arc
+cargo run --release
+```
+
+Builds from source don't update themselves. A debug build (`cargo run`) keeps its own settings and workspaces, apart from an installed Arc.
+
+> **Note**: Arc's installers aren't signed with Apple or Microsoft yet, so your computer may warn you the first time you open it. See [macOS](https://muhammad-owais-warsi.github.io/arc/docs/macos.md) and [Windows](https://muhammad-owais-warsi.github.io/arc/docs/windows.md).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/updates.md
+
+# Update Arc
+
+Arc is designed to keep itself up to date automatically. You can change this in your settings.
+
+## Auto-updates
+
+By default, Arc checks for updates a few seconds after it starts, then every hour. When a new version is ready, Arc asks before it restarts into it, and shows what's new afterwards.
+
+To check right away, open the Arc menu and select **Check for Updates**.
+
+## How to Check Your Current Version
+
+Open Settings with `Ctrl+,` (`Cmd+,`) and select **About**.
+
+## How to Control Update Behavior
+
+To turn off auto-updates, open Settings and turn off **Update Automatically**, or add this to your settings file:
+
+```
+"auto_update": false
+```
+
+Arc then only tells you when a new version is out.
+
+## How Updates Are Kept Safe
+
+- The list of new versions comes from Arc's GitHub releases, over HTTPS only.
+- That list is signed. Arc checks the signature with a key built into the app and refuses any update it can't confirm is genuine.
+- Each download is checked against the checksum in the signed list.
+- Arc tries the new version before switching to it. If it doesn't start, Arc keeps the version you had.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/uninstall.md
+
+# Uninstall
+
+This guide covers how to uninstall Arc on each operating system.
+
+## macOS
+
+### Standard Installation
+
+Quit Arc, then drag it from Applications to the Trash.
+
+### Removing User Data (Optional)
+
+To remove all your settings, workspaces and agents, delete:
+
+```
+~/Library/Application Support/.arc-api-client
+~/Library/Application Support/arc-api-client
+```
+
+## Linux
+
+### Standard Uninstall
+
+If you installed Arc with the installation script, run:
+
+```
+~/.local/lib/arc/install.sh --uninstall
+```
+
+### Removing User Data (Optional)
+
+```
+rm -rf ~/.config/.arc-api-client ~/.local/share/arc-api-client
+```
+
+## Windows
+
+### Standard Installation
+
+Open **Settings**, **Apps**, **Installed apps**, find Arc and select **Uninstall**.
+
+### Removing User Data (Optional)
+
+Delete these folders:
+
+```
+%APPDATA%\.arc-api-client
+%LOCALAPPDATA%\arc-api-client
+```
+
+> **Warning**: Removing user data deletes your workspaces and requests. Back up any you want to keep first.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/troubleshooting.md
+
+# Troubleshooting
+
+This guide covers common problems in Arc and how to fix them. If yours isn't here, [open an issue](https://github.com/Muhammad-Owais-Warsi/arc/issues).
+
+## Retrieve Arc and System Information
+
+When reporting a problem, include your Arc version (Settings, **About**) and your operating system.
+
+## Startup Issues
+
+### Arc won't open the first time
+
+Arc's installers aren't signed yet. On Windows, select **More info**, then **Run anyway**. On macOS, go to **System Settings**, **Privacy & Security**, and select **Open Anyway**.
+
+### "Invalid settings file"
+
+Your `settings.json` couldn't be read, so Arc started with the defaults. Open it with `Ctrl+Alt+,` (`Cmd+Alt+,`) and fix the mistake, or empty the file to get the defaults back.
+
+## Agent Error Messages
+
+### "needs Node.js"
+
+This agent is installed with npm. Install [Node.js](https://nodejs.org), then try again.
+
+### "Needs uv, which Arc can't install from yet"
+
+Arc can't install agents that need `uv` yet. Add the agent yourself as a custom agent. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md).
+
+### "can't connect to Arc's tools yet"
+
+The agent doesn't support connecting to Arc's tools. Try another agent.
+
+### "Not supported on this platform"
+
+The agent has no build for your operating system.
+
+## Import Errors
+
+### "This collection uses Postman's old v1 format"
+
+Export it again from Postman as **Collection v2.1**.
+
+### "This OpenAPI file has no paths to import"
+
+The file describes no operations, so there's nothing to turn into requests.
+
+### "Open a workspace first, then import into it."
+
+Create or open a workspace, then import again.
+
+## Git Issues
+
+### "Git isn't installed, or Arc can't find it."
+
+Install [Git](https://git-scm.com) and restart Arc.
+
+### You can't create a branch
+
+Make a first commit. Git can only keep more branches once there's a commit.
+
+## Update Issues
+
+### "Arc couldn't confirm this update is genuine"
+
+The update list's signature didn't check out, so Arc refused it. Try again later, or download the latest version from the [download page](https://muhammad-owais-warsi.github.io/arc/#download).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/workspaces.md
+
+# Workspaces and Files
+
+A workspace is a folder of requests. Everything in it is plain JSON files on your computer, with no account and no cloud.
+
+## Open and Switch Workspaces
+
+Select the workspace name at the top left. The list shows your workspaces. Type a new name to create one.
+
+If you save a request with no workspace open, Arc creates one called **My Workspace**.
+
+## The File Panel
+
+Press `Ctrl+B` (`Cmd+B`) to show or hide it. It shows your folders and requests, with each request's method.
+
+Right-click a request or folder to:
+
+- create a file or folder
+- rename it (`Enter` or `F2`)
+- copy its path
+- move it to the Recycle Bin or Trash (`Delete`)
+- delete it for good (`Shift+Delete`), after you confirm
+
+Drag requests and folders to move them. Open tabs follow along.
+
+Drop Postman or OpenAPI files onto the panel to import them. See [Importing](https://muhammad-owais-warsi.github.io/arc/docs/import.md).
+
+## Files on Disk
+
+A request is a `.json` file named after it:
+
+```
+{
+  "name": "Create user",
+  "url": "{{baseUrl}}/users",
+  "method": "POST",
+  "headers": [{ "key": "Content-Type", "value": "application/json", "active": true }],
+  "auth": { "type": "inherit" },
+  "body": { "body_type": "JSON", "body": "{\"name\": \"Ada\"}" }
+}
+```
+
+Other files Arc keeps in a workspace:
+
+| File | What it holds |
+|---|---|
+| `.folder.json` | A folder's auth |
+| `.arc/environments.json` | Your environments and their values |
+
+Both are kept out of Git, so tokens and passwords stay on your computer.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/requests.md
+
+# Requests
+
+A request is a method, an address and everything sent with it. Each saved request is a file in your workspace.
+
+## Create a Request
+
+- Press `Ctrl+N` (`Cmd+N`) for a new, unsaved request tab.
+- Or right-click a folder in the file panel and select **Create File**.
+
+Press `Ctrl+S` (`Cmd+S`) to save. A dot on the tab means it has unsaved changes.
+
+## Method and Address
+
+Pick a method from the list next to the URL bar: GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS. Type the address in the URL bar, or press `Ctrl+L` (`Cmd+L`) to jump there.
+
+Variables such as `{{baseUrl}}` show as pills when they're defined in the active environment. See [Environments](https://muhammad-owais-warsi.github.io/arc/docs/environments.md).
+
+## Query Params and Headers
+
+The **Params** and **Headers** tabs are tables of keys and values. Switch a row off to keep it without sending it.
+
+A query string typed in the address moves into the Params table.
+
+You can paste many rows at once. Arc understands:
+
+- a JSON object, such as `{"page": "1", "limit": "20"}`
+- a query string, such as `page=1&limit=20`
+- one `key: value` pair per line
+
+A header you add yourself wins over the one set by [Authorization](https://muhammad-owais-warsi.github.io/arc/docs/auth.md).
+
+## Send
+
+Press `Ctrl+Enter` (`Cmd+Enter`), or select **Send**. Press `Ctrl+.` (`Cmd+.`) to cancel a request that's still going.
+
+The arrow next to **Send** also offers **Stress Test**. See [Stress tests](https://muhammad-owais-warsi.github.io/arc/docs/stress-tests.md).
+
+## Request Settings
+
+The **Settings** tab controls how one request is sent:
+
+| Setting | Default |
+|---|---|
+| Timeout | None |
+| HTTP version | Auto (also HTTP/1.1 or HTTP/2) |
+| Verify SSL certificates | On |
+| Follow redirects | On, up to 10 |
+| Send Referer on redirect | On |
+| Send cookies | On |
+| Save cookies | On |
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/bodies.md
+
+# Bodies
+
+Pick a body type in the request's **Body** tab.
+
+## Raw
+
+Plain text in one of three formats:
+
+- **JSON** (the default). Arc formats it when you save, and tells you if it isn't valid JSON.
+- **Text**
+- **HTML**
+
+## Form URL Encoded
+
+A table of keys and values, sent as `application/x-www-form-urlencoded`.
+
+## Multipart Form
+
+A table where each field is text or a file. Pick a file from your computer. Arc reads it when you send the request, so the request always sends the file's latest version.
+
+## GraphQL
+
+Write the query in the top editor and its variables as JSON below. Arc sends them as `{"query": …, "variables": …}` and sets `Content-Type: application/json` unless you set your own.
+
+## Variables in Bodies
+
+`{{variables}}` are filled in everywhere in a body: in raw text, in GraphQL, and in form keys, values and file paths. The editors suggest variable names as you type.
+
+## Not Supported Yet
+
+- A body made of one binary file.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/auth.md
+
+# Authorization
+
+Set how a request signs in from its **Authorization** tab.
+
+## Types
+
+| Type | What Arc sends |
+|---|---|
+| Inherit from Folder | Whatever the nearest folder above sets. This is the default. |
+| No Auth | Nothing |
+| Bearer | `Authorization: Bearer <token>` |
+| Basic Auth | `Authorization: Basic` with your username and password |
+| API Key | Your key and value, as a header or a query param |
+
+Every field can use variables, such as `{{token}}`.
+
+## Folder Auth
+
+Set auth once for a whole folder, or the whole workspace:
+
+1. Right-click the folder, or the workspace at the top, in the file panel.
+2. Select **Folder Settings…**.
+3. Pick the auth.
+
+Requests set to **Inherit from Folder** use the nearest folder's auth. If no folder sets any, they send none.
+
+Folder auth is saved in a `.folder.json` file in that folder. Arc keeps this file out of Git, so your tokens aren't committed.
+
+## Not Supported Yet
+
+OAuth 1.0, OAuth 2.0, Digest, AWS Signature, NTLM and other sign-in types. A Bearer token from your provider works in the meantime.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/cookies.md
+
+# Cookies
+
+Each workspace has its own cookie jar.
+
+- Cookies a server sets are saved automatically.
+- Saved cookies are sent with later requests to the same site.
+- If you type your own `Cookie` header, Arc sends yours instead.
+
+Turn **Send cookies** or **Save cookies** off in a request's **Settings** tab to change this for one request.
+
+## Manage Cookies
+
+Open the Arc menu and select **Manage Cookies…**. You can add a cookie for a site, edit or delete one, or clear them all. The **Cookies** tab of a response has a shortcut to the same page.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/responses.md
+
+# Responses
+
+The response opens below the request, or on the right if you set **Response** to the right in Settings. Press `Ctrl+J` (`Cmd+J`) to show or hide it.
+
+## What You See
+
+The status line shows the status code, the time taken and the size. Select the size for a breakdown of what was sent and received.
+
+Three tabs:
+
+- **Body**: the response itself.
+- **Headers**: every response header.
+- **Cookies**: the cookies the server set.
+
+## Body Views
+
+- **JSON** is formatted for reading.
+- **HTML** has **Source** and **Preview**.
+- **Images** (PNG, JPEG, GIF, WebP, BMP and SVG) are shown as pictures.
+- **Other files**, such as PDFs and archives, offer **Save as…** and **View as hex**.
+
+## Server-sent Events
+
+When a server streams events (`text/event-stream`), they appear live as they arrive, with a count in the status line. Switch between **Events** and **Raw**. Press `Ctrl+.` (`Cmd+.`) to stop the stream.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/environments.md
+
+# Environments
+
+Environments let one request work against different servers or accounts. A new workspace starts with `local` and `production`.
+
+## Variables
+
+Write a variable as `{{name}}`. Arc fills it in from the **active** environment when it sends the request. Variables work in:
+
+- the address
+- query param and header values
+- bodies, including form fields and file paths
+- every auth field
+
+A variable that isn't defined is sent as typed, such as `{{name}}`. The editors suggest variable names as you type.
+
+## Switch Environments
+
+Pick an environment from the menu at the top of the window, next to the workspace name. Type a new name there to create an environment.
+
+## Edit Variables
+
+Press `Ctrl+Alt+B` (`Cmd+Alt+B`) to open the Environments panel, then select an environment. Its editor is a table of keys and values. Switch a row off to keep it without using it. Press `Ctrl+S` (`Cmd+S`) to save.
+
+Right-click an environment to copy its variables to another environment, or delete it.
+
+## Keep Values Safe
+
+- Environments are saved in `.arc/environments.json` in your workspace. Arc keeps that file out of Git.
+- Agents only see a variable's name, such as `{{token}}`, never its value.
+- Values are stored as plain text on your computer. Secret variables kept in your system's secure storage are [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/97).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/curl-and-code.md
+
+# cURL & Code
+
+## Paste a cURL Command
+
+Paste a command that starts with `curl` into the URL bar. Arc turns it into a request: method, address, query params, headers, body, auth and cookies.
+
+Arc understands these options:
+
+| Option | Becomes |
+|---|---|
+| `-X`, `--request`, `--url` | Method and address |
+| `-H`, `--header` | Headers |
+| `-d`, `--data`, `--data-raw`, `--data-binary`, `--json` | Body |
+| `--data-urlencode`, `-G` | Query params |
+| `-u`, `--user` | Basic auth |
+| `--oauth2-bearer`, an `Authorization: Bearer` header | Bearer auth |
+| `-b`, `--cookie` | Cookie header |
+| `-k`, `-m`, `--max-redirs`, `--http1.1`, `--http2` | Request settings |
+
+Multipart forms (`-F`, `--form`) aren't read yet.
+
+## Copy as Code
+
+Press `Ctrl+Shift+G` (`Cmd+Shift+G`) to see the open request as code in:
+
+- cURL
+- JavaScript Fetch
+- Axios
+- Python (`requests`)
+- Rust (`reqwest`)
+
+To copy a saved request as cURL straight away, right-click it in the file panel and select **Copy as cURL**.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/stress-tests.md
+
+# Stress Tests
+
+A stress test sends the same request many times and shows how your server copes.
+
+## Run One
+
+Save the request first. Then press `Ctrl+Shift+Enter` (`Cmd+Shift+Enter`), or select the arrow next to **Send** and choose **Stress Test**.
+
+Set:
+
+- **Per second**: from 1 to 500 requests a second. The default is 5.
+- **Seconds**: from 1 to 30. The default is 10.
+
+Select **Start**. You can **Stop** at any time.
+
+Each request waits up to 5 seconds for an answer. Cookies from responses aren't saved during a test.
+
+> **Warning**: Only stress test servers you own or have permission to test.
+
+## Read the Results
+
+- **Summary**: requests sent, failures, the rate actually reached, the average, p50, p95 and p99 times, the slowest request and the data received.
+- **Charts**: response time over time, requests per second, how long requests took, and results by outcome. Select part of a chart to filter the list.
+- **Lists**: every request, the slowest ones and the errors. Select one to see its timing and response.
+
+Arc warns you if your computer couldn't keep up with the rate you asked for.
+
+## Share the Results
+
+| Action | Gives you |
+|---|---|
+| Copy Summary (`Ctrl+Shift+C`) | A Markdown summary |
+| Export HTML Report… | A single file you can open in any browser |
+| Export JSON… | Every result, for scripts |
+| Export CSV… | Every result, for spreadsheets |
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/git.md
+
+# Git
+
+Because a workspace is a folder of files, you can keep it in Git and share it. Arc's Git panel works with the Git already installed on your computer.
+
+Press `Ctrl+Alt+G` (`Cmd+Alt+G`) to open it.
+
+## Start a Repository
+
+If the workspace isn't a Git repository yet, select **Initialize Repository**. Arc also adds `.folder.json` and `.arc/environments.json` to `.gitignore`.
+
+## Changes
+
+The **Changes** tab lists changed files as Conflicts, Tracked and Untracked. Stage or unstage each file, or use **Stage All**.
+
+Write a message and select **Commit**. The arrow next to it offers **Commit Tracked** and **Amend Last Commit**.
+
+The menu also has **Stash All**, **Stash Pop**, **Discard Tracked Changes** and **Trash Untracked Files**.
+
+## The Diff View
+
+Select **View Diff** to see every uncommitted change in one tab, **Unified** or **Split**.
+
+Hover over a change to **Stage**, **Unstage** or **Restore** just that change. Move between changes with the arrows at the top.
+
+## History
+
+The **History** tab shows the last 200 commits, with links to GitHub or GitLab.
+
+## Branches
+
+Select the branch name, at the top of the window or at the bottom of the Git panel. Pick a branch to switch to it, or type a new name to create one. Hover over a branch to delete it.
+
+You need to make a first commit before creating more branches.
+
+## Push and Pull
+
+**Fetch**, **Pull**, **Pull (Rebase)**, **Push** and **Force Push** are in the sync menu. With no remote yet, paste a repository address to publish to it.
+
+## Signing in
+
+When Git needs a password or token, Arc asks in its own window. It passes your answer to Git and doesn't keep it.
+
+## Files Kept Out
+
+Arc never stages `.folder.json` or `.arc/environments.json`, even with **Stage All**. They hold your auth and environment values.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/import.md
+
+# Importing
+
+Arc imports Postman collections and environments, and OpenAPI files.
+
+## How to Import
+
+- Open the Arc menu and select **Import From**, then **Postman** or **OpenAPI**.
+- Or drop the files onto the file panel.
+- Or ask your agent to import them.
+
+You can pick several files at once. Open a workspace first.
+
+## What You Get
+
+- Each collection becomes a new folder named after it. If the name is taken, Arc adds `(2)`, so nothing is overwritten.
+- Collection variables become a new environment named after the collection. Pick it in the environment menu before sending.
+- When it's done, Arc lists what it imported and anything it left out.
+
+## Supported Apps
+
+| App | Status |
+|---|---|
+| Postman | Supported. See [Postman](https://muhammad-owais-warsi.github.io/arc/docs/postman.md). |
+| OpenAPI and Swagger | Supported. See [OpenAPI](https://muhammad-owais-warsi.github.io/arc/docs/openapi.md). |
+| Bruno, Insomnia, Hoppscotch, Thunder Client | [Planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/87) |
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/postman.md
+
+# Postman
+
+Arc imports Postman collections, environments and globals.
+
+## Export from Postman
+
+- **A collection**: open its menu, select **Export** and choose **Collection v2.1**.
+- **An environment**: open the environment's menu and export it.
+
+## What Comes Over
+
+| Postman | Arc |
+|---|---|
+| Collection, folder, request | Folder, folder, request |
+| Method, address, headers | The same. A query in the address moves to Params. |
+| Disabled rows | Kept, still switched off |
+| Raw JSON, HTML and text bodies | The same body type |
+| urlencoded and formdata | Form URL Encoded and Multipart Form, with file fields |
+| GraphQL bodies | A GraphQL body with its query and variables |
+| No Auth, Inherit, Bearer, Basic, API Key | The same, on collections, folders and requests |
+| Follow redirects, max redirects, SSL checks | Request settings |
+| `{{variables}}` | Kept as they are |
+| Collection variables | A new environment named after the collection |
+| Environment and globals files | A new environment |
+
+## Not Supported Yet
+
+After an import, Arc lists everything it left out.
+
+### Left Out
+
+- Pre-request and test scripts. [Scripts are planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/95).
+- Saved example responses.
+- Binary file bodies. The request comes over with an empty body.
+- Descriptions and documentation.
+
+### Imported Differently
+
+- OAuth 1.0, OAuth 2.0, AWS Signature, Digest, Hawk, NTLM, Akamai EdgeGrid, JWT and ASAP auth become No Auth.
+- XML, JavaScript and other raw body languages become Text.
+- GraphQL bodies lose their schema hints.
+- A form field with several files keeps only the first.
+- Path variables such as `:id` stay in the address, without values.
+- Dynamic variables such as `{{$guid}}` and `{{$timestamp}}` stay as text. Arc doesn't fill them in.
+- Folders and requests are shown by name, not in Postman's order.
+- The new environment isn't made active.
+
+### Not Imported
+
+- Other request settings, such as turning off cookies.
+- Postman's cookie jar, proxy and certificate settings.
+- Mock servers, monitors, flows, APIs and workspace settings.
+
+## Files Arc Refuses
+
+- **Collection v1**: export it again as Collection v2.1.
+- **Old Postman data dumps**: export each collection on its own instead.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/openapi.md
+
+# OpenAPI
+
+Arc imports OpenAPI 3 and Swagger 2.0 files, in JSON or YAML.
+
+## What You Get
+
+- **A folder** named after the API's title.
+- **A folder for each tag.** Operations without a tag go at the top.
+- **A request for each operation**, named after its summary, its operation ID or its method and path.
+- **A new environment** with a `baseUrl` variable, taken from the first server, plus empty variables for any sign-in, such as `bearerToken`.
+
+Every request address starts with `{{baseUrl}}`.
+
+## Parameters
+
+| OpenAPI | Arc |
+|---|---|
+| Path parameters | Filled into the address with their example, or a `{{variable}}` |
+| Query parameters | Params |
+| Header parameters | Headers |
+| Required parameters | Switched on |
+| Optional parameters | Kept, switched off |
+
+Values come from the parameter's example, then its default, then the first allowed value.
+
+## Bodies
+
+- **JSON** bodies use the example in the file, or a sample built from the schema.
+- **Form** and **multipart** bodies get a field for each property. Binary fields become file fields.
+- **Text** and **XML** bodies become Text.
+
+## Authorization
+
+| Security scheme | Arc |
+|---|---|
+| HTTP Bearer | Bearer, `{{bearerToken}}` |
+| HTTP Basic | Basic, `{{username}}` and `{{password}}` |
+| API key in a header or query | API Key, `{{apiKey}}` |
+| OAuth 2.0 and OpenID Connect | Bearer, `{{accessToken}}` |
+
+The API's default security becomes the folder's auth. Operations with their own security get that instead.
+
+## Not Supported Yet
+
+### Listed After the Import
+
+- Binary file bodies. The request comes over with an empty body.
+- API keys in a cookie, Digest and other HTTP schemes, and mutual TLS. These requests come over with No Auth.
+
+### Also Not Imported
+
+- Servers after the first one.
+- Cookie parameters.
+- `Accept`, `Content-Type` and `Authorization` header parameters.
+- Responses and their examples, descriptions, webhooks and callbacks.
+- References to other files. References inside the same file work.
+- OAuth 2.0 flows. You get a token variable to fill in yourself.
+- Tags after the first one on an operation.
+- When a security requirement offers alternatives, Arc uses the first.
+
+## Files Arc Refuses
+
+- Swagger versions older than 2.0.
+- Files with no paths.
+- YAML files that aren't OpenAPI or Swagger.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/ai.md
+
+# AI
+
+Arc's AI features work through coding agents you already use, such as Claude, Codex or GitHub Copilot. Arc's AI docs are organized around three areas:
+
+## Agent Paths
+
+Arc runs **external agents** that support the [Agent Client Protocol](https://agentclientprotocol.com). Arc has no agent or model of its own. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md).
+
+## Model Access
+
+Your agent decides which model it uses and how you sign in to it. Sign in the way the agent asks when you first use it. Adding provider keys in Arc's settings is [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/94).
+
+## AI Features
+
+- **[Agent Panel](https://muhammad-owais-warsi.github.io/arc/docs/agent-panel.md)**: chat with your agent about your requests.
+- **[Tools](https://muhammad-owais-warsi.github.io/arc/docs/tools.md)**: what the agent can do in Arc.
+- **[Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md)**: what Arc asks you before it lets the agent act.
+
+## Privacy
+
+What the agent reads, including responses, goes to its model provider. Variable values and secrets stay hidden from it. See [Secrets](https://muhammad-owais-warsi.github.io/arc/docs/secrets.md).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md
+
+# External Agents
+
+External agents are agents that work with Arc through the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Arc hosts the conversation and gives the agent Arc's own tools.
+
+## Install from the ACP Registry
+
+1. Open the Agent Panel with `Ctrl+Shift+/` (`Cmd+Shift+/`).
+2. Open the agent list.
+3. Search for an agent, or filter by **Installed** or **Not Installed**.
+4. Select **Install**, then sign in the way the agent asks.
+
+Some agents are a download that Arc checks before using. Others need [Node.js](https://nodejs.org) installed first. Agents that need `uv` can't be installed from Arc yet.
+
+## Remove an External Agent
+
+Open the agent list and select **Remove** next to the agent.
+
+## Common Agents
+
+The setup page offers these to start with:
+
+- Claude Agent
+- Codex
+- GitHub Copilot
+- Cursor
+
+Many more are in the registry, such as Gemini CLI, OpenCode, goose, Qwen Code, Cline and Mistral Vibe.
+
+## Add a Custom Agent
+
+Add any ACP agent to `agent_servers` in your settings file:
+
+```
+"agent_servers": {
+  "my-agent": { "type": "custom", "command": "my-agent", "args": ["--acp"] }
+}
+```
+
+> **Note**: The agent must be able to connect to Arc's tools over HTTP. If it can't, Arc tells you it "can't connect to Arc's tools yet".
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/agent-panel.md
+
+# Agent Panel
+
+The Agent Panel is where you work with an agent that can build, edit and send your requests.
+
+Open it with `Ctrl+Shift+/` (`Cmd+Shift+/`).
+
+## Getting Started
+
+If you're using the Agent Panel for the first time, install an agent. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md).
+
+## Overview
+
+Type what you want in the message box and press `Enter` to send it. The agent works with the same tabs, requests and environments you do, and its edits appear live in your tabs.
+
+### Creating New Threads
+
+Press `Ctrl+N` (`Cmd+N`) in the Agent Panel to start a new thread.
+
+### Managing Threads
+
+Every conversation is kept as a thread. Press `Ctrl+Alt+J` (`Cmd+Alt+J`) to see them. Press `Shift+Backspace` in the list to delete one. You can reopen old threads with agents that support it.
+
+### Mentioning Requests
+
+Type `@Folder/Name` to point the agent at a request, or `@Folder` for every request in a folder.
+
+### Attaching Files
+
+Attach files, folders and images from your computer to a message.
+
+### Following the Agent
+
+Changes the agent makes show up in your tabs as it works. They stay unsaved until they're saved, so you can review them first.
+
+### Answering Permission Requests
+
+When the agent wants to do something that needs your approval, Arc shows a card in the thread. See [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md).
+
+> **Note**: What the agent reads, including responses, goes to its model provider. Variable values stay hidden.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/tools.md
+
+# Tools
+
+Agents in Arc work through Arc's own tools. They can't open a terminal or read files on your computer through Arc. Tools marked *asks* need your approval; see [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md).
+
+## Request Tools
+
+### list_requests
+
+Lists saved requests and folders, environments and variable names.
+
+### open_request
+
+Opens a saved request in a tab and reads it.
+
+### new_tab
+
+Opens an empty, unsaved request. Works without a workspace.
+
+### create_request
+
+Creates an empty GET request and opens it.
+
+### edit_request
+
+Changes an open request: method, address, params, headers, auth, body, settings, or a whole cURL command.
+
+### save_request
+
+Saves unsaved changes. *Asks.*
+
+### rename_item and move_item
+
+Rename or move a request or folder. Open tabs follow.
+
+### create_folder
+
+Creates a folder.
+
+### delete_request and delete_folder
+
+Move a request, or a folder and its requests, to the Recycle Bin. *Asks.*
+
+## Sending Tools
+
+### send_request
+
+Sends a request and reads the response. *Asks* for anything that can change data, or a new host.
+
+### read_response
+
+Reads the latest response again, or pages through a long one.
+
+### cancel_request
+
+Stops a request that's still sending, or a live stream.
+
+### save_response
+
+Saves the latest response body to a file. *Asks* when given a path.
+
+### get_code
+
+Shows a request as cURL, Fetch, Axios, Python or Rust, with secrets hidden.
+
+## Stress Test Tools
+
+### run_stress_test
+
+Runs a stress test and reads the results. *Asks.*
+
+### read_stress_test and stop_stress_test
+
+Read or stop a stress test.
+
+### save_stress_report
+
+Saves results as HTML, JSON or CSV, or reads a summary.
+
+## Environment Tools
+
+### list_environments
+
+Lists environments and variables, with secret values hidden.
+
+### switch_environment
+
+Makes another environment active.
+
+### create_environment and rename_environment
+
+Create an environment, empty or copied from another, or rename one.
+
+### delete_environment
+
+Deletes an environment. *Asks.*
+
+### set_variables
+
+Adds, changes, switches on or off, or removes variables.
+
+## Workspace Tools
+
+### list_workspaces, switch_workspace and create_workspace
+
+List, open or create workspaces.
+
+### folder_auth
+
+Reads or changes a folder's or the workspace's auth.
+
+## Import Tools
+
+### import_postman
+
+Imports a Postman collection or environment.
+
+### import_openapi
+
+Imports an OpenAPI 3 or Swagger 2.0 file.
+
+## Git Tools
+
+### git_status and git_diff
+
+Read the branch, changed files and recent commits, or one file's diff. Secrets in requests are hidden.
+
+### git_stage, git_unstage and git_commit
+
+Stage, unstage and commit changes.
+
+### git_branch
+
+Switches to a branch, or creates one.
+
+### git_fetch and git_pull
+
+Check the remote, or bring in its commits.
+
+### git_push
+
+Pushes or publishes the branch. *Asks.*
+
+## Arc Tools
+
+### list_tabs, close_tab and reopen_closed_tab
+
+Work with open tabs.
+
+### change_layout
+
+Shows, hides or moves panels.
+
+### change_settings
+
+Changes the theme, fonts and sizes. It can't change automatic updates or your list of agents.
+
+### list_cookies and delete_cookies
+
+Lists kept cookies with their values hidden, or deletes them.
+
+### list_agents and install_agent
+
+Lists agents, or installs one. Installing *asks*.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md
+
+# Tool Permissions
+
+Arc decides which agent actions run right away and which need your approval. You can't loosen these rules, so an agent can't act on its own where it matters.
+
+## How It Works
+
+Reading things runs right away: listing requests, reading responses, checking Git status. Anything that sends, saves, deletes or reaches outside Arc asks first.
+
+## Actions That Ask
+
+| Action | When Arc asks |
+|---|---|
+| Sending a request | When the method can change data (anything but GET, HEAD or OPTIONS), or the host isn't the one the request was saved with |
+| Saving a request | Always |
+| Deleting a request, folder or environment | Always |
+| Running a stress test | Always, showing the host and the pace |
+| Pushing to Git | Always |
+| Installing an agent | Always |
+| Saving a response or report to a file | When the agent gives a path |
+
+## Permission Request in the UI
+
+When the agent asks, you'll see a card in the thread with these choices:
+
+| Choice | Shortcut | What it does |
+|---|---|---|
+| Allow once | `Alt+Shift+A` | Allows just this action |
+| Allow for this thread | `Alt+Shift+Q` | Allows this kind of request for the rest of the thread |
+| Reject | `Alt+Shift+X` | Stops the action |
+
+If anything changes while Arc waits for your answer, the action is cancelled.
+
+## Agent Permission Requests
+
+Agents also ask about their own actions, with their own choices. Arc shows those to you as they come.
+
+> **Warning**: If you turn on an agent option that skips its own questions (such as "yolo" or "full access"), the agent won't ask you about its own actions. Arc still asks before saving, deleting or sending risky requests.
+
+## Built-in Security Rules
+
+These always apply:
+
+- Agents see variable names such as `{{token}}`, never their values.
+- Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`, in requests, responses, diffs and generated code.
+- Agents can't change automatic updates or your list of agents.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/secrets.md
+
+# Secrets
+
+Arc keeps everything on your computer, with no account and no cloud. This page covers where your tokens and passwords live, and who can see them.
+
+## Where Values Live
+
+| What | Where |
+|---|---|
+| Environment variables | `.arc/environments.json` in your workspace |
+| Folder auth | `.folder.json` in that folder |
+| Request auth and headers | The request's own file |
+
+These are plain text files on your computer.
+
+## Git
+
+Arc never stages `.arc/environments.json` or `.folder.json`, even with **Stage All**, and **Initialize Repository** adds them to `.gitignore`.
+
+> **Warning**: A token typed straight into a request's Authorization tab or a header is saved in the request's file, and request files are committed. Use a variable such as `{{token}}` instead.
+
+If you create the repository yourself with `git init`, add both files to `.gitignore`.
+
+## Agents
+
+- Agents see variable names such as `{{token}}`, never their values.
+- Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`.
+- If those values appear in a response, a diff or generated code, Arc hides them there too.
+
+See [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md).
+
+## Updates
+
+Updates are signed and checked before Arc installs them. See [Update](https://muhammad-owais-warsi.github.io/arc/docs/updates.md).
+
+## Planned
+
+Secret variables whose values live in your system's secure storage, so they never touch the workspace, are [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/97).
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/macos.md
+
+# Arc on macOS
+
+## Installing Arc
+
+Download Arc from the [download page](https://muhammad-owais-warsi.github.io/arc/#download). The download is a disk image. Open it and drag Arc to your Applications folder.
+
+### Building from Source
+
+See [Build from Source](https://muhammad-owais-warsi.github.io/arc/docs/installation.md#build-from-source).
+
+## System Requirements
+
+Arc requires macOS 11 (Big Sur) or later. One app runs on both Apple silicon and Intel Macs.
+
+## Uninstall
+
+Drag Arc from Applications to the Trash. To remove your data too, see [Uninstall](https://muhammad-owais-warsi.github.io/arc/docs/uninstall.md#macos).
+
+## Troubleshooting
+
+### Arc won't open, or macOS says it can't be checked
+
+Arc isn't signed with Apple yet. Open Arc once, then go to **System Settings**, **Privacy & Security**, and select **Open Anyway**.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/windows.md
+
+# Arc on Windows
+
+## Installing Arc
+
+Download the installer from the [download page](https://muhammad-owais-warsi.github.io/arc/#download) and run it. It installs Arc for your user only, so it doesn't need administrator rights, and it can add a desktop icon.
+
+## System Requirements
+
+Arc runs on 64-bit Windows 10 and later, on Intel and AMD processors.
+
+## Uninstall
+
+Open **Settings**, **Apps**, **Installed apps**, find Arc and select **Uninstall**. Your requests and settings are kept. To remove them too, see [Uninstall](https://muhammad-owais-warsi.github.io/arc/docs/uninstall.md#windows).
+
+## Troubleshooting
+
+### Windows protected your PC
+
+Arc isn't signed with Microsoft yet. Select **More info**, then **Run anyway**.
+
+### Git sign-in
+
+When Git needs a password or token, Arc asks in its own window. It passes your answer to Git and doesn't keep it.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/linux.md
+
+# Arc on Linux
+
+## Standard Installation
+
+The installation script is the fastest way to install Arc:
+
+```
+curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh
+```
+
+It installs Arc into your home folder, adds an `arc` command and puts Arc in your app menu.
+
+## Other Ways to Install Arc on Linux
+
+### Downloading Manually
+
+Download the `.tar.gz` package from the [releases page](https://github.com/Muhammad-Owais-Warsi/arc/releases/latest).
+
+### Building from Source
+
+See [Build from Source](https://muhammad-owais-warsi.github.io/arc/docs/installation.md#build-from-source).
+
+## Uninstalling Arc
+
+### Standard Uninstall
+
+If you installed Arc with the installation script, run:
+
+```
+~/.local/lib/arc/install.sh --uninstall
+```
+
+Your requests and settings are kept. To remove them too, see [Uninstall](https://muhammad-owais-warsi.github.io/arc/docs/uninstall.md#linux).
+
+## System Requirements
+
+Arc supports 64-bit Intel and AMD (x86_64) processors.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/appearance.md
+
+# Appearance
+
+Make Arc look the way you like.
+
+- **[Themes](https://muhammad-owais-warsi.github.io/arc/docs/themes.md)**: pick One, Ayu or Gruvbox, in light or dark.
+- **[Fonts](https://muhammad-owais-warsi.github.io/arc/docs/fonts.md)**: change the interface and code fonts and their sizes.
+
+## Panel Positions
+
+Each panel can sit on the left or the right. Open Settings, select **Panels** and pick a side for the File, Environment, Agent and Response panels. Responses can also open at the bottom of a request or on its right.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/themes.md
+
+# Themes
+
+Arc comes with these built-in themes:
+
+| Family | Themes |
+|---|---|
+| One | One Dark, One Light |
+| Ayu | Ayu Dark, Ayu Mirage, Ayu Light |
+| Gruvbox | Gruvbox Dark, Dark Hard, Dark Soft, Light, Light Hard, Light Soft |
+
+## Selecting a Theme
+
+Press `Ctrl+K` (`Cmd+K`) to open the theme picker and preview themes.
+
+## Configuring a Theme
+
+Your selected theme is stored in your settings file:
+
+```
+"theme": { "name": "One Dark", "mode": "system" }
+```
+
+## Theme Mode
+
+Set `mode` to `"light"`, `"dark"` or `"system"`. With `"system"`, Arc follows your computer's light or dark setting.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/fonts.md
+
+# Fonts
+
+Arc uses IBM Plex Sans for the interface and Lilex for code. Both come with Arc. You can pick any font installed on your computer.
+
+## UI Font
+
+```
+"font": { "family": "IBM Plex Sans", "size": 18 }
+```
+
+## Editor Font
+
+The editor font is used for URLs, bodies, responses and other code:
+
+```
+"font": { "buffer_family": "Lilex", "buffer_size": 16 }
+```
+
+## Sizes
+
+Font sizes can be from 8 to 72. Change them in Settings, under **General**.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/key-bindings.md
+
+# Key Bindings
+
+Arc's key bindings can be changed. You can rebind any action, bind sequences of keys, and limit a binding to one part of the app.
+
+## Default Key Bindings
+
+On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
+
+### General
+
+| Action | Keys |
+|---|---|
+| New request | `Ctrl+N` |
+| Close tab | `Ctrl+W` |
+| Reopen closed tab | `Ctrl+Shift+T` |
+| Next or previous tab | `Ctrl+Tab`, `Ctrl+Shift+Tab` (also `Ctrl` on macOS) |
+| Go to tab 1 to 9 | `Ctrl+1` to `Ctrl+9` |
+| Go back or forward | `Alt+Left`, `Alt+Right` on Windows |
+| Open settings | `Ctrl+,` |
+| Open settings file | `Ctrl+Alt+,` |
+| Pick a theme | `Ctrl+K` |
+| Copy as code | `Ctrl+Shift+G` |
+| Quit | `Ctrl+Q` |
+
+### Panels
+
+| Action | Keys |
+|---|---|
+| File panel | `Ctrl+B` |
+| Environment panel | `Ctrl+Alt+B` |
+| Git panel | `Ctrl+Alt+G` |
+| Response | `Ctrl+J` |
+| Agent panel | `Ctrl+Shift+/` |
+| Threads | `Ctrl+Alt+J` |
+
+### Requests
+
+| Action | Keys |
+|---|---|
+| Send | `Ctrl+Enter` |
+| Stress test | `Ctrl+Shift+Enter` |
+| Cancel | `Ctrl+.` |
+| Save | `Ctrl+S` |
+| Go to the URL bar | `Ctrl+L` |
+
+### File Panel
+
+| Action | Keys |
+|---|---|
+| New file | `Ctrl+N` |
+| New folder | `Alt+N` on Windows, `Ctrl+Alt+N` on Linux, `Cmd+Alt+N` on macOS |
+| Rename | `Enter` or `F2` |
+| Move to Recycle Bin or Trash | `Delete` or `Backspace` |
+| Delete for good | `Shift+Delete` on Windows and Linux, `Cmd+Delete` on macOS |
+| Copy as cURL | `Ctrl+Shift+C` |
+| Copy path | `Shift+Alt+C` on Windows, `Ctrl+Alt+C` on Linux, `Cmd+Alt+C` on macOS |
+| Stress test | `Ctrl+Shift+Enter` |
+
+### Agents
+
+| Action | Keys |
+|---|---|
+| Allow once | `Alt+Shift+A` |
+| Allow always | `Alt+Shift+Q` |
+| Reject | `Alt+Shift+X` |
+| New thread (in the Agent Panel) | `Ctrl+N` |
+| Thread history (in the threads list) | `Ctrl+G` |
+| Delete thread | `Shift+Backspace` |
+
+## User Keymaps
+
+Your own key bindings go in `keymap.json`, in the folder listed in [Where Arc Keeps Files](https://muhammad-owais-warsi.github.io/arc/docs/files.md). They're loaded over the defaults, so anything there wins.
+
+### Keybinding Syntax
+
+The file is a list of sections. Each has `bindings`, and can have a `context` and an `unbind`:
+
+```
+[
+  { "bindings": { "ctrl-shift-enter": "request::SendRequest" } },
+  { "context": "RequestPlayground", "bindings": { "ctrl-s": "request::SaveRequest" } },
+  { "bindings": { "ctrl-w": null } }
+]
+```
+
+- Modifiers are joined with `-`, such as `ctrl-shift-tab`.
+- Separate the keys of a sequence with a space, such as `"ctrl-k ctrl-s"`.
+- `null` turns a key off.
+- On macOS, use `cmd-` instead of `ctrl-`.
+
+### Contexts
+
+A binding with a `context` only works in that part of the app. The deepest match wins. Contexts are `RequestPlayground`, `FilePanel`, `EnvPanel`, `EnvPlayground` and `ResponsePanel`.
+
+A section with a mistake is skipped, and the rest still work.
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/all-settings.md
+
+# All Settings
+
+This is the complete reference for Arc's settings.
+
+Open Settings with `Ctrl+,` (`Cmd+,`), or the settings file with `Ctrl+Alt+,` (`Cmd+Alt+,`). The settings file editor suggests keys as you type. An empty file is filled with the defaults.
+
+## Auto Update
+
+| Key | Default |
+|---|---|
+| `auto_update` | `true` |
+
+See [Update](https://muhammad-owais-warsi.github.io/arc/docs/updates.md).
+
+## Theme
+
+| Key | Default | Options |
+|---|---|---|
+| `theme.name` | `"One Dark"` | Any built-in theme. See [Themes](https://muhammad-owais-warsi.github.io/arc/docs/themes.md). |
+| `theme.mode` | `"system"` | `"light"`, `"dark"`, `"system"` |
+
+## Fonts
+
+| Key | Default |
+|---|---|
+| `font.family` | `"IBM Plex Sans"` |
+| `font.size` | `18` |
+| `font.buffer_family` | `"Lilex"` |
+| `font.buffer_size` | `16` |
+
+Sizes can be from 8 to 72.
+
+## Panels
+
+| Key | Default | Options |
+|---|---|---|
+| `panel.file_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
+| `panel.env_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
+| `panel.git_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
+| `panel.agent_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
+
+Each panel also has a `default_width`, which is `300` by default.
+
+## Request Playground
+
+| Key | Default | What it does |
+|---|---|---|
+| `playground.request_playground.response_dock` | `"bottom"` | Show responses at the `"bottom"` or `"right"` |
+| `playground.request_playground.save_on_close` | `true` | Save a request when you close its tab |
+
+## Agents
+
+| Key | Default | What it does |
+|---|---|---|
+| `agent_servers` | `{}` | Your own agents. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md). |
+| `agent.favorite_models` | `[]` | Models pinned at the top of the model picker |
+
+---
+
+Source: https://muhammad-owais-warsi.github.io/arc/docs/files.md
+
+# Where Arc Keeps Files
+
+Everything Arc stores is on your computer.
+
+## Settings and Workspaces
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\.arc-api-client` |
+| macOS | `~/Library/Application Support/.arc-api-client` |
+| Linux | `~/.config/.arc-api-client` |
+
+This folder holds:
+
+- `settings.json` and `keymap.json`
+- one folder for each workspace, with its requests and environments
+- your cookies
+- the list of agent threads
+
+## Agents and Downloads
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\arc-api-client` |
+| macOS | `~/Library/Application Support/arc-api-client` |
+| Linux | `~/.local/share/arc-api-client` |
+
+This folder holds installed agents and downloaded updates. Remove a single agent with **Remove** in the agent list.
+
+## Remove Everything
+
+Uninstalling Arc keeps both folders. Delete them to remove your requests, settings and agents too. Back up any workspace you want to keep first.

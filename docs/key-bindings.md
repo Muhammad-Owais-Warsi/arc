@@ -1,0 +1,95 @@
+# Key Bindings
+
+Arc's key bindings can be changed. You can rebind any action, bind sequences of keys, and limit a binding to one part of the app.
+
+## Default Key Bindings
+
+On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
+
+### General
+
+| Action | Keys |
+|---|---|
+| New request | `Ctrl+N` |
+| Close tab | `Ctrl+W` |
+| Reopen closed tab | `Ctrl+Shift+T` |
+| Next or previous tab | `Ctrl+Tab`, `Ctrl+Shift+Tab` (also `Ctrl` on macOS) |
+| Go to tab 1 to 9 | `Ctrl+1` to `Ctrl+9` |
+| Go back or forward | `Alt+Left`, `Alt+Right` on Windows |
+| Open settings | `Ctrl+,` |
+| Open settings file | `Ctrl+Alt+,` |
+| Pick a theme | `Ctrl+K` |
+| Copy as code | `Ctrl+Shift+G` |
+| Quit | `Ctrl+Q` |
+
+### Panels
+
+| Action | Keys |
+|---|---|
+| File panel | `Ctrl+B` |
+| Environment panel | `Ctrl+Alt+B` |
+| Git panel | `Ctrl+Alt+G` |
+| Response | `Ctrl+J` |
+| Agent panel | `Ctrl+Shift+/` |
+| Threads | `Ctrl+Alt+J` |
+
+### Requests
+
+| Action | Keys |
+|---|---|
+| Send | `Ctrl+Enter` |
+| Stress test | `Ctrl+Shift+Enter` |
+| Cancel | `Ctrl+.` |
+| Save | `Ctrl+S` |
+| Go to the URL bar | `Ctrl+L` |
+
+### File Panel
+
+| Action | Keys |
+|---|---|
+| New file | `Ctrl+N` |
+| New folder | `Alt+N` on Windows, `Ctrl+Alt+N` on Linux, `Cmd+Alt+N` on macOS |
+| Rename | `Enter` or `F2` |
+| Move to Recycle Bin or Trash | `Delete` or `Backspace` |
+| Delete for good | `Shift+Delete` on Windows and Linux, `Cmd+Delete` on macOS |
+| Copy as cURL | `Ctrl+Shift+C` |
+| Copy path | `Shift+Alt+C` on Windows, `Ctrl+Alt+C` on Linux, `Cmd+Alt+C` on macOS |
+| Stress test | `Ctrl+Shift+Enter` |
+
+### Agents
+
+| Action | Keys |
+|---|---|
+| Allow once | `Alt+Shift+A` |
+| Allow always | `Alt+Shift+Q` |
+| Reject | `Alt+Shift+X` |
+| New thread (in the Agent Panel) | `Ctrl+N` |
+| Thread history (in the threads list) | `Ctrl+G` |
+| Delete thread | `Shift+Backspace` |
+
+## User Keymaps
+
+Your own key bindings go in `keymap.json`, in the folder listed in [Where Arc Keeps Files](https://muhammad-owais-warsi.github.io/arc/docs/files.md). They're loaded over the defaults, so anything there wins.
+
+### Keybinding Syntax
+
+The file is a list of sections. Each has `bindings`, and can have a `context` and an `unbind`:
+
+```
+[
+  { "bindings": { "ctrl-shift-enter": "request::SendRequest" } },
+  { "context": "RequestPlayground", "bindings": { "ctrl-s": "request::SaveRequest" } },
+  { "bindings": { "ctrl-w": null } }
+]
+```
+
+- Modifiers are joined with `-`, such as `ctrl-shift-tab`.
+- Separate the keys of a sequence with a space, such as `"ctrl-k ctrl-s"`.
+- `null` turns a key off.
+- On macOS, use `cmd-` instead of `ctrl-`.
+
+### Contexts
+
+A binding with a `context` only works in that part of the app. The deepest match wins. Contexts are `RequestPlayground`, `FilePanel`, `EnvPanel`, `EnvPlayground` and `ResponsePanel`.
+
+A section with a mistake is skipped, and the rest still work.

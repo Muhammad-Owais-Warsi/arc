@@ -48,10 +48,73 @@ Everything a request needs. The rest of Arc, one line each.
 - Linux install command: `curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh`
 - [All releases and changelog](https://github.com/Muhammad-Owais-Warsi/arc/releases)
 
+## Docs
+
+Every page is also plain Markdown. All of them in one file: https://muhammad-owais-warsi.github.io/arc/llms-full.txt
+
+### Welcome
+
+- [Getting Started](https://muhammad-owais-warsi.github.io/arc/docs/index.md): Arc is an open source API client with built-in support for coding agents.
+- [Installation](https://muhammad-owais-warsi.github.io/arc/docs/installation.md): Get the latest build from the download page. Open the disk image and drag Arc to Applications.
+- [Update](https://muhammad-owais-warsi.github.io/arc/docs/updates.md): Arc is designed to keep itself up to date automatically. You can change this in your settings.
+- [Uninstall](https://muhammad-owais-warsi.github.io/arc/docs/uninstall.md): This guide covers how to uninstall Arc on each operating system.
+- [Troubleshooting](https://muhammad-owais-warsi.github.io/arc/docs/troubleshooting.md): This guide covers common problems in Arc and how to fix them. If yours isn't here, open an issue.
+
+### Working with Requests
+
+- [Workspaces & Files](https://muhammad-owais-warsi.github.io/arc/docs/workspaces.md): A workspace is a folder of requests. Everything in it is plain JSON files on your computer, with no account and no cloud.
+- [Requests](https://muhammad-owais-warsi.github.io/arc/docs/requests.md): A request is a method, an address and everything sent with it. Each saved request is a file in your workspace.
+- [Bodies](https://muhammad-owais-warsi.github.io/arc/docs/bodies.md): Pick a body type in the request's Body tab.
+- [Authorization](https://muhammad-owais-warsi.github.io/arc/docs/auth.md): Set how a request signs in from its Authorization tab.
+- [Cookies](https://muhammad-owais-warsi.github.io/arc/docs/cookies.md): Each workspace has its own cookie jar.
+- [Responses](https://muhammad-owais-warsi.github.io/arc/docs/responses.md): The response opens below the request, or on the right if you set Response to the right in Settings. Press Ctrl+J (Cmd+J) to show or hide it.
+- [Environments](https://muhammad-owais-warsi.github.io/arc/docs/environments.md): Environments let one request work against different servers or accounts. A new workspace starts with local and production.
+- [cURL & Code](https://muhammad-owais-warsi.github.io/arc/docs/curl-and-code.md): Paste a command that starts with curl into the URL bar. Arc turns it into a request: method, address, query params, headers, body, auth and cookies.
+- [Stress Tests](https://muhammad-owais-warsi.github.io/arc/docs/stress-tests.md): A stress test sends the same request many times and shows how your server copes.
+- [Git](https://muhammad-owais-warsi.github.io/arc/docs/git.md): Because a workspace is a folder of files, you can keep it in Git and share it. Arc's Git panel works with the Git already installed on your computer.
+
+### Importing
+
+- [Overview](https://muhammad-owais-warsi.github.io/arc/docs/import.md): Arc imports Postman collections and environments, and OpenAPI files.
+- [Postman](https://muhammad-owais-warsi.github.io/arc/docs/postman.md): Arc imports Postman collections, environments and globals.
+- [OpenAPI](https://muhammad-owais-warsi.github.io/arc/docs/openapi.md): Arc imports OpenAPI 3 and Swagger 2.0 files, in JSON or YAML.
+
+### AI
+
+- [Overview](https://muhammad-owais-warsi.github.io/arc/docs/ai.md): Arc's AI features work through coding agents you already use, such as Claude, Codex or GitHub Copilot. Arc's AI docs are organized around three areas:
+- [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md): External agents are agents that work with Arc through the Agent Client Protocol (ACP). Arc hosts the conversation and gives the agent Arc's own tools.
+- [Agent Panel](https://muhammad-owais-warsi.github.io/arc/docs/agent-panel.md): The Agent Panel is where you work with an agent that can build, edit and send your requests.
+- [Tools](https://muhammad-owais-warsi.github.io/arc/docs/tools.md): Agents in Arc work through Arc's own tools. They can't open a terminal or read files on your computer through Arc. Tools marked asks need your approval; see Too
+- [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md): Arc decides which agent actions run right away and which need your approval. You can't loosen these rules, so an agent can't act on its own where it matters.
+
+### Privacy & Security
+
+- [Secrets](https://muhammad-owais-warsi.github.io/arc/docs/secrets.md): Arc keeps everything on your computer, with no account and no cloud. This page covers where your tokens and passwords live, and who can see them.
+
+### Platform Support
+
+- [macOS](https://muhammad-owais-warsi.github.io/arc/docs/macos.md): Download Arc from the download page. The download is a disk image. Open it and drag Arc to your Applications folder.
+- [Windows](https://muhammad-owais-warsi.github.io/arc/docs/windows.md): Download the installer from the download page and run it. It installs Arc for your user only, so it doesn't need administrator rights, and it can add a desktop 
+- [Linux](https://muhammad-owais-warsi.github.io/arc/docs/linux.md): The installation script is the fastest way to install Arc:
+
+### Customization
+
+- [Appearance](https://muhammad-owais-warsi.github.io/arc/docs/appearance.md): Make Arc look the way you like.
+- [Themes](https://muhammad-owais-warsi.github.io/arc/docs/themes.md): Arc comes with these built-in themes:
+- [Fonts](https://muhammad-owais-warsi.github.io/arc/docs/fonts.md): Arc uses IBM Plex Sans for the interface and Lilex for code. Both come with Arc. You can pick any font installed on your computer.
+- [Key Bindings](https://muhammad-owais-warsi.github.io/arc/docs/key-bindings.md): Arc's key bindings can be changed. You can rebind any action, bind sequences of keys, and limit a binding to one part of the app.
+
+### Reference
+
+- [All Settings](https://muhammad-owais-warsi.github.io/arc/docs/all-settings.md): This is the complete reference for Arc's settings.
+- [Where Arc Keeps Files](https://muhammad-owais-warsi.github.io/arc/docs/files.md): Everything Arc stores is on your computer.
+
 ## More
 
 - [README](https://github.com/Muhammad-Owais-Warsi/arc#readme)
 - [Contributing](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/CONTRIBUTING.md)
 - [Report an issue](https://github.com/Muhammad-Owais-Warsi/arc/issues)
 - [License: Apache 2.0](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/LICENSE)
+- [Docs](https://muhammad-owais-warsi.github.io/arc/docs/)
+- [Roadmap](https://muhammad-owais-warsi.github.io/arc/#roadmap)
 - [Brand kit](https://muhammad-owais-warsi.github.io/arc/#brand)

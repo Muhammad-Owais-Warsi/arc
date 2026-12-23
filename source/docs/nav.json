@@ -1,0 +1,10 @@
+[
+  ["Welcome", [["index", "Getting Started"], ["installation", "Installation", [["updates", "Update"], ["uninstall", "Uninstall"]]], ["troubleshooting", "Troubleshooting"]]],
+  ["Working with Requests", [["workspaces", "Workspaces & Files"], ["requests", "Requests", [["bodies", "Bodies"], ["auth", "Authorization"], ["cookies", "Cookies"]]], ["responses", "Responses"], ["environments", "Environments"], ["curl-and-code", "cURL & Code"], ["stress-tests", "Stress Tests"], ["git", "Git"]]],
+  ["Importing", [["import", "Overview"], ["postman", "Postman"], ["openapi", "OpenAPI"]]],
+  ["AI", [["ai", "Overview"], ["external-agents", "External Agents"], ["agent-panel", "Agent Panel", [["tools", "Tools"], ["tool-permissions", "Tool Permissions"]]]]],
+  ["Privacy & Security", [["secrets", "Secrets"]]],
+  ["Platform Support", [["macos", "macOS"], ["windows", "Windows"], ["linux", "Linux"]]],
+  ["Customization", [["appearance", "Appearance", [["themes", "Themes"], ["fonts", "Fonts"]]], ["key-bindings", "Key Bindings"]]],
+  ["Reference", [["all-settings", "All Settings"], ["files", "Where Arc Keeps Files"]]]
+]

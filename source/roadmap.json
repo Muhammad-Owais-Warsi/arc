@@ -1,0 +1,64 @@
+{
+  "now": [
+    [
+      "Scripts",
+      "progress",
+      "Run code before a request is sent, and check the answer after.",
+      95
+    ],
+    [
+      "Secret variables",
+      "progress",
+      "Keep tokens and passwords out of workspace files, in your system's secure storage.",
+      97
+    ],
+    [
+      "WebSockets",
+      "progress",
+      "Open a socket, send messages and watch the replies come in.",
+      101
+    ],
+    [
+      "Git panel",
+      "done",
+      "Stage, commit, push and switch branches without leaving Arc."
+    ],
+    [
+      "OpenAPI import",
+      "done",
+      "Turn an OpenAPI file into a folder of ready requests."
+    ],
+    [
+      "GraphQL bodies",
+      "done",
+      "Write a query and its variables, and send it like any request."
+    ],
+    [
+      "Postman import",
+      "done",
+      "Bring over collections and environments from Postman."
+    ]
+  ],
+  "next": [
+    [
+      "Interceptor",
+      "Catch the requests your app sends, look inside and send them again.",
+      100
+    ],
+    [
+      "More imports",
+      "Bring in collections from Bruno, Insomnia, Hoppscotch and Thunder Client.",
+      87
+    ],
+    [
+      "Provider keys in Settings",
+      "Add your own model provider's key in Arc, stored on your computer.",
+      94
+    ],
+    [
+      "Versioned files",
+      "Saved files say which format they use, so older Arc versions never drop your work.",
+      98
+    ]
+  ]
+}

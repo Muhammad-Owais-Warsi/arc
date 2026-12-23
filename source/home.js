@@ -13,7 +13,7 @@ const mine=document.querySelector(`[data-os="${os}"]`);if(mine)document.querySel
 if($('copyline'))$('copyline').onclick=async()=>{const was=$('copied').innerHTML;try{await navigator.clipboard.writeText($('curl').textContent);$('copied').textContent='Copied. Paste it into a terminal.'}catch{getSelection().selectAllChildren($('curl'));$('copied').textContent='Selected. Copy it from here.'}setTimeout(()=>$('copied').innerHTML=was,2400)};
 const showRelease=async()=>{const reply=await fetch('https://api.github.com/repos/Muhammad-Owais-Warsi/arc/releases/latest');if(!reply.ok)return;const {tag_name,published_at}=await reply.json();$('version').textContent=tag_name.replace(/^v/,'');$('released').textContent=new Date(published_at).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})};
 if($('released'))showRelease().catch(()=>{});
-const mark=()=>document.querySelectorAll('nav a[href="#brand"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+const mark=()=>document.querySelectorAll('nav a[href="#brand"],nav a[href="#roadmap"]').forEach(a=>location.hash===a.hash?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 addEventListener('hashchange',mark);mark();
 const menu=$('menu'),isDark=()=>document.documentElement.classList.contains('dark'),name=()=>$('flip').textContent=`Turn Dark Mode ${isDark()?'Off':'On'}`;
 const fold=(d,ms)=>{if(!d.open||d.classList.contains('out'))return;d.classList.add('out');d.timer=setTimeout(()=>d.close(),ms)};
@@ -33,7 +33,7 @@ const away=u=>()=>{location.href=u};
 const copyMark=async()=>{try{const t=await(await fetch('brand/arc-mark-blue.svg')).text();await navigator.clipboard.writeText(t);return 'Copied the mark'}catch{return 'Copy failed'}};
 const groups=()=>[['Switch theme',[[`Turn ${isDark()?'light':'dark'} mode on`,mode(isDark()?'light':'dark')],["Follow the system's settings",mode('auto')]]],
 ['Arc brand',[['Copy mark as SVG',copyMark],['View brand kit',go('#brand')]]],
-['Navigation',[['Home',go('#top')],['Download',go('#download')],['Features',go('#features')],['Stress tests',go('#stress')],['Agents',go('#agents')],['Credits',go('#credits')],['Dependency licenses',go('#licenses')],['GitHub',away('https://github.com/Muhammad-Owais-Warsi/arc'),1],['Report an issue',away('https://github.com/Muhammad-Owais-Warsi/arc/issues'),1]]]];
+['Navigation',[['Home',go('#top')],['Download',go('#download')],['Features',go('#features')],['Stress tests',go('#stress')],['Agents',go('#agents')],['Docs',away('docs/')],['Roadmap',go('#roadmap')],['Credits',go('#credits')],['Dependency licenses',go('#licenses')],['GitHub',away('https://github.com/Muhammad-Owais-Warsi/arc'),1],['Report an issue',away('https://github.com/Muhammad-Owais-Warsi/arc/issues'),1]]]];
 let shown=[],at=0;
 const hide=()=>fold(pal,120);settle(pal);
 pal.oncancel=e=>{e.preventDefault();hide()};
@@ -61,5 +61,22 @@ const fill=async()=>{const [info,people,release]=await Promise.all([fetch(repo),
 if(info.ok){const r=await info.json();show('stars',r.stargazers_count);show('forks',r.forks_count)}
 if(people.ok){const last=/page=(\d+)>; rel="last"/.exec(people.headers.get('link')||'');show('people',last?+last[1]:(await people.json()).length)}
 if(release.ok)show('latest',(await release.json()).tag_name.replace(/^v/,''))};
-if($('stars')){for(const id of ['stars','forks','people'])$(id).textContent='0';$('latest').textContent='0.0.0';fill().catch(()=>{})}}
-
+if($('stars')){for(const id of ['stars','forks','people'])$(id).textContent='0';$('latest').textContent='0.0.0';fill().catch(()=>{})}
+{const bar=$('dropdown'),pop=bar.firstElementChild,triggers=[...document.querySelectorAll('nav .drop')],panels=[...bar.querySelectorAll('.panel')];let current=null,timer,hovered=0;
+const panelOf=t=>bar.querySelector(`[data-panel="${t.dataset.menu}"]`);
+const place=(t,p)=>{const r=t.getBoundingClientRect(),w=p.offsetWidth+2,left=Math.max(8,Math.min(r.left,innerWidth-w-8));bar.style.left=left+'px';bar.style.top=r.bottom+2+'px';pop.style.transformOrigin=`${r.left+r.width/2-left}px -2px`;pop.style.width=p.offsetWidth+'px';pop.style.height=p.offsetHeight+'px'};
+const show=t=>{clearTimeout(timer);if(current===t)return;const next=panelOf(t),first=!current;current=t;
+triggers.forEach(x=>x.setAttribute('aria-expanded',x===t));
+panels.forEach(p=>{if(p!==next&&p.classList.contains('on')){p.classList.remove('on');setTimeout(()=>{if(!p.classList.contains('on'))p.hidden=true},160)}});
+next.hidden=false;if(first){bar.classList.add('instant');bar.hidden=false}
+place(t,next);
+if(first){next.classList.add('on');bar.offsetWidth;bar.classList.remove('instant');requestAnimationFrame(()=>bar.classList.add('open'))}else next.classList.add('on')};
+const hide=()=>{if(!current)return;current=null;triggers.forEach(x=>x.setAttribute('aria-expanded','false'));bar.classList.remove('open');setTimeout(()=>{if(current)return;bar.hidden=true;panels.forEach(p=>{p.classList.remove('on');p.hidden=true})},250)};
+const later=()=>{clearTimeout(timer);timer=setTimeout(hide,150)};
+triggers.forEach(t=>{t.onpointerenter=e=>{if(e.pointerType!=='mouse')return;if(current!==t)hovered=Date.now();show(t)};t.onpointerleave=e=>{if(e.pointerType==='mouse')later()};t.onclick=()=>{if(current===t&&Date.now()-hovered>500)hide();else show(t)}});
+bar.onpointerenter=()=>clearTimeout(timer);bar.onpointerleave=e=>{if(e.pointerType==='mouse')later()};
+bar.addEventListener('click',e=>{if(e.target.closest('a'))hide()});
+document.addEventListener('pointerdown',e=>{if(current&&!e.target.closest?.('#dropdown,nav .drop'))hide()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&current){const t=current;hide();t.focus()}});
+addEventListener('scroll',()=>{if(current)place(current,panelOf(current))},{passive:true});addEventListener('resize',hide)}
+}
