@@ -29,3 +29,9 @@ The full notices are in [assets/themes/LICENSES](assets/themes/LICENSES).
 
 - [GPUI Kit](https://github.com/longbridge/gpui-kit) by Longbridge (Apache 2.0)
 - [Lucide](https://lucide.dev) icons by the Lucide contributors (ISC)
+
+## Videos
+
+Arc's first video was made by [Mohd Anas](https://x.com/mdanassaif).
+
+https://github.com/user-attachments/assets/06784f78-1d40-4d49-bde4-eb128138f3a3

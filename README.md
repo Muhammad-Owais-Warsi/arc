@@ -35,12 +35,6 @@ cargo run --release
 
 On Linux, install the system libraries listed in the [build workflow](.github/workflows/builds.yml) first.
 
-### Video
-
-Made by [Mohd Anas](https://x.com/mdanassaif).
-
-https://github.com/user-attachments/assets/06784f78-1d40-4d49-bde4-eb128138f3a3
-
 ### Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for ways to help with Arc.
