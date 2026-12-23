@@ -16,6 +16,8 @@ Changes go straight into your `keymap.json`. Changing or deleting a default adds
 
 A default that one of your bindings replaces on the same keys shows dimmed with an info icon, and two of your own bindings on the same keys are marked as a conflict. Saving a binding you already have is refused.
 
+You can also ask the agent to change a shortcut, such as "open the theme picker with Ctrl+K Ctrl+E". It uses the same rules, and Arc asks you before anything is saved.
+
 **Edit in JSON** (`Ctrl+E`) opens `keymap.json` itself, and **Open Default Key Bindings** in the Arc menu shows the built-in bindings, read only.
 
 ## Default Key Bindings

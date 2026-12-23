@@ -154,6 +154,10 @@ Shows, hides or moves panels.
 
 Changes the theme, fonts and sizes. It can't change automatic updates or your list of agents.
 
+### list_keybindings and change_keybinding
+
+Lists key bindings, or adds, changes or removes one in your `keymap.json`. Changing *asks*. It can't change the keys that answer the agent's own requests.
+
 ### list_cookies and delete_cookies
 
 Lists kept cookies with their values hidden, or deletes them.

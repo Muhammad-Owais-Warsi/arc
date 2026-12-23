@@ -1142,6 +1142,10 @@ Shows, hides or moves panels.
 
 Changes the theme, fonts and sizes. It can't change automatic updates or your list of agents.
 
+### list_keybindings and change_keybinding
+
+Lists key bindings, or adds, changes or removes one in your `keymap.json`. Changing *asks*. It can't change the keys that answer the agent's own requests.
+
 ### list_cookies and delete_cookies
 
 Lists kept cookies with their values hidden, or deletes them.
@@ -1471,6 +1475,8 @@ Open it with `Ctrl+K Ctrl+S`, or **Open Keymap** in the Arc menu. It lists every
 Changes go straight into your `keymap.json`. Changing or deleting a default adds your new keys and an `unbind` that turns the old keys off. The old default then stays in the list, dimmed, marked "This action is unbound". It can't be edited: change your own row instead. Deleting your last binding for an action removes that `unbind` too, so the default comes back.
 
 A default that one of your bindings replaces on the same keys shows dimmed with an info icon, and two of your own bindings on the same keys are marked as a conflict. Saving a binding you already have is refused.
+
+You can also ask the agent to change a shortcut, such as "open the theme picker with Ctrl+K Ctrl+E". It uses the same rules, and Arc asks you before anything is saved.
 
 **Edit in JSON** (`Ctrl+E`) opens `keymap.json` itself, and **Open Default Key Bindings** in the Arc menu shows the built-in bindings, read only.
 
