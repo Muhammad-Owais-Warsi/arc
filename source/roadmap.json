@@ -7,12 +7,6 @@
       95
     ],
     [
-      "Secret variables",
-      "progress",
-      "Keep tokens and passwords out of workspace files, in your system's secure storage.",
-      97
-    ],
-    [
       "WebSockets",
       "progress",
       "Open a socket, send messages and watch the replies come in.",
