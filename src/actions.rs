@@ -30,7 +30,10 @@ pub mod arc {
             IncreaseUiFontSize,
             Minimize,
             OpenCookies,
+            OpenDefaultKeymap,
             OpenDocs,
+            OpenKeymap,
+            OpenKeymapFile,
             OpenLicenses,
             OpenSettings,
             OpenWorkspace,
@@ -140,4 +143,22 @@ pub mod feedback {
     use gpui_kit::actions;
 
     actions!(feedback, [FileBugReport, RequestFeature]);
+}
+
+pub mod keymap_editor {
+    use gpui_kit::actions;
+
+    actions!(
+        keymap_editor,
+        [
+            CopyAction,
+            CopyContext,
+            CreateBinding,
+            DeleteBinding,
+            EditBinding,
+            ToggleConflictFilter,
+            ToggleExactKeystrokeMatching,
+            ToggleKeystrokeSearch,
+        ]
+    );
 }

@@ -96,12 +96,16 @@ impl KeymapFile {
                     }
                 };
                 let Some(action) = action else { continue };
+                let input = match slot {
+                    Some(KeymapAction::WithArgs(_, args)) => Some(SharedString::from(args.to_string())),
+                    _ => None,
+                };
                 match KeyBinding::load(
                     chord,
                     action,
                     predicate.clone(),
                     section.use_key_equivalents,
-                    None,
+                    input,
                     cx,
                 ) {
                     Ok(binding) => out.push(binding.with_meta(meta)),

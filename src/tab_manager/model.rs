@@ -18,6 +18,8 @@ use crate::http::HttpRequest;
 use crate::playground::{RequestPlayground, RequestPlaygroundEvent};
 use crate::file_panel::FilePanel;
 use crate::response::ResponsePanel;
+use crate::keymap::editor::KeymapEditor;
+use crate::keymap::file_screen::{KeymapFileScreen, KeymapText};
 use crate::settings::{AppSettings, SettingsFileScreen};
 use crate::stress::StressTesting;
 use crate::toast::{ToastRoot, ToastVariant};
@@ -60,6 +62,7 @@ enum UnsavedTab {
     Request(Entity<RequestPlayground>),
     Environment(Entity<EnvPlayground>),
     Settings(Entity<SettingsFileScreen>),
+    Keymap(Entity<KeymapFileScreen>),
 }
 
 impl UnsavedTab {
@@ -68,6 +71,7 @@ impl UnsavedTab {
             Self::Request(view) => view.read(cx).tab_label(cx),
             Self::Environment(view) => view.read(cx).tab_label(cx),
             Self::Settings(view) => view.read(cx).tab_label(cx),
+            Self::Keymap(view) => view.read(cx).tab_label(cx),
         }
     }
 
@@ -80,6 +84,7 @@ impl UnsavedTab {
             Self::Request(view) => view.update(cx, |request, cx| request.save(window, cx)),
             Self::Environment(view) => view.update(cx, |environment, cx| environment.save(cx)),
             Self::Settings(view) => view.update(cx, |settings, cx| settings.save(cx)),
+            Self::Keymap(view) => view.update(cx, |keymap, cx| keymap.save(cx)),
         }
     }
 }
@@ -109,6 +114,7 @@ pub enum SavableTab {
     Request(Entity<RequestPlayground>),
     Environment(Entity<EnvPlayground>),
     SettingsFile(Entity<SettingsFileScreen>),
+    KeymapFile(Entity<KeymapFileScreen>),
 }
 
 pub enum TabManagerEvent {
@@ -132,6 +138,9 @@ pub struct TabManager {
     folder_tabs: Vec<FolderTabMeta>,
     welcome_panel: Option<PanelId>,
     settings_file: Option<SettingsFileTab>,
+    keymap_file: Option<(PanelId, Entity<KeymapFileScreen>)>,
+    default_keymap_panel: Option<PanelId>,
+    keymap_editor: Option<(PanelId, Entity<KeymapEditor>)>,
     agent_registry_panel: Option<PanelId>,
     whats_new_panel: Option<PanelId>,
     diff_tab: Option<(PanelId, Entity<DiffPage>)>,
@@ -165,6 +174,9 @@ impl TabManager {
             folder_tabs: Vec::new(),
             welcome_panel: None,
             settings_file: None,
+            keymap_file: None,
+            default_keymap_panel: None,
+            keymap_editor: None,
             agent_registry_panel: None,
             whats_new_panel: None,
             diff_tab: None,
@@ -386,7 +398,12 @@ impl TabManager {
             .iter()
             .filter(|tab| self.panel_alive(tab.panel, cx) && tab.view.read(cx).is_dirty())
             .map(|tab| UnsavedTab::Settings(tab.view.clone()));
-        let mut tabs: Vec<UnsavedTab> = requests.chain(environments).chain(settings).collect();
+        let keymap = self
+            .keymap_file
+            .iter()
+            .filter(|(panel, view)| self.panel_alive(*panel, cx) && view.read(cx).has_unsaved_changes(cx))
+            .map(|(_, view)| UnsavedTab::Keymap(view.clone()));
+        let mut tabs: Vec<UnsavedTab> = requests.chain(environments).chain(settings).chain(keymap).collect();
         tabs.sort_by_key(|tab| tab.label(cx));
         tabs
     }
@@ -950,6 +967,43 @@ impl TabManager {
         self.activate_dock_panel(pid, window, cx);
     }
 
+    pub fn open_keymap_editor_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.keymap_editor.clone().filter(|(panel, _)| self.panel_alive(*panel, cx));
+        let (panel, editor) = open.unwrap_or_else(|| {
+            let editor = cx.new(|cx| KeymapEditor::new(window, cx));
+            let panel = self.add_center_panel(editor.clone(), None, window, cx);
+            (panel, editor)
+        });
+        self.keymap_editor = Some((panel, editor.clone()));
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+        let search = editor.read(cx).search();
+        search.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    pub fn open_keymap_file_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.keymap_file.clone().filter(|(panel, _)| self.panel_alive(*panel, cx));
+        let (panel, view) = open.unwrap_or_else(|| {
+            let view = cx.new(|cx| KeymapFileScreen::new(KeymapText::User, window, cx));
+            let panel = self.add_center_panel(view.clone(), None, window, cx);
+            (panel, view)
+        });
+        self.keymap_file = Some((panel, view));
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
+    pub fn open_default_keymap_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.default_keymap_panel.filter(|panel| self.panel_alive(*panel, cx));
+        let panel = open.unwrap_or_else(|| {
+            let view = cx.new(|cx| KeymapFileScreen::new(KeymapText::Default, window, cx));
+            self.add_center_panel(view, None, window, cx)
+        });
+        self.default_keymap_panel = Some(panel);
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
+    }
+
     pub fn open_agent_registry_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let open = self
             .agent_registry_panel
@@ -1232,10 +1286,12 @@ impl TabManager {
         let panel = self.active_center_panel(cx)?;
         let environment = || self.env_tabs.iter().find(|meta| meta.panel == panel);
         let settings = || self.settings_file.as_ref().filter(|tab| tab.panel == panel);
+        let keymap = || self.keymap_file.as_ref().filter(|(open, _)| *open == panel);
         self.active_request(cx)
             .map(SavableTab::Request)
             .or_else(|| environment().map(|meta| SavableTab::Environment(meta.view.clone())))
             .or_else(|| settings().map(|tab| SavableTab::SettingsFile(tab.view.clone())))
+            .or_else(|| keymap().map(|(_, view)| SavableTab::KeymapFile(view.clone())))
     }
 
     pub fn active_request(&self, cx: &App) -> Option<Entity<RequestPlayground>> {

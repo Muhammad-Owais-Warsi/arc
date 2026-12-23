@@ -54,6 +54,7 @@ pub struct Button {
     disabled: bool,
     selected: bool,
     full_width: bool,
+    shortcut: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
 
@@ -67,6 +68,7 @@ impl Button {
             disabled: false,
             selected: false,
             full_width: false,
+            shortcut: None,
             on_click: None,
         }
     }
@@ -121,6 +123,11 @@ impl Button {
         self
     }
 
+    pub fn shortcut(mut self, keys: Option<String>) -> Self {
+        self.shortcut = keys.map(SharedString::from);
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -142,11 +149,12 @@ fn backgrounds(style: ButtonStyle, selected: bool, t: &Tokens) -> (Hsla, Hsla, H
         };
     }
     match style {
-        ButtonStyle::Ghost | ButtonStyle::Outlined => (
+        ButtonStyle::Ghost => (
             t.ghost_element_background,
             t.ghost_element_hover,
             t.ghost_element_active,
         ),
+        ButtonStyle::Outlined => (t.element_background, t.ghost_element_hover, t.ghost_element_active),
         ButtonStyle::Filled => (t.element_background, t.element_hover, t.element_active),
         ButtonStyle::Transparent => (
             t.ghost_element_background,
@@ -204,6 +212,9 @@ impl RenderOnce for Button {
                 },
             )
             .child(self.label)
+            .when_some(self.shortcut, |this, keys| {
+                this.child(div().text_size(px(metrics::SHORTCUT_TEXT)).text_color(t.text_muted).child(keys))
+            })
     }
 }
 

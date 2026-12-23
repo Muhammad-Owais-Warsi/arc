@@ -50,6 +50,10 @@ impl Heading {
                 .item(MenuItem::action("Open Settings File", Box::new(OpenSettingsFile)))
                 .item(MenuItem::action("Copy Settings", Box::new(CopySettings)))
                 .separator()
+                .item(MenuItem::action("Open Keymap", Box::new(crate::actions::arc::OpenKeymap)))
+                .item(MenuItem::action("Open Keymap File", Box::new(crate::actions::arc::OpenKeymapFile)))
+                .item(MenuItem::action("Open Default Key Bindings", Box::new(crate::actions::arc::OpenDefaultKeymap)))
+                .separator()
                 .item(MenuItem::submenu("Import From", |menu, _, _| {
                     menu.item(MenuItem::action("Postman", Box::new(crate::actions::arc::ImportPostman)))
                         .item(MenuItem::action("OpenAPI", Box::new(crate::actions::arc::ImportOpenApi)))

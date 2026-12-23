@@ -1,32 +1,37 @@
-//! Keymap orchestration: embedded defaults, then the user file over them.
-//! Later-added bindings win, so the user file always takes precedence.
-
+pub mod dialog;
+pub mod edit;
+pub mod editor;
 mod file;
+pub mod file_screen;
+pub mod recorder;
+pub mod rows;
+pub mod table;
 
 pub use file::KeymapFile;
 
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::{App, Global, KeyBinding, KeyBindingMetaIndex};
 
 use crate::assets::Assets;
+use crate::toast::root::ToastRoot;
+use crate::toast::view::ToastVariant;
 
-const DEFAULT_META: KeyBindingMetaIndex = KeyBindingMetaIndex(2);
-const USER_META: KeyBindingMetaIndex = KeyBindingMetaIndex(0);
+pub const DEFAULT_META: KeyBindingMetaIndex = KeyBindingMetaIndex(2);
+pub const USER_META: KeyBindingMetaIndex = KeyBindingMetaIndex(0);
+const WATCH_PAUSE: Duration = Duration::from_secs(1);
 
-/// Bindings gpui-kit registers at init (input editing keys, menus, lists…).
-/// Snapshotted once, before our first clear, and restored on every reload —
-/// otherwise `clear_key_bindings` would delete Backspace/Delete/arrows in
-/// every input. Snapshot entries carry no meta (User rank), but ours and the
-/// user file are appended after, so ties still resolve in later-added order.
 struct ComponentDefaults {
     bindings: Vec<KeyBinding>,
 }
 
 impl Global for ComponentDefaults {}
 
-/// Zed layout: one default file per OS, because gpui matches modifiers
-/// exactly (on Windows Ctrl reports `control`, never `platform`).
+struct LastSeen(Option<SystemTime>);
+
+impl Global for LastSeen {}
+
 fn default_asset_name() -> &'static str {
     if cfg!(target_os = "macos") {
         "keymaps/default-macos.json"
@@ -47,8 +52,30 @@ fn initial_template_name() -> &'static str {
     }
 }
 
-fn user_keymap_path() -> PathBuf {
+pub fn user_keymap_path() -> PathBuf {
     crate::fs::folders::config_dir().join("keymap.json")
+}
+
+pub fn default_keymap_text() -> String {
+    Assets::get(default_asset_name())
+        .map(|raw| String::from_utf8_lossy(raw.data.as_ref()).into_owned())
+        .unwrap_or_default()
+}
+
+pub fn read_user_keymap() -> String {
+    ensure_user_keymap();
+    read_keymap_file().unwrap_or_default()
+}
+
+fn read_keymap_file() -> std::io::Result<String> {
+    let text = std::fs::read_to_string(user_keymap_path())?;
+    Ok(text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text))
+}
+
+pub fn write_user_keymap(text: &str, cx: &mut App) -> std::io::Result<()> {
+    crate::fs::atomic::write(&user_keymap_path(), text)?;
+    reload_and_report(cx);
+    Ok(())
 }
 
 pub fn ensure_user_keymap() {
@@ -64,52 +91,76 @@ pub fn ensure_user_keymap() {
     }
 }
 
-/// Defaults first, user file over them.
-pub fn reload_keymaps(cx: &mut App) {
-    // Snapshot whatever is bound right now on the first call only
-    // (component defaults); later reloads reuse the stored snapshot so our
-    // own bindings are never snapshotted and duplicated.
+pub fn reload_and_report(cx: &mut App) {
+    let problems = reload_keymaps(cx);
+    if problems.is_empty() {
+        return;
+    }
+    ToastRoot::show_detail(
+        cx,
+        ToastVariant::Error,
+        "keymap.json has a problem".into(),
+        problems.join("\n").into(),
+    );
+}
+
+pub fn watch(cx: &mut App) {
+    cx.set_global(LastSeen(modified()));
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(WATCH_PAUSE).await;
+            let now = modified();
+            let changed = cx.update(|cx| {
+                let changed = cx.global::<LastSeen>().0 != now;
+                if changed {
+                    cx.set_global(LastSeen(now));
+                }
+                changed
+            });
+            if changed {
+                cx.update(reload_and_report);
+            }
+        }
+    })
+    .detach();
+}
+
+fn modified() -> Option<SystemTime> {
+    std::fs::metadata(user_keymap_path()).and_then(|meta| meta.modified()).ok()
+}
+
+pub fn reload_keymaps(cx: &mut App) -> Vec<String> {
     if !cx.has_global::<ComponentDefaults>() {
-        let snapshot: Vec<KeyBinding> = cx
-            .key_bindings()
-            .borrow()
-            .bindings()
-            .cloned()
-            .collect();
+        let snapshot: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
         cx.set_global(ComponentDefaults { bindings: snapshot });
+    }
+    if cx.has_global::<LastSeen>() {
+        cx.set_global(LastSeen(modified()));
     }
     let component = cx.global::<ComponentDefaults>().bindings.clone();
     cx.clear_key_bindings();
     cx.bind_keys(component);
 
     let mut problems = Vec::new();
-    let mut bound = 0;
-    if let Some(raw) = Assets::get(default_asset_name()) {
-        match KeymapFile::parse(std::str::from_utf8(raw.data.as_ref()).unwrap_or("")) {
-            Ok(file) => {
-                let (bindings, mut errors) = file.load(cx, DEFAULT_META);
-                problems.append(&mut errors);
-                bound += bindings.len();
-                cx.bind_keys(bindings);
-            }
-            Err(e) => problems.push(format!("{}: {e:?}", default_asset_name())),
+    match KeymapFile::parse(&default_keymap_text()) {
+        Ok(file) => {
+            let (bindings, mut errors) = file.load(cx, DEFAULT_META);
+            problems.append(&mut errors);
+            cx.bind_keys(bindings);
         }
+        Err(error) => problems.push(format!("{}: {error}", default_asset_name())),
     }
-    match std::fs::read_to_string(user_keymap_path()) {
+    match read_keymap_file() {
         Ok(text) => match KeymapFile::parse(&text) {
             Ok(file) => {
                 let (bindings, mut errors) = file.load(cx, USER_META);
                 problems.append(&mut errors);
-                bound += bindings.len();
                 cx.bind_keys(bindings);
             }
-            Err(e) => problems.push(format!("keymap.json: {e:?}")),
+            Err(error) => problems.push(error.to_string()),
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => problems.push(format!("keymap.json: {e:?}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => problems.push(error.to_string()),
     }
-    eprintln!("[keymap] bound {bound} bindings");
-    for problem in problems {
-        eprintln!("[keymap] {problem}");
-    }
+    problems
 }

@@ -52,7 +52,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel, ToggleGitPanel,
+    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel, ToggleGitPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -145,6 +145,9 @@ impl ApiClient {
         registry.register::<crate::folder_page::FolderPage>("folder-settings");
         registry.register::<crate::cookies::CookiesPage>("cookies");
         registry.register::<crate::git_panel::DiffPage>("git-diff");
+        registry.register::<crate::keymap::editor::KeymapEditor>("keymap-editor");
+        registry.register::<crate::keymap::file_screen::KeymapFileScreen>("keymap-file");
+        registry.register::<crate::keymap::file_screen::KeymapFileScreen>("default-keymap");
         let shell = cx.new(|cx| DockShell::new(window, cx, Rc::new(registry), None));
         let footer = cx.new(|cx| Footer::new(window, cx));
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
@@ -930,6 +933,18 @@ impl ApiClient {
         });
     }
 
+    fn handle_open_keymap(&mut self, _: &OpenKeymap, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager.update(cx, |tabs, cx| tabs.open_keymap_editor_tab(window, cx));
+    }
+
+    fn handle_open_keymap_file(&mut self, _: &OpenKeymapFile, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager.update(cx, |tabs, cx| tabs.open_keymap_file_tab(window, cx));
+    }
+
+    fn handle_open_default_keymap(&mut self, _: &OpenDefaultKeymap, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager.update(cx, |tabs, cx| tabs.open_default_keymap_tab(window, cx));
+    }
+
     fn handle_show_welcome(
         &mut self,
         _: &ShowWelcome,
@@ -1154,6 +1169,9 @@ impl ApiClient {
         global!(SwitchWorkspace, handle_switch_workspace);
         global!(crate::actions::arc::NewWorkspace, handle_new_workspace);
         global!(OpenSettingsFile, handle_open_settings_file);
+        global!(OpenKeymap, handle_open_keymap);
+        global!(OpenKeymapFile, handle_open_keymap_file);
+        global!(OpenDefaultKeymap, handle_open_default_keymap);
         global!(CopySettings, handle_copy_settings);
         global!(DockSidebarLeft, handle_dock_sidebar_left);
         global!(DockSidebarRight, handle_dock_sidebar_right);
@@ -1216,6 +1234,9 @@ impl ApiClient {
             }
             SavableTab::SettingsFile(settings) => {
                 settings.update(cx, |settings, cx| settings.save(cx));
+            }
+            SavableTab::KeymapFile(keymap) => {
+                keymap.update(cx, |keymap, cx| keymap.save(cx));
             }
         });
     }
@@ -1287,6 +1308,9 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_create_workspace))
             .on_action(cx.listener(Self::handle_switch_workspace))
             .on_action(cx.listener(Self::handle_open_settings_file))
+            .on_action(cx.listener(Self::handle_open_keymap))
+            .on_action(cx.listener(Self::handle_open_keymap_file))
+            .on_action(cx.listener(Self::handle_open_default_keymap))
             .on_action(cx.listener(Self::handle_open_agent_registry))
             .on_action(cx.listener(Self::handle_use_agent))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
@@ -1386,7 +1410,8 @@ fn main() {
     app.run(move |cx| {
         gpui_kit::init(cx);
         crate::keymap::ensure_user_keymap();
-        crate::keymap::reload_keymaps(cx);
+        crate::keymap::reload_and_report(cx);
+        crate::keymap::watch(cx);
         let _ = fs::workspace::init();
 
         for font_file in [

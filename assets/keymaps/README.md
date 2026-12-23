@@ -56,7 +56,10 @@ Open the command palette (`cmd-shift-p`). Every name it lists is an action:
 | `cmd-b` / `cmd-alt-b` / `cmd-j` | Toggle file panel / env panel / response |
 | `cmd-shift-p` | Command palette (`command_palette::Toggle`) |
 | `cmd-=` / `cmd--` / `cmd-0` | Code font size (`arc::IncreaseBufferFontSize`, `arc::DecreaseBufferFontSize`, `arc::ResetBufferFontSize`) |
-| `cmd-k` | Select theme (`arc::ThemeChange`) |
+| `cmd-k cmd-t` | Select theme (`arc::ThemeChange`) |
+| `cmd-k cmd-s` | Keymap editor (`arc::OpenKeymap`) |
+| `cmd-e` (keymap editor) | Open `keymap.json` (`arc::OpenKeymapFile`) |
+| `cmd-k` (keymap editor) | Create a binding (`keymap_editor::CreateBinding`) |
 | `cmd-s` | Save request |
 | `cmd-enter` | Send / stop request |
 | `cmd-.` | Cancel request |

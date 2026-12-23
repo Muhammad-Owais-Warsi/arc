@@ -58,7 +58,8 @@
       "alt-shift-a": "agent::AllowOnce",
       "alt-shift-q": "agent::AllowAlways",
       "alt-shift-x": "agent::Reject",
-      "cmd-k": "arc::ThemeChange",
+      "cmd-k cmd-t": "arc::ThemeChange",
+      "cmd-k cmd-s": "arc::OpenKeymap",
       "cmd-shift-p": "command_palette::Toggle",
       "cmd-=": "arc::IncreaseBufferFontSize",
       "cmd-+": "arc::IncreaseBufferFontSize",
@@ -153,6 +154,18 @@
     "use_key_equivalents": true,
     "bindings": {
       "cmd-enter": "arc::FinishSetup"
+    }
+  },
+  {
+    "context": "KeymapEditor",
+    "bindings": {
+      "cmd-e": "arc::OpenKeymapFile",
+      "cmd-k": "keymap_editor::CreateBinding",
+      "alt-f": "keymap_editor::ToggleKeystrokeSearch",
+      "enter": "keymap_editor::EditBinding",
+      "delete": "keymap_editor::DeleteBinding",
+      "cmd-c": "keymap_editor::CopyAction",
+      "cmd-shift-c": "keymap_editor::CopyContext"
     }
   }
 ]

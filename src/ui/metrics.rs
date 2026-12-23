@@ -36,6 +36,7 @@ pub mod button {
     pub const HEIGHT_DEFAULT: f32 = 22.;
     pub const HEIGHT_COMPACT: f32 = 18.;
     pub const HEIGHT_NONE: f32 = 16.;
+    pub const SHORTCUT_TEXT: f32 = 10.;
 
     pub const PAD_X_LARGE: f32 = space::BASE_08;
     pub const PAD_X_MEDIUM: f32 = space::BASE_08;
