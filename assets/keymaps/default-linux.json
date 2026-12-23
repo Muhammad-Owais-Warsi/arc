@@ -58,7 +58,12 @@
       "alt-shift-a": "agent::AllowOnce",
       "alt-shift-q": "agent::AllowAlways",
       "alt-shift-x": "agent::Reject",
-      "ctrl-k": "arc::ThemeChange"
+      "ctrl-k": "arc::ThemeChange",
+      "ctrl-shift-p": "command_palette::Toggle",
+      "ctrl-=": "arc::IncreaseBufferFontSize",
+      "ctrl-+": "arc::IncreaseBufferFontSize",
+      "ctrl--": "arc::DecreaseBufferFontSize",
+      "ctrl-0": "arc::ResetBufferFontSize"
     }
   },
   {

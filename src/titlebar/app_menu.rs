@@ -13,11 +13,7 @@ use crate::ui::metrics::button;
 use crate::ui::tokens::alpha;
 use crate::ui::{GhostButton, IconName, Menu, MenuItem};
 
-const REPOSITORY: &str = "https://github.com/Muhammad-Owais-Warsi/arc";
-const REPORT_BUG: &str = "https://github.com/Muhammad-Owais-Warsi/arc/issues/new?labels=bug";
-const REQUEST_FEATURE: &str =
-    "https://github.com/Muhammad-Owais-Warsi/arc/issues/new?labels=enhancement";
-const LICENSES: &str = "https://muhammad-owais-warsi.github.io/arc/#licenses";
+use crate::commands::help::REPOSITORY;
 const WINDOW_MARGIN: Pixels = px(8.);
 const OPEN_TINT: f32 = 0.1;
 
@@ -60,16 +56,19 @@ impl Heading {
                 }))
                 .item(MenuItem::action("Manage Cookies…", Box::new(crate::actions::arc::OpenCookies)))
                 .separator()
+                .item(MenuItem::action("Command Palette", Box::new(crate::actions::command_palette::Toggle)))
                 .item(MenuItem::action("Select Theme...", Box::new(ThemeChange)))
                 .separator()
                 .item(MenuItem::action("Quit Arc", Box::new(QuitArc))),
             Self::Help => menu
                 .item(MenuItem::action("What's New", Box::new(ShowWhatsNew)))
-                .item(MenuItem::link("View Dependency Licenses", LICENSES))
+                .item(MenuItem::action("Documentation", Box::new(crate::actions::arc::OpenDocs)))
+                .item(MenuItem::action("View Dependency Licenses", Box::new(crate::actions::arc::OpenLicenses)))
                 .item(MenuItem::action("Show Welcome", Box::new(ShowWelcome)))
+                .item(MenuItem::action("Copy System Specs", Box::new(crate::actions::arc::CopySystemSpecsIntoClipboard)))
                 .separator()
-                .item(MenuItem::link("File Bug Report...", REPORT_BUG))
-                .item(MenuItem::link("Request Feature...", REQUEST_FEATURE))
+                .item(MenuItem::action("File Bug Report...", Box::new(crate::actions::feedback::FileBugReport)))
+                .item(MenuItem::action("Request Feature...", Box::new(crate::actions::feedback::RequestFeature)))
                 .separator()
                 .item(MenuItem::link("Arc Repository", REPOSITORY)),
         }

@@ -9,7 +9,10 @@ pub mod arc {
             CheckForUpdates,
             CopyAsCode,
             CopyAsCurl,
+            CopySystemSpecsIntoClipboard,
             CreateWorkspace,
+            DecreaseBufferFontSize,
+            DecreaseUiFontSize,
             DockSidebarLeft,
             DockSidebarRight,
             DockEnvPanelLeft,
@@ -23,11 +26,18 @@ pub mod arc {
             FinishSetup,
             ImportOpenApi,
             ImportPostman,
+            IncreaseBufferFontSize,
+            IncreaseUiFontSize,
+            Minimize,
             OpenCookies,
+            OpenDocs,
+            OpenLicenses,
             OpenSettings,
             OpenWorkspace,
             OpenSettingsFile,
             QuitArc,
+            ResetBufferFontSize,
+            ResetUiFontSize,
             RestartToUpdate,
             ShowWelcome,
             ShowWhatsNew,
@@ -38,7 +48,9 @@ pub mod arc {
             ToggleGitPanel,
             ToggleResponse,
             ToggleAgentPanel,
+            ToggleFullScreen,
             ToggleThreads,
+            Zoom,
         ]
     );
 
@@ -84,4 +96,48 @@ pub mod settings {
     use gpui_kit::actions;
 
     actions!(settings, [SaveSettingsFile]);
+}
+
+pub mod command_palette {
+    use gpui_kit::actions;
+
+    actions!(command_palette, [Toggle]);
+}
+
+pub mod git {
+    use gpui_kit::actions;
+
+    actions!(
+        git,
+        [
+            Branch,
+            Commit,
+            CopyBranchName,
+            Fetch,
+            ForcePush,
+            Init,
+            Pull,
+            PullRebase,
+            Push,
+            RestoreTrackedFiles,
+            StageAll,
+            StashAll,
+            StashPop,
+            TrashUntrackedFiles,
+            Uncommit,
+            UnstageAll,
+        ]
+    );
+}
+
+pub mod theme {
+    use gpui_kit::actions;
+
+    actions!(theme, [ToggleMode]);
+}
+
+pub mod feedback {
+    use gpui_kit::actions;
+
+    actions!(feedback, [FileBugReport, RequestFeature]);
 }

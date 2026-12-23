@@ -6,6 +6,8 @@ pub mod assets;
 mod auth;
 mod body;
 mod code_gen;
+mod command_palette;
+mod commands;
 mod curl;
 mod dock;
 mod env;
@@ -32,6 +34,7 @@ mod query_params;
 mod response;
 mod settings;
 mod stress;
+mod system_specs;
 mod table_paste;
 mod tab_manager;
 mod theme;
@@ -76,6 +79,7 @@ use crate::welcome::welcome::WelcomeScreen;
 use gpui_kit::component::command::CommandState;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{Theme, *};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// Stable ids for the two fixed sidebar panels. Kept as named constants so the
@@ -110,6 +114,7 @@ pub struct ApiClient {
     titlebar: Entity<TitleBarView>,
     settings_window: Option<(WeakEntity<SettingsWindow>, AnyWindowHandle)>,
     theme: Entity<CommandState>,
+    command_palette: Entity<CommandState>,
 }
 
 impl ApiClient {
@@ -144,6 +149,7 @@ impl ApiClient {
         let welcome = cx.new(|cx| WelcomeScreen::new(window, cx));
 
         let theme_switcher = cx.new(|cx| CommandState::new(window, cx));
+        let command_palette = cx.new(|cx| CommandState::new(window, cx));
 
         let tab_manager = cx.new(|_| {
             TabManager::new(
@@ -200,6 +206,7 @@ impl ApiClient {
             titlebar,
             settings_window: None,
             theme: theme_switcher,
+            command_palette,
         };
 
         // Fixed side panels follow the saved dock settings. Both start
@@ -714,12 +721,7 @@ impl ApiClient {
     pub fn reapply_settings(&mut self, cx: &mut Context<Self>) {
         let settings = AppSettings::global(cx).clone();
         theme_choice::reapply(cx);
-        crate::ui::zed_theme::update(cx, |theme| {
-            theme.font_family = settings.font.family.clone().into();
-            theme.mono_font_family = settings.font.buffer_family.clone().into();
-            theme.font_size = px(settings.font.size);
-            theme.mono_font_size = px(settings.font.buffer_size);
-        });
+        crate::commands::appearance::wear_fonts(cx);
         crate::ui::zed_theme::apply(cx);
         let widths = panel_widths(&settings.panel);
         self.shell.update(cx, |shell, cx| {
@@ -975,6 +977,28 @@ impl ApiClient {
         crate::overlay::theme_picker::open(state, window, cx);
     }
 
+    fn handle_toggle_command_palette(
+        &mut self,
+        _: &crate::actions::command_palette::Toggle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let state = self.command_palette.clone();
+        crate::command_palette::view::open(state, window, cx);
+    }
+
+    fn handle_copy_system_specs(
+        &mut self,
+        _: &crate::actions::arc::CopySystemSpecsIntoClipboard,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let specs = crate::system_specs::probe::collect(window);
+        let report = crate::system_specs::text::text(&specs);
+        cx.write_to_clipboard(ClipboardItem::new_string(report.clone()));
+        crate::ui::prompt::notice(window, cx, "Copied into clipboard", report, None);
+    }
+
     fn handle_new_request_tab(
         &mut self,
         _: &NewRequestTab,
@@ -1108,6 +1132,8 @@ impl ApiClient {
         global!(GoForward, handle_go_forward);
         global!(ActivateTab, handle_activate_tab);
         global!(ThemeChange, handle_theme_change);
+        global!(crate::actions::command_palette::Toggle, handle_toggle_command_palette);
+        global!(crate::actions::arc::CopySystemSpecsIntoClipboard, handle_copy_system_specs);
         global!(ToggleFilePanel, handle_toggle_file_panel);
         global!(ToggleEnvPanel, handle_toggle_env_panel);
         global!(ToggleGitPanel, handle_toggle_git_panel);
@@ -1269,6 +1295,11 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_dock_agent_panel_left))
             .on_action(cx.listener(Self::handle_dock_agent_panel_right))
             .on_action(cx.listener(Self::handle_theme_change))
+            .on_action(cx.listener(Self::handle_toggle_command_palette))
+            .on_action(cx.listener(Self::handle_copy_system_specs))
+            .map(crate::commands::appearance::bind)
+            .map(crate::commands::help::bind)
+            .map(|root| crate::commands::git::bind(root, &self.git_panel, cx))
             .on_action(cx.listener(Self::handle_new_request_tab))
             .on_action(cx.listener(Self::handle_close_tab))
             .on_action(cx.listener(Self::handle_reopen_closed_tab))

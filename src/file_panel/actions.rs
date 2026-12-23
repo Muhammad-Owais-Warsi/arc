@@ -12,5 +12,7 @@ actions!(
         RenameItem,
         CopyPath,
         CopyRelativePath,
+        OpenWithSystem,
+        RevealInFileManager,
     ]
 );

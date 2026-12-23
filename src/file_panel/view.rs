@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::actions::{
-    CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
+    CopyPath, CopyRelativePath, OpenWithSystem, RevealInFileManager, CreateFile, CreateFolder, DeleteItem, RenameItem,
     FolderSettings, StressTestPlayground, TrashItem,
 };
 use super::model::{FilePanel, FilePanelEvent};
@@ -75,6 +75,9 @@ fn row_menu(menu: Menu, is_file: bool, is_root: bool) -> Menu {
             "Copy Relative Path",
             Box::new(CopyRelativePath),
         ))
+        .separator()
+        .item(MenuItem::action("Reveal in File Manager", Box::new(RevealInFileManager)))
+        .item(MenuItem::action("Open in Default App", Box::new(OpenWithSystem)))
         .when(!is_root, |menu| {
             menu.separator()
                 .item(MenuItem::action("Rename", Box::new(RenameItem)))
@@ -267,6 +270,8 @@ impl Render for FilePanel {
             .on_action(cx.listener(Self::handle_trash_item))
             .on_action(cx.listener(Self::handle_copy_path))
             .on_action(cx.listener(Self::handle_copy_relative_path))
+            .on_action(cx.listener(Self::handle_reveal_in_file_manager))
+            .on_action(cx.listener(Self::handle_open_with_system))
             .on_action(cx.listener(Self::activate_stress_test_playground))
             .on_action(cx.listener(Self::open_folder_settings))
             .on_action(cx.listener(Self::handle_copy_as_code))

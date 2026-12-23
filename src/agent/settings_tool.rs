@@ -7,7 +7,6 @@ use crate::settings::AppSettings;
 use crate::theme::{apply_theme, get_themes};
 use crate::theme_choice::{Appearance, Family};
 
-const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=72.0;
 
 pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &mut App) -> Reply {
     let themes: Vec<String> = get_themes(cx)
@@ -46,13 +45,7 @@ pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &
     if let Some(save) = change.save_on_close {
         settings.playground.request_playground.save_on_close = save;
     }
-    let font = settings.font.clone();
-    crate::ui::zed_theme::update(cx, |theme| {
-        theme.font_family = font.family.clone().into();
-        theme.mono_font_family = font.buffer_family.clone().into();
-        theme.font_size = px(font.size);
-        theme.mono_font_size = px(font.buffer_size);
-    });
+    crate::commands::appearance::wear_fonts(cx);
     if change != ChangeSettings::default() {
         AppSettings::save(cx);
         cx.refresh_windows();
@@ -80,7 +73,7 @@ fn check(change: &ChangeSettings, themes: &[String], window: &Window) -> Result<
         return Err(format!("There is no theme called {theme}. Pass nothing to list the themes"));
     }
     for size in [change.interface_font_size, change.code_font_size].into_iter().flatten() {
-        if !FONT_SIZES.contains(&size) {
+        if !crate::commands::font_size::SIZES.contains(&size) {
             return Err(format!("Font sizes go from 8 to 72, not {size}"));
         }
     }

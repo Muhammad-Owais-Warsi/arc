@@ -69,6 +69,20 @@ impl OverlayRoot {
         });
     }
 
+    pub fn is_open(cx: &App) -> bool {
+        cx.try_global::<GlobalOverlayRoot>()
+            .is_some_and(|global| global.0.read(cx).current.is_some())
+    }
+
+    pub fn refresh(cx: &mut App) {
+        let entity = cx
+            .try_global::<GlobalOverlayRoot>()
+            .map(|global| global.0.clone());
+        if let Some(entity) = entity {
+            entity.update(cx, |_, cx| cx.notify());
+        }
+    }
+
     pub fn hide(cx: &mut App, window: &mut Window, cancelled: bool) {
         let entity = cx
             .try_global::<GlobalOverlayRoot>()

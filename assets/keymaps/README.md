@@ -36,6 +36,11 @@ A top-level array of sections:
 - A broken section never breaks the rest — it is skipped with an error
   on stderr.
 
+## Finding action names
+
+Open the command palette (`cmd-shift-p`). Every name it lists is an action:
+`arc: toggle file panel` is `arc::ToggleFilePanel`.
+
 ## Default chords
 
 | Chord | Action |
@@ -49,6 +54,8 @@ A top-level array of sections:
 | `cmd-alt-,` | Open the settings file in your editor (`arc::OpenSettingsFile`) |
 | `cmd-q` | Quit (`arc::QuitArc`) |
 | `cmd-b` / `cmd-alt-b` / `cmd-j` | Toggle file panel / env panel / response |
+| `cmd-shift-p` | Command palette (`command_palette::Toggle`) |
+| `cmd-=` / `cmd--` / `cmd-0` | Code font size (`arc::IncreaseBufferFontSize`, `arc::DecreaseBufferFontSize`, `arc::ResetBufferFontSize`) |
 | `cmd-k` | Select theme (`arc::ThemeChange`) |
 | `cmd-s` | Save request |
 | `cmd-enter` | Send / stop request |

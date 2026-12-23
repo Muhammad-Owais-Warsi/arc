@@ -63,7 +63,12 @@
       "ctrl-shift-enter": "request::StressTest",
       "ctrl-.": "request::CancelRequest",
       "ctrl-l": "request::FocusUrl",
-      "ctrl-k": "arc::ThemeChange"
+      "ctrl-k": "arc::ThemeChange",
+      "ctrl-shift-p": "command_palette::Toggle",
+      "ctrl-=": "arc::IncreaseBufferFontSize",
+      "ctrl-+": "arc::IncreaseBufferFontSize",
+      "ctrl--": "arc::DecreaseBufferFontSize",
+      "ctrl-0": "arc::ResetBufferFontSize"
     }
   },
   {

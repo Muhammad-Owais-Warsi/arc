@@ -1,5 +1,5 @@
 use super::actions::{
-    CopyPath, CopyRelativePath, CreateFile, CreateFolder, DeleteItem, RenameItem,
+    CopyPath, CopyRelativePath, OpenWithSystem, RevealInFileManager, CreateFile, CreateFolder, DeleteItem, RenameItem,
     FolderSettings, StressTestPlayground, TrashItem,
 };
 use super::moving::{self, Refusal};
@@ -964,14 +964,32 @@ impl FilePanel {
     }
 
     pub fn handle_copy_path(&mut self, _: &CopyPath, _w: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self
-            .active_node_id
+        if let Some(path) = self.active_path() {
+            cx.write_to_clipboard(ClipboardItem::new_string(path));
+        }
+    }
+
+    pub fn handle_reveal_in_file_manager(
+        &mut self,
+        _: &RevealInFileManager,
+        _w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = self.active_path() {
+            cx.reveal_path(Path::new(&path));
+        }
+    }
+
+    pub fn handle_open_with_system(&mut self, _: &OpenWithSystem, _w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_path() {
+            cx.open_with_system(Path::new(&path));
+        }
+    }
+
+    fn active_path(&self) -> Option<String> {
+        self.active_node_id
             .and_then(|id| self.nodes.get(&id))
-            .map(|n| n.path.clone())
-        else {
-            return;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(path));
+            .map(|node| node.path.clone())
     }
 
     pub fn handle_copy_relative_path(

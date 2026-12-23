@@ -58,7 +58,14 @@
       "alt-shift-a": "agent::AllowOnce",
       "alt-shift-q": "agent::AllowAlways",
       "alt-shift-x": "agent::Reject",
-      "cmd-k": "arc::ThemeChange"
+      "cmd-k": "arc::ThemeChange",
+      "cmd-shift-p": "command_palette::Toggle",
+      "cmd-=": "arc::IncreaseBufferFontSize",
+      "cmd-+": "arc::IncreaseBufferFontSize",
+      "cmd--": "arc::DecreaseBufferFontSize",
+      "cmd-0": "arc::ResetBufferFontSize",
+      "cmd-m": "arc::Minimize",
+      "ctrl-cmd-f": "arc::ToggleFullScreen"
     }
   },
   {
