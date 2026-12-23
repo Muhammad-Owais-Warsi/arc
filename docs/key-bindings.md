@@ -18,6 +18,10 @@ On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
 | Go back or forward | `Alt+Left`, `Alt+Right` on Windows |
 | Open settings | `Ctrl+,` |
 | Open settings file | `Ctrl+Alt+,` |
+| Command palette | `Ctrl+Shift+P` |
+| Bigger code font | `Ctrl+=` |
+| Smaller code font | `Ctrl+-` |
+| Reset code font | `Ctrl+0` |
 | Pick a theme | `Ctrl+K` |
 | Copy as code | `Ctrl+Shift+G` |
 | Quit | `Ctrl+Q` |
@@ -93,3 +97,7 @@ The file is a list of sections. Each has `bindings`, and can have a `context` an
 A binding with a `context` only works in that part of the app. The deepest match wins. Contexts are `RequestPlayground`, `FilePanel`, `EnvPanel`, `EnvPlayground` and `ResponsePanel`.
 
 A section with a mistake is skipped, and the rest still work.
+
+### Actions
+
+Every command in the [command palette](https://muhammad-owais-warsi.github.io/arc/docs/command-palette.md) is an action you can bind. The palette name **arc: toggle file panel** is the action `arc::ToggleFilePanel`.

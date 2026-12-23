@@ -20,6 +20,8 @@ To switch workspaces later, select the workspace name at the top left of the win
 
 ### 2. Learn the Essential Commands
 
+Press `Ctrl+Shift+P` (`Cmd+Shift+P`) to open the [command palette](command-palette.html). It lists everything you can do where you are, with each shortcut, so it's the quickest way to find a command you can't remember.
+
 | Action | Windows & Linux | macOS |
 |---|---|---|
 | New request | `Ctrl+N` | `Cmd+N` |
@@ -27,6 +29,7 @@ To switch workspaces later, select the workspace name at the top left of the win
 | Save | `Ctrl+S` | `Cmd+S` |
 | Close tab | `Ctrl+W` | `Cmd+W` |
 | Copy as code | `Ctrl+Shift+G` | `Cmd+Shift+G` |
+| Command palette | `Ctrl+Shift+P` | `Cmd+Shift+P` |
 | Pick a theme | `Ctrl+K` | `Cmd+K` |
 | Open settings | `Ctrl+,` | `Cmd+,` |
 

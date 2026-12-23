@@ -4,7 +4,15 @@ This guide covers common problems in Arc and how to fix them. If yours isn't her
 
 ## Retrieve Arc and System Information
 
-When reporting a problem, include your Arc version (Settings, **About**) and your operating system.
+When reporting a problem, include your Arc version and system details. Open the [command palette](command-palette.html) and run **arc: copy system specs into clipboard**, or open the Help menu and select **Copy System Specs**. Arc copies something like this, ready to paste into an issue:
+
+```
+Arc: v0.1.0 (release, 3b41dc2)
+OS: Windows 10.0.26300
+Memory: 15.3 GiB
+Architecture: x86_64
+GPU: AMD Radeon(TM) Graphics || AMD Corporation || 32.0.21045.35002
+```
 
 ## Startup Issues
 

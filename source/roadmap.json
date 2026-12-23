@@ -19,6 +19,18 @@
       101
     ],
     [
+      "Response history",
+      "progress",
+      "Go back to the responses a request got before, and compare them with the latest.",
+      104
+    ],
+    [
+      "Stress test history",
+      "progress",
+      "Reopen past stress test runs and compare how your server did.",
+      105
+    ],
+    [
       "Git panel",
       "done",
       "Stage, commit, push and switch branches without leaving Arc."

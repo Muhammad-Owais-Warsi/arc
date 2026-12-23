@@ -25,7 +25,7 @@ This folder holds:
 | macOS | `~/Library/Application Support/arc-api-client` |
 | Linux | `~/.local/share/arc-api-client` |
 
-This folder holds installed agents and downloaded updates. Remove a single agent with **Remove** in the agent list.
+This folder holds installed agents, downloaded updates and the command palette's recently used commands (`command_history.json`). Remove a single agent with **Remove** in the agent list.
 
 ## Remove Everything
 

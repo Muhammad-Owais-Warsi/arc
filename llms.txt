@@ -102,6 +102,7 @@ Every page is also plain Markdown. All of them in one file: https://muhammad-owa
 - [Appearance](https://muhammad-owais-warsi.github.io/arc/docs/appearance.md): Make Arc look the way you like.
 - [Themes](https://muhammad-owais-warsi.github.io/arc/docs/themes.md): Arc comes with these built-in themes:
 - [Fonts](https://muhammad-owais-warsi.github.io/arc/docs/fonts.md): Arc uses IBM Plex Sans for the interface and Lilex for code. Both come with Arc. You can pick any font installed on your computer.
+- [Command Palette](https://muhammad-owais-warsi.github.io/arc/docs/command-palette.md): The command palette lists everything you can do in Arc, with the shortcut for each. If you forget a shortcut, open the palette and search for the command instea
 - [Key Bindings](https://muhammad-owais-warsi.github.io/arc/docs/key-bindings.md): Arc's key bindings can be changed. You can rebind any action, bind sequences of keys, and limit a binding to one part of the app.
 
 ### Reference
