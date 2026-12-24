@@ -17,10 +17,10 @@ URL = "http://127.0.0.1:4200/json?mb=1"
 STEPS = {
     "Arc": [("key", "^{ENTER}"), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
     "Postman": [("button", "Continue without an account"), ("button", "Open Lightweight API Client"), ("click", "^Enter URL or paste text$"), ("type", URL), ("key", "^{ENTER}")],
-    "Insomnia": [("color", (168, 150, 255)), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
+    "Insomnia": [("color", (168, 150, 255)), ("button", "^Use local Scratch Pad"), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
     "Bruno": [("button", "^Start with a Request"), ("type", URL), ("key", "^{ENTER}")],
-    "Yaak": [("button", "^Start fresh"), ("button", "^New Request$"), ("type", URL), ("key", "^{ENTER}")],
-    "Hoppscotch": [("color", (16, 185, 129)), ("type", URL), ("key", "^{ENTER}")],
+    "Yaak": [("button", "^Start fresh"), ("button", "^New Request$"), ("button", "^HTTP$"), ("type", URL), ("key", "^{ENTER}")],
+    "Hoppscotch": [("color", (16, 185, 129)), ("click", "^Enter a URL or paste a cURL command$"), ("key", "^a"), ("type", URL), ("key", "^{ENTER}")],
 }
 
 
