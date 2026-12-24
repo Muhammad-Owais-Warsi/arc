@@ -19,6 +19,7 @@ struct Param {
 pub struct QueryParams {
     rows: Vec<Param>,
     draft: Option<Draft>,
+    pub scroll: UniformListScrollHandle,
 }
 
 impl QueryParams {
@@ -26,6 +27,7 @@ impl QueryParams {
         Self {
             rows: vec![],
             draft: None,
+            scroll: UniformListScrollHandle::new(),
         }
     }
 
@@ -51,11 +53,12 @@ impl QueryParams {
             .collect()
     }
 
-    pub fn row_inputs(&self) -> Vec<(Entity<InputState>, Entity<InputState>, bool)> {
-        self.rows
-            .iter()
-            .map(|p| (p.key.clone(), p.value.clone(), p.active))
-            .collect()
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn row_input(&self, ix: usize) -> Option<(Entity<InputState>, Entity<InputState>, bool)> {
+        self.rows.get(ix).map(|p| (p.key.clone(), p.value.clone(), p.active))
     }
 
     pub fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {

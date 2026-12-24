@@ -35,6 +35,7 @@ pub struct EnvPlayground {
     dirty: bool,
     initial: Vec<KeyValue>,
     focus: FocusHandle,
+    pub scroll: UniformListScrollHandle,
 }
 
 impl EnvPlayground {
@@ -68,6 +69,7 @@ impl EnvPlayground {
             initial_name,
             initial,
             focus: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
         };
 
         this.watch_all_inputs(window, cx);
@@ -90,11 +92,12 @@ impl EnvPlayground {
         self.dirty
     }
 
-    pub fn row_inputs(&self) -> Vec<(Entity<InputState>, Entity<InputState>, bool)> {
-        self.rows
-            .iter()
-            .map(|row| (row.key.clone(), row.value.clone(), row.active))
-            .collect()
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn row_input(&self, ix: usize) -> Option<(Entity<InputState>, Entity<InputState>, bool)> {
+        self.rows.get(ix).map(|row| (row.key.clone(), row.value.clone(), row.active))
     }
 
     pub fn add_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {

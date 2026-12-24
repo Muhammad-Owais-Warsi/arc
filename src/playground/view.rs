@@ -179,61 +179,14 @@ impl RequestPlayground {
     }
 
     fn render_config_content(&self, _cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .w_full()
-            .h_full()
-            .min_h(px(0.))
-            .child(
-                div()
-                    .w_full()
-                    .h_full()
-                    .min_h(px(0.))
-                    .when(self.selected_tab() != 0, |this| {
-                        this.absolute().top_0().left_0().right_0().hidden()
-                    })
-                    .child(self.query_view()),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h_full()
-                    .min_h(px(0.))
-                    .when(self.selected_tab() != 1, |this| {
-                        this.absolute().top_0().left_0().right_0().hidden()
-                    })
-                    .child(self.auth_view()),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h_full()
-                    .min_h(px(0.))
-                    .when(self.selected_tab() != 2, |this| {
-                        this.absolute().top_0().left_0().right_0().hidden()
-                    })
-                    .child(self.headers_view()),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h_full()
-                    .min_h(px(0.))
-                    .when(self.selected_tab() != 3, |this| {
-                        this.absolute().top_0().left_0().right_0().hidden()
-                    })
-                    .child(self.body_view()),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h_full()
-                    .min_h(px(0.))
-                    .when(self.selected_tab() != 4, |this| {
-                        this.absolute().top_0().left_0().right_0().hidden()
-                    })
-                    .child(self.settings_view()),
-            )
-            .into_any_element()
+        let content: AnyView = match self.selected_tab() {
+            0 => self.query_view().into(),
+            1 => self.auth_view().into(),
+            2 => self.headers_view().into(),
+            3 => self.body_view().into(),
+            _ => self.settings_view().into(),
+        };
+        div().w_full().h_full().min_h(px(0.)).child(content).into_any_element()
     }
 }
 

@@ -48,7 +48,7 @@ pub use rem_scope::rem_scope;
 pub use split::{filled, split};
 pub use external_mark::external_mark;
 pub use form_control::FormControl;
-pub use edit_table::{check_cell, edit_cell, edit_head, edit_table_body, edit_table_header, pane_toolbar, remove_cell};
+pub use edit_table::{check_cell, edit_cell, edit_head, edit_table, edit_table_header, pane_toolbar, remove_cell};
 pub use context_menu::{ContextMenuLayer, RightClickMenu};
 pub use menu::{Menu, MenuButton, MenuItem};
 pub use method_tag::{method_color, method_tag};

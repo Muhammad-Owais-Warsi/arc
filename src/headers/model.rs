@@ -19,6 +19,7 @@ struct Header {
 pub struct Headers {
     rows: Vec<Header>,
     draft: Option<Draft>,
+    pub scroll: UniformListScrollHandle,
 }
 
 impl Headers {
@@ -26,6 +27,7 @@ impl Headers {
         Self {
             rows: vec![],
             draft: None,
+            scroll: UniformListScrollHandle::new(),
         }
     }
 
@@ -51,11 +53,12 @@ impl Headers {
             .collect()
     }
 
-    pub fn row_inputs(&self) -> Vec<(Entity<InputState>, Entity<InputState>, bool)> {
-        self.rows
-            .iter()
-            .map(|h| (h.key.clone(), h.value.clone(), h.active))
-            .collect()
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn row_input(&self, ix: usize) -> Option<(Entity<InputState>, Entity<InputState>, bool)> {
+        self.rows.get(ix).map(|h| (h.key.clone(), h.value.clone(), h.active))
     }
 
     pub fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {

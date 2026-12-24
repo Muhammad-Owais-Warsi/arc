@@ -1,5 +1,6 @@
-use gpui_kit::component::table::{TableBody, TableCell, TableHead, TableHeader, TableRow};
-use gpui_kit::component::{ActiveTheme, h_flex};
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::table::{Table, TableCell, TableHead, TableHeader, TableRow};
+use gpui_kit::component::{ActiveTheme, ChildElement, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -34,11 +35,42 @@ pub fn edit_table_header(columns: impl IntoIterator<Item = TableHead>) -> TableH
     )
 }
 
-pub fn edit_table_body(rows: Vec<TableRow>, cx: &App) -> TableBody {
-    let has_rows = !rows.is_empty();
-    TableBody::new().children(rows).when(has_rows, |body| {
-        body.border_b_1().border_color(cx.theme().table_row_border)
-    })
+pub fn edit_table(
+    id: impl Into<ElementId>,
+    header: TableHeader,
+    count: usize,
+    scroll: &UniformListScrollHandle,
+    row: impl Fn(usize, &mut Window, &mut App) -> TableRow + 'static,
+    cx: &App,
+) -> impl IntoElement {
+    let background = cx.theme().table;
+    let last = count.saturating_sub(1);
+    v_flex()
+        .size_full()
+        .min_h_0()
+        .text_sm()
+        .child(Table::new().flex_none().child(header))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    uniform_list(id, count, move |range, window, cx| {
+                        range
+                            .map(|ix| {
+                                row(ix, window, cx)
+                                    .with_ix(ix)
+                                    .bg(background)
+                                    .when(ix == last, |row| row.border_b_1())
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .track_scroll(scroll)
+                    .size_full(),
+                )
+                .vertical_scrollbar(scroll),
+        )
 }
 
 pub fn check_cell(checkbox: impl IntoElement) -> TableCell {

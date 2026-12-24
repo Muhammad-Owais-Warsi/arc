@@ -31,6 +31,7 @@ pub struct FormFields {
     hover_badge: Option<usize>,
     hover_preview: Option<usize>,
     close_epoch: u64,
+    pub scroll: UniformListScrollHandle,
 }
 
 impl FormFields {
@@ -43,6 +44,7 @@ impl FormFields {
             hover_badge: None,
             hover_preview: None,
             close_epoch: 0,
+            scroll: UniformListScrollHandle::new(),
         }
     }
 
@@ -116,9 +118,14 @@ impl FormFields {
             .collect()
     }
 
-    pub fn row_inputs(
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn row_input(
         &self,
-    ) -> Vec<(
+        ix: usize,
+    ) -> Option<(
         Entity<InputState>,
         Entity<InputState>,
         Entity<SelectState<Vec<String>>>,
@@ -126,17 +133,8 @@ impl FormFields {
         bool,
     )> {
         self.rows
-            .iter()
-            .map(|row| {
-                (
-                    row.key.clone(),
-                    row.value.clone(),
-                    row.kind.clone(),
-                    row.active,
-                    row.file,
-                )
-            })
-            .collect()
+            .get(ix)
+            .map(|row| (row.key.clone(), row.value.clone(), row.kind.clone(), row.active, row.file))
     }
 
     fn kind_select(

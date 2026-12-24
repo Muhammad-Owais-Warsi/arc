@@ -2,8 +2,7 @@ use crate::playground::actions::SaveRequest;
 use crate::ui::GhostButton;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::table::{Table, TableRow};
+use gpui_kit::component::table::TableRow;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -12,14 +11,66 @@ use super::editor_model::EnvPlayground;
 use crate::table_paste::{self, Cell};
 use crate::actions::env::SaveEnv;
 use crate::ui::{
-    FormControl, IconName, check_cell, edit_cell, edit_head, edit_table_body, edit_table_header,
+    FormControl, IconName, check_cell, edit_cell, edit_head, edit_table, edit_table_header,
     pane_toolbar, remove_cell,
 };
 
+impl EnvPlayground {
+    fn render_row(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) -> TableRow {
+        let table = cx.entity().downgrade();
+        let Some((key, value, active)) = self.row_input(i) else {
+            let draft = crate::ui::draft_row::draft(self, window, cx);
+            return crate::ui::draft_row::draft_row([
+                edit_cell().child(
+                    Input::new(&draft.key)
+                        .form_control()
+                        .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
+                ),
+                edit_cell().child(
+                    Input::new(&draft.value)
+                        .form_control()
+                        .on_paste(table_paste::handler(table, i, Cell::Value)),
+                ),
+            ]);
+        };
+        TableRow::new()
+            .child(check_cell(crate::ui::tick_box::tick_box(
+                format!("env-check-{i}"),
+                active,
+                {
+                    let table = table.clone();
+                    move |ticked, _, cx| {
+                        let _ = table.update(cx, |this, cx| this.set_variable_active(i, ticked, cx));
+                    }
+                },
+                cx,
+            )))
+            .child(edit_cell().child(
+                Input::new(&key)
+                    .form_control()
+                    .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
+            ))
+            .child(edit_cell().child(
+                Input::new(&value)
+                    .form_control()
+                    .on_paste(table_paste::handler(table, i, Cell::Value)),
+            ))
+            .child(remove_cell(
+                Button::new(format!("del-var-{i}"))
+                    .ghost_on_panel(cx)
+                    .small()
+                    .size(crate::ui::metrics::button::size())
+                    .icon(IconName::Trash)
+                    .tooltip("Remove")
+                    .on_click(cx.listener(move |this, _, _window, cx| {
+                        this.remove_variable(i, cx);
+                    })),
+            ))
+    }
+}
+
 impl Render for EnvPlayground {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let draft = crate::ui::draft_row::draft(self, window, cx);
-        let rows = self.row_inputs();
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_empty = !self.shows_table();
 
         let toolbar = pane_toolbar(cx)
@@ -129,73 +180,14 @@ impl Render for EnvPlayground {
                 )
                 .into_any_element()
         } else {
-            let table = cx.entity().downgrade();
-            let at = rows.len();
-            let mut rows: Vec<TableRow> = rows
-                .into_iter()
-                .enumerate()
-                .map(|(i, (key, value, active))| {
-                    TableRow::new()
-                        .child(check_cell(
-                            crate::ui::tick_box::tick_box(
-                            format!("env-check-{i}"),
-                            active,
-                            {
-                                let table = cx.entity().downgrade();
-                                move |ticked, _, cx| {
-                                    let _ = table.update(cx, |this, cx| this.set_variable_active(i, ticked, cx));
-                                }
-                            },
-                            cx,
-                        )
-                        ))
-                        .child(edit_cell().child(
-                            Input::new(&key)
-                                .form_control()
-                                .on_paste(table_paste::handler(table.clone(), i, Cell::Key)),
-                        ))
-                        .child(edit_cell().child(
-                            Input::new(&value)
-                                .form_control()
-                                .on_paste(table_paste::handler(table.clone(), i, Cell::Value)),
-                        ))
-                        .child(remove_cell(
-                            Button::new(format!("del-var-{i}"))
-                                .ghost_on_panel(cx)
-                                .small()
-                                .size(crate::ui::metrics::button::size())
-                                .icon(IconName::Trash)
-                                .tooltip("Remove")
-                                .on_click(cx.listener(move |this, _, _window, cx| {
-                                    this.remove_variable(i, cx);
-                                })),
-                        ))
-                })
-                .collect();
-            rows.push(crate::ui::draft_row::draft_row([
-                edit_cell().child(
-                    Input::new(&draft.key)
-                        .form_control()
-                        .on_paste(table_paste::handler(table.clone(), at, Cell::Key)),
-                ),
-                edit_cell().child(
-                    Input::new(&draft.value)
-                        .form_control()
-                        .on_paste(table_paste::handler(table.clone(), at, Cell::Value)),
-                ),
-            ]));
-            div()
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scrollbar()
-                .child(
-                    Table::new()
-                        .child(edit_table_header([
-                            edit_head().child("Key"),
-                            edit_head().child("Value"),
-                        ]))
-                        .child(edit_table_body(rows, cx)),
-                )
+            edit_table(
+                "env-rows",
+                edit_table_header([edit_head().child("Key"), edit_head().child("Value")]),
+                self.row_count() + 1,
+                &self.scroll,
+                cx.processor(|this, i, window, cx| this.render_row(i, window, cx)),
+                cx,
+            )
                 .into_any_element()
         };
 
