@@ -250,6 +250,12 @@ fn collection_is_written_as_folders_and_request_files() {
     let again = write_collection(&shop(), &root).unwrap();
     assert_eq!(again.folder, root.join("Shop API (2)"));
     assert!(root.join("Shop API/Users/List users.json").exists());
+    let leftovers: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with('.'))
+        .collect();
+    assert!(leftovers.is_empty());
 }
 
 #[test]

@@ -153,6 +153,14 @@ pub fn write(path: &Path, content: &RequestFileContent) -> io::Result<()> {
     atomic::write(path, encode(content)?)
 }
 
+pub fn create(path: &Path, content: &RequestFileContent) -> io::Result<()> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(&encode(content)?)
+}
+
 fn encode(content: &RequestFileContent) -> io::Result<Vec<u8>> {
     let value = serde_json::to_value(content).map_err(io::Error::other)?;
     serde_json::to_vec_pretty(&format::stamp(value)).map_err(io::Error::other)

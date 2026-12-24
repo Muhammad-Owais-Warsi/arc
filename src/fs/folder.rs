@@ -47,6 +47,14 @@ pub fn write(folder: &Path, file: &FolderFile) -> io::Result<()> {
     atomic::write(&path, text)
 }
 
+pub fn create(folder: &Path, file: &FolderFile) -> io::Result<()> {
+    if *file == FolderFile::default() {
+        return Ok(());
+    }
+    let text = serde_json::to_vec_pretty(file).map_err(io::Error::other)?;
+    std::fs::write(folder.join(FOLDER_FILE), text)
+}
+
 pub fn is_folder_file(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name == FOLDER_FILE)
 }

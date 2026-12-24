@@ -19,20 +19,28 @@ pub struct Written {
 
 pub fn write_collection(collection: &Collection, into: &Path) -> io::Result<Written> {
     let folder = unused(into, &safe_name(&collection.name), "")?;
-    std::fs::create_dir(&folder)?;
-    folder::write(
-        &folder,
-        &FolderFile {
-            auth: collection.auth.clone(),
-        },
-    )?;
+    let staging = into.join(format!(".{}.importing-{}", stem(&folder), std::process::id()));
     let mut written = Written {
         folder: folder.clone(),
         notes: collection.notes.clone(),
         ..Written::default()
     };
-    write_nodes(&collection.children, &folder, &mut written)?;
-    Ok(written)
+    let result = stage(collection, &staging, &mut written).and_then(|()| std::fs::rename(&staging, &folder));
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    result.map(|()| written)
+}
+
+fn stage(collection: &Collection, staging: &Path, written: &mut Written) -> io::Result<()> {
+    std::fs::create_dir(staging)?;
+    folder::create(
+        staging,
+        &FolderFile {
+            auth: collection.auth.clone(),
+        },
+    )?;
+    write_nodes(&collection.children, staging, written)
 }
 
 fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result<()> {
@@ -45,7 +53,7 @@ fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result
             } => {
                 let folder = unused(into, &safe_name(name), "")?;
                 std::fs::create_dir(&folder)?;
-                folder::write(&folder, &FolderFile { auth: auth.clone() })?;
+                folder::create(&folder, &FolderFile { auth: auth.clone() })?;
                 written.folders += 1;
                 write_nodes(children, &folder, written)?;
             }
@@ -53,7 +61,7 @@ fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result
                 let path = unused(into, &safe_name(&content.name), ".json")?;
                 let mut content = content.clone();
                 content.name = stem(&path);
-                request::write(&path, &content)?;
+                request::create(&path, &content)?;
                 written.requests += 1;
             }
         }
