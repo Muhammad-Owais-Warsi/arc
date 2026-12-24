@@ -8,7 +8,7 @@ from urllib.request import urlopen
 
 import psutil
 from PIL import ImageGrab
-from pywinauto import Desktop, keyboard
+from pywinauto import Desktop, keyboard, mouse
 
 from measure import family
 
@@ -16,11 +16,11 @@ URL = "http://127.0.0.1:4200/json?mb=1"
 
 STEPS = {
     "Arc": [("key", "^{ENTER}"), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
-    "Postman": [("button", "Continue without an account"), ("button", "Open Lightweight API Client")],
-    "Insomnia": [("key", "{ENTER}")],
+    "Postman": [("button", "Continue without an account"), ("button", "Open Lightweight API Client"), ("click", "^Enter URL or paste text$"), ("type", URL), ("key", "^{ENTER}")],
+    "Insomnia": [("color", (168, 150, 255)), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
     "Bruno": [("button", "^Start with a Request"), ("type", URL), ("key", "^{ENTER}")],
-    "Yaak": [("button", "^Start fresh")],
-    "Hoppscotch": [("key", "{ENTER}")],
+    "Yaak": [("button", "^Start fresh"), ("button", "^New Request$"), ("type", URL), ("key", "^{ENTER}")],
+    "Hoppscotch": [("color", (16, 185, 129)), ("type", URL), ("key", "^{ENTER}")],
 }
 
 
@@ -61,6 +61,18 @@ def find(window, pattern, kind=None):
     return None
 
 
+def spot(color):
+    shot = ImageGrab.grab().convert("RGB")
+    pixels = shot.load()
+    width, height = shot.size
+    hits = [(x, y) for y in range(0, height, 2) for x in range(0, width, 2) if sum(abs(a - b) for a, b in zip(pixels[x, y], color)) < 30]
+    if len(hits) < 50:
+        return None
+    xs = sorted(x for x, _ in hits)
+    ys = sorted(y for _, y in hits)
+    return xs[len(xs) // 2], ys[len(ys) // 2]
+
+
 def act(window, step):
     kind, value = step
     window.set_focus()
@@ -70,6 +82,12 @@ def act(window, step):
     if kind == "type":
         keyboard.send_keys(value, with_spaces=True, pause=0.01)
         return "typed " + value
+    if kind == "color":
+        point = spot(value)
+        if point is None:
+            return f"colour not found: {value}"
+        mouse.click(coords=point)
+        return f"clicked colour {value} at {point}"
     control = find(window, value, "Button" if kind == "button" else None)
     if control is None:
         return f"not found: {value}"
