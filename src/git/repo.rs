@@ -217,18 +217,21 @@ impl Repo {
     }
 
     pub fn uncommitted(&self) -> Result<Uncommitted, String> {
-        let unborn = self.run(&["rev-parse", "--verify", "--quiet", "HEAD"]).is_err();
-        let (shown, exact, unstaged, untracked, cached) = std::thread::scope(|scope| {
-            let shown = scope.spawn(|| self.tracked_diff(WHOLE_FILE, unborn));
-            let exact = scope.spawn(|| self.tracked_diff("-U0", unborn));
+        let (unborn, shown, exact, unstaged, untracked, cached) = std::thread::scope(|scope| {
+            let unborn = scope.spawn(|| self.run(&["rev-parse", "--verify", "--quiet", "HEAD"]).is_err());
+            let shown = scope.spawn(|| self.tracked_diff(WHOLE_FILE));
+            let exact = scope.spawn(|| self.tracked_diff("-U0"));
             let unstaged = scope.spawn(|| self.unstaged_diff());
             let untracked = scope.spawn(|| self.listed(&["--others", "--exclude-standard"]));
-            let cached = scope.spawn(move || match unborn {
-                true => self.listed(&["--cached"]),
-                false => Ok(Vec::new()),
-            });
-            (finished(shown), finished(exact), finished(unstaged), finished(untracked), finished(cached))
+            let cached = scope.spawn(|| self.listed(&["--cached"]));
+            let unborn = unborn.join().unwrap_or(false);
+            (unborn, finished(shown), finished(exact), finished(unstaged), finished(untracked), finished(cached))
         });
+        let (shown, exact) = match unborn {
+            true => (Ok(String::new()), Ok(String::new())),
+            false => (shown, exact),
+        };
+        let cached = if unborn { cached } else { Ok(Vec::new()) };
         let (mut shown, mut exact, unstaged) = (shown?, exact?, hunks::changes(&unstaged?));
         let untracked: std::collections::HashSet<String> = untracked?.into_iter().collect();
         for path in cached?.iter().chain(&untracked) {
@@ -289,11 +292,8 @@ impl Repo {
         git(&self.root, &args, Some(patch)).map(|_| ())
     }
 
-    fn tracked_diff(&self, context: &str, unborn: bool) -> Result<String, String> {
-        match unborn {
-            true => Ok(String::new()),
-            false => self.kept_in(&["diff", "HEAD", "--no-color", "--no-ext-diff", context]),
-        }
+    fn tracked_diff(&self, context: &str) -> Result<String, String> {
+        self.kept_in(&["diff", "HEAD", "--no-color", "--no-ext-diff", context])
     }
 
     fn unstaged_diff(&self) -> Result<String, String> {
