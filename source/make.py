@@ -47,9 +47,9 @@ s,marked=re.subn(r'(<section class="band[^"]*"[^>]*>|<footer class="foot">)',lam
 assert marked>10,marked
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
 from benchmark import build as benchmark
-benchmark(SITE,s)
+bench=benchmark(SITE,s)
 from docs import build as docs
 pages=docs(SITE,R("style.css"))
 from llms import build as llms, full
-(SITE/"llms.txt").write_text(llms(s,R("home.js"),pages),encoding="utf-8",newline="\n")
-(SITE/"llms-full.txt").write_text(full(s,pages),encoding="utf-8",newline="\n")
+(SITE/"llms.txt").write_text(llms(s,R("home.js"),pages,bench),encoding="utf-8",newline="\n")
+(SITE/"llms-full.txt").write_text(full(s,pages,bench),encoding="utf-8",newline="\n")

@@ -75,15 +75,17 @@ def docs_section(pages):
     return lines
 
 
-def full(page, pages):
+def full(page, pages, benchmark=""):
     summary = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
     lines = ["# Arc Docs", "", f"> {summary}", "", f"Website: {SITE_URL}", f"Source code: {REPO}", ""]
     for entry in pages:
         lines += ["---", "", f"Source: {SITE_URL}docs/{entry['slug']}.md", "", entry["markdown"].strip(), ""]
+    if benchmark:
+        lines += ["---", "", f"Source: {SITE_URL}benchmark.md", "", benchmark.strip(), ""]
     return "\n".join(lines)
 
 
-def build(page, script, pages=()):
+def build(page, script, pages=(), benchmark=""):
     found = Sections()
     found.feed(page)
     found = found.found
@@ -104,6 +106,9 @@ def build(page, script, pages=()):
     if linux:
         lines.append(f"- Linux install command: `{html.unescape(linux.group(1))}`")
     lines += [f"- [All releases and changelog]({REPO}/releases)", ""]
+    if benchmark:
+        summary = re.search(r"^> (.*)$", benchmark, re.M).group(1)
+        lines += ["## Benchmarks", "", summary, "", f"- [Every number, in Markdown]({SITE_URL}benchmark.md)", f"- [The raw results]({SITE_URL}results.json)", f"- [How to run it]({REPO}/blob/master/bench/README.md)", ""]
     lines += docs_section(pages)
     lines += ["## More", ""]
     lines += [f"- [README]({REPO}#readme)", f"- [Contributing]({REPO}/blob/master/CONTRIBUTING.md)"]

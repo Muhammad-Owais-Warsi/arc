@@ -48,6 +48,14 @@ Everything a request needs. The rest of Arc, one line each.
 - Linux install command: `curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh`
 - [All releases and changelog](https://github.com/Muhammad-Owais-Warsi/arc/releases)
 
+## Benchmarks
+
+Arc is ready in 0.45 s with 40 MB of memory. Measured against Postman, Insomnia, Bruno, Yaak and Hoppscotch on the same Windows machine.
+
+- [Every number, in Markdown](https://muhammad-owais-warsi.github.io/arc/benchmark.md)
+- [The raw results](https://muhammad-owais-warsi.github.io/arc/results.json)
+- [How to run it](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/bench/README.md)
+
 ## Docs
 
 Every page is also plain Markdown. All of them in one file: https://muhammad-owais-warsi.github.io/arc/llms-full.txt

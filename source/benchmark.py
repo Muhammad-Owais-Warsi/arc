@@ -190,6 +190,24 @@ window.arcReach=id=>{location.href='./#'+id};
 HOME_ONLY = ("$('n').innerHTML", "const parts=", "const shots=", "const pick=", "pick(0)")
 
 
+def markdown(results, large):
+    arc = next(r for r in results if r["name"] == "Arc")
+    lines = ["# Arc benchmarks", "", f"> {DESCRIPTION.format(ready=arc['median']['ready_ms'] / 1000, memory=arc['median']['memory_mb'])}", ""]
+    lines += [f"Measured {DATE} on GitHub Actions, Windows Server 2025, a fresh machine for every run. Lower is better everywhere.", ""]
+    lines += ["## Start", "", "Medians of four launches, after a first launch that each app spends on setup. Text cursor blinking is turned off in Windows first, for every app.", ""]
+    lines += ["| App | Version | Window appears | Ready | Memory | Idle CPU | Processes | Install size |", "|---|---|---|---|---|---|---|---|"]
+    for r in sorted(results, key=METRICS["ready"][1]):
+        m = r["median"]
+        lines.append(f"| {r['name']} | {r['version']} | {m['window_ms'] / 1000:.2f} s | {m['ready_ms'] / 1000:.2f} s | {m['memory_mb']:.0f} MB | {m['idle_cpu_percent']:.1f}% | {m['processes']:.0f} | {METRICS['install'][2](r['install_mb'])} |")
+    lines += ["", "## Large responses", "", "Each app sends a request to a local server that answers with 1, 10 and 50 MB of JSON, three times for each size. Time runs from Send until the app's CPU stays under 5% for 2 seconds, and the table shows the middle of the three, with peak memory. Yaak shows responses over 2 MB only after a click, so at 10 and 50 MB its time is for a notice, not the response.", ""]
+    lines += ["| App | Version | " + " | ".join(f"{size} MB" for size in LARGE_SIZES) + " |", "|---|---|" + "---|" * len(LARGE_SIZES)]
+    for name, result in large.items():
+        cells = [("–" if not result.get(size) else f"{settle_label(result[size])}, {result[size]['peak_mb']:.0f} MB") for size in LARGE_SIZES]
+        lines.append(f"| {name} | {result['version']} | " + " | ".join(cells) + " |")
+    lines += ["", "## Check it", "", f"- [How to run it]({HOW_TO_RUN})", f"- [The results]({URL.rsplit('/', 1)[0]}/results.json)", f"- [Start run on GitHub]({RUN})", f"- [Large-response run on GitHub]({LARGE_RUN})", ""]
+    return "\n".join(lines)
+
+
 def build(site, home):
     results = json.loads((SOURCE / "benchmark.json").read_text(encoding="utf-8"))
     large = {name: {key: value for key, value in result.items() if key != "notes"} for name, result in json.loads((SOURCE / "large.json").read_text(encoding="utf-8")).items()}
@@ -229,3 +247,6 @@ def build(site, home):
     (site / "benchmark.html").write_text(page, encoding="utf-8", newline="\n")
     everything = {"start": {"run": RUN, "apps": results}, "large_responses": {"run": LARGE_RUN, "apps": large}}
     (site / "results.json").write_text(json.dumps(everything, indent=2), encoding="utf-8", newline="\n")
+    text = markdown(results, large)
+    (site / "benchmark.md").write_text(text, encoding="utf-8", newline="\n")
+    return text
