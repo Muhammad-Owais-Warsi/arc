@@ -91,9 +91,14 @@ impl GitPanel {
         cx.observe(&branch_picker, |_, _, cx| cx.notify()).detach();
         let remote_picker = cx.new(|cx| CommandState::new(window, cx));
         cx.observe(&remote_picker, |_, _, cx| cx.notify()).detach();
-        let recheck = cx.spawn(async move |this, cx| loop {
+        let recheck = cx.spawn_in(window, async move |this, cx| loop {
             cx.background_executor().timer(RECHECK).await;
-            if this.update(cx, |this, cx| this.refresh(cx)).is_err() {
+            let checked = this.update_in(cx, |this, window, cx| {
+                if window.is_window_active() {
+                    this.refresh(cx);
+                }
+            });
+            if checked.is_err() {
                 break;
             }
         });

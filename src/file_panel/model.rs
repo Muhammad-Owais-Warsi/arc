@@ -205,9 +205,14 @@ impl FilePanel {
             },
         )
         .detach();
-        let git_watch = cx.spawn(async move |this, cx| loop {
+        let git_watch = cx.spawn_in(window, async move |this, cx| loop {
             cx.background_executor().timer(GIT_RECHECK).await;
-            if this.update(cx, |this, cx| this.read_git_status(cx)).is_err() {
+            let checked = this.update_in(cx, |this, window, cx| {
+                if window.is_window_active() {
+                    this.read_git_status(cx);
+                }
+            });
+            if checked.is_err() {
                 break;
             }
         });
