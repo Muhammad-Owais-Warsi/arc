@@ -12,7 +12,7 @@ from PIL import ImageGrab
 from pywinauto import keyboard
 
 from measure import cpu_seconds, family, private_memory
-from walk import STEPS, act, main_window
+from walk import STEPS, act, dump, main_window
 
 SIZES = (1, 10, 50)
 LIMIT = 120
@@ -95,12 +95,14 @@ def run(app, out):
     try:
         window = main_window(root, name)
         time.sleep(8)
+        dump(window, out / f"{tag}-0.txt")
         steps = STEPS[tag]
         assert steps[-2][0] == "type" and steps[-1] == ("key", "^{ENTER}")
         for step in steps[:-2]:
             result["notes"].append(act(window, step))
             time.sleep(5)
             window = main_window(root, name)
+            dump(window, out / f"{tag}-{len(result['notes'])}.txt")
         for index, size in enumerate(SIZES):
             window = main_window(root, name)
             window.set_focus()
