@@ -261,19 +261,18 @@ impl HttpClient {
                 });
                 Self::listen(resp, listener, start).await?
             }
-            _ => resp.bytes().await?.to_vec(),
+            _ => body_of(resp).await?,
         };
         let content_type = super::response::effective_type(&declared, &body_bytes);
         let textual = super::response::is_textual(&content_type);
         let keep_raw = !textual && body_bytes.len() <= super::response::MAX_RAW_BYTES;
-        let raw = keep_raw.then(|| std::sync::Arc::new(body_bytes.to_vec()));
-        let body = if textual {
-            String::from_utf8_lossy(&body_bytes).into_owned()
-        } else {
-            String::new()
+        let response_body_size = body_bytes.len();
+        let (body, raw) = match (textual, keep_raw) {
+            (true, _) => (text_of(body_bytes), None),
+            (false, true) => (String::new(), Some(std::sync::Arc::new(body_bytes))),
+            (false, false) => (String::new(), None),
         };
         let elapsed = start.elapsed();
-        let response_body_size = body_bytes.len();
         let header_bytes = resp_headers
             .iter()
             .map(|(k, v)| k.as_str().len() + 2 + v.as_bytes().len() + 2)
@@ -366,4 +365,19 @@ impl HttpClient {
             stop,
         }
     }
+}
+
+fn text_of(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|invalid| String::from_utf8_lossy(invalid.as_bytes()).into_owned())
+}
+
+const LARGEST_RESERVED_BODY: u64 = 256 * 1024 * 1024;
+
+async fn body_of(mut resp: reqwest::Response) -> anyhow::Result<Vec<u8>> {
+    let reserved = resp.content_length().unwrap_or(0).min(LARGEST_RESERVED_BODY);
+    let mut body = Vec::with_capacity(reserved as usize);
+    while let Some(chunk) = resp.chunk().await? {
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
