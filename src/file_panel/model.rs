@@ -3,6 +3,7 @@ use super::actions::{
     FolderSettings, StressTestPlayground, TrashItem,
 };
 use super::moving::{self, Refusal};
+use super::order::natural;
 use crate::actions::arc::{CopyAsCode, CopyAsCurl};
 use crate::fs;
 use crate::git::{self, GitStatus};
@@ -343,7 +344,7 @@ impl FilePanel {
             })
             .collect();
 
-        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        dirs.sort_by(|a, b| natural(&a.0, &b.0));
         dirs
     }
 
@@ -354,6 +355,7 @@ impl FilePanel {
 
         for entry in WalkDir::new(active_dir_path)
             .max_depth(8)
+            .sort_by(|a, b| natural(&shown_name(a.file_name()), &shown_name(b.file_name())))
             .into_iter()
             .filter_entry(|e| {
                 let name = e.file_name().to_string_lossy();
@@ -689,7 +691,7 @@ impl FilePanel {
                 parent.children.iter().position(|&existing_id| {
                     nodes
                         .get(&existing_id)
-                        .map(|node| node.name > child_name)
+                        .map(|node| natural(&node.name, &child_name).is_gt())
                         .unwrap_or(false)
                 })
             })
@@ -1247,4 +1249,9 @@ fn removal_failed(title: &str, err: std::io::Error, cx: &mut App) {
 fn comparable(path: &std::path::Path) -> String {
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+fn shown_name(name: &std::ffi::OsStr) -> String {
+    let name = name.to_string_lossy();
+    name.strip_suffix(".json").unwrap_or(&name).to_string()
 }
