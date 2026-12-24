@@ -32,6 +32,8 @@ jobs:
         if: inputs.mode == 'walk'
         run: |
           python -m pip install --quiet psutil pillow pywinauto
+          Start-Process python -ArgumentList "bench\server.py" -WindowStyle Hidden
+          Start-Sleep 15
           cd bench
           python walk.py C:\bench\apps.json ..\bench-results
       - name: Measure them

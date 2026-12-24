@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.request import urlopen
 
 import psutil
 from PIL import ImageGrab
@@ -11,13 +12,15 @@ from pywinauto import Desktop, keyboard
 
 from measure import family
 
-FIRST_STEPS = {
-    "Arc": [("key", "^{ENTER}")],
-    "Postman": [("click", "Continue without an account")],
-    "Insomnia": [("click", "^Continue$")],
-    "Bruno": [("click", "Start with a Request")],
-    "Yaak": [("click", "Start fresh")],
-    "Hoppscotch": [("click", "^Continue$")],
+URL = "http://127.0.0.1:4200/json?mb=1"
+
+STEPS = {
+    "Arc": [("key", "^{ENTER}"), ("key", "^n"), ("type", URL), ("key", "^{ENTER}")],
+    "Postman": [("button", "Continue without an account"), ("button", "Open Lightweight API Client")],
+    "Insomnia": [("key", "{ENTER}")],
+    "Bruno": [("button", "^Start with a Request"), ("type", URL), ("key", "^{ENTER}")],
+    "Yaak": [("button", "^Start fresh")],
+    "Hoppscotch": [("key", "{ENTER}")],
 }
 
 
@@ -46,11 +49,12 @@ def dump(window, path):
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def find(window, pattern):
+def find(window, pattern, kind=None):
     wanted = re.compile(pattern, re.I)
     for control in window.descendants():
         try:
-            if control.element_info.name and wanted.search(control.element_info.name):
+            info = control.element_info
+            if info.name and wanted.search(info.name) and (kind is None or info.control_type == kind):
                 return control
         except Exception:
             pass
@@ -63,7 +67,10 @@ def act(window, step):
     if kind == "key":
         keyboard.send_keys(value)
         return "sent " + value
-    control = find(window, value)
+    if kind == "type":
+        keyboard.send_keys(value, with_spaces=True, pause=0.01)
+        return "typed " + value
+    control = find(window, value, "Button" if kind == "button" else None)
     if control is None:
         return f"not found: {value}"
     try:
@@ -83,7 +90,7 @@ def walk(app, out):
         tag = app["name"]
         ImageGrab.grab().save(out / f"{tag}-0.png")
         dump(window, out / f"{tag}-0.txt")
-        for number, step in enumerate(FIRST_STEPS[tag], start=1):
+        for number, step in enumerate(STEPS[tag], start=1):
             notes.append(act(window, step))
             time.sleep(5)
             window = main_window(root, name)
@@ -108,6 +115,10 @@ def main(apps_file, out_dir):
         print(f"Walking {app['name']}", flush=True)
         report[app["name"]] = walk(app, out)
         print(report[app["name"]], flush=True)
+    try:
+        report["server"] = json.loads(urlopen("http://127.0.0.1:4200/log", timeout=5).read())
+    except Exception as error:
+        report["server"] = f"error: {error}"
     (out / "walk.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
