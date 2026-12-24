@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: measure, or probe to screenshot each app's first screens
+        description: measure, probe to screenshot first screens, or walk to click past them
         default: measure
 
 permissions:
@@ -28,8 +28,14 @@ jobs:
         run: |
           python -m pip install --quiet psutil pillow
           python bench\probe.py C:\bench\apps.json bench-results
+      - name: Click past their first screens
+        if: inputs.mode == 'walk'
+        run: |
+          python -m pip install --quiet psutil pillow pywinauto
+          cd bench
+          python walk.py C:\bench\apps.json ..\bench-results
       - name: Measure them
-        if: inputs.mode != 'probe'
+        if: inputs.mode == 'measure'
         run: |
           python -m pip install --quiet psutil
           python bench\measure.py C:\bench\apps.json bench-results
