@@ -19,7 +19,7 @@ STEPS = {
     "Postman": [("button", "Continue without an account"), ("button", "Open Lightweight API Client"), ("click", "^Enter URL or paste text$"), ("type", URL), ("key", "^{ENTER}")],
     "Insomnia": [("color", (168, 150, 255)), ("button", "^Use local Scratch Pad"), ("button", "^Got It$"), ("button", "^Create in empty API collection$"), ("click", "^HTTP Request$"), ("type", URL), ("key", "^{ENTER}")],
     "Bruno": [("button", "^Start with a Request"), ("type", URL), ("key", "^{ENTER}")],
-    "Yaak": [("button", "^Start fresh"), ("button", "^New Request$"), ("button", "^HTTP$"), ("click", "^Enter URL$"), ("type", URL), ("key", "^{ENTER}")],
+    "Yaak": [("button", "^Start fresh"), ("button", "^New Request$"), ("button", "^HTTP$"), ("key", "^l"), ("type", URL), ("key", "^{ENTER}")],
     "Hoppscotch": [("color", (16, 185, 129)), ("click", "^Enter a URL or paste a cURL command$"), ("key", "^a"), ("type", URL), ("key", "^{ENTER}")],
 }
 
