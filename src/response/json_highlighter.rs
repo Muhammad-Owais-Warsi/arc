@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -11,16 +12,28 @@ use super::json_paint::{Folds, paint};
 
 pub const LANGUAGE: &str = "json";
 
-pub fn factory() -> InputHighlighterFactory {
-    Rc::new(|language| {
-        (language == LANGUAGE)
-            .then(|| Box::new(JsonHighlighter::default()) as Box<dyn InputHighlighter>)
+pub type KnownFolds = Rc<RefCell<Option<(usize, Vec<(usize, usize)>)>>>;
+
+pub fn factory(known: KnownFolds) -> InputHighlighterFactory {
+    Rc::new(move |language| {
+        (language == LANGUAGE).then(|| {
+            Box::new(JsonHighlighter {
+                text: Rope::default(),
+                known: known.clone(),
+            }) as Box<dyn InputHighlighter>
+        })
     })
 }
 
-#[derive(Default)]
+pub fn folds_of(text: &str) -> Vec<(usize, usize)> {
+    let mut folds = Folds::default();
+    folds.feed(text);
+    folds.finish()
+}
+
 struct JsonHighlighter {
     text: Rope,
+    known: KnownFolds,
 }
 
 impl InputHighlighter for JsonHighlighter {
@@ -60,12 +73,20 @@ impl InputHighlighter for JsonHighlighter {
     }
 
     fn fold_ranges(&self, text: &Rope) -> Vec<FoldRange> {
-        let mut folds = Folds::default();
-        for chunk in text.chunks() {
-            folds.feed(chunk);
-        }
-        folds
-            .finish()
+        let known = self
+            .known
+            .borrow()
+            .as_ref()
+            .filter(|(len, _)| *len == text.len())
+            .map(|(_, folds)| folds.clone());
+        known
+            .unwrap_or_else(|| {
+                let mut folds = Folds::default();
+                for chunk in text.chunks() {
+                    folds.feed(chunk);
+                }
+                folds.finish()
+            })
             .into_iter()
             .map(|(start, end)| FoldRange::new(start, end))
             .collect()

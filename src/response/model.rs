@@ -6,10 +6,13 @@ use gpui_kit::*;
 
 use crate::http::Response;
 
-use super::json_highlighter;
+use super::json_highlighter::{self, KnownFolds, folds_of};
+use super::json_pretty::{has_long_lines, pretty};
 
-const ASYNC_PRETTY_THRESHOLD: usize = 16_384;
-const MAX_PRETTY_BYTES: usize = 1_500_000;
+const ASYNC_PREPARE_THRESHOLD: usize = 16_384;
+const ALWAYS_PRETTY_BYTES: usize = 1_500_000;
+const LONGEST_KEPT_LINE: usize = 4_096;
+const LARGEST_WRAPPED_BODY: usize = 2_000_000;
 
 #[derive(Clone)]
 pub struct ResponsePanel {
@@ -17,6 +20,8 @@ pub struct ResponsePanel {
     pub(super) stream: super::stream::Stream,
     selected_config: usize,
     body: Entity<EditorState>,
+    known_folds: KnownFolds,
+    wrapping: bool,
     pub(super) data: Option<Response>,
     formatting: bool,
     format_id: u64,
@@ -161,15 +166,41 @@ fn image_format_for(content_type: &str) -> Option<ImageFormat> {
 }
 
 impl ResponsePanel {
-    fn pretty_print_body(raw: String) -> String {
-        serde_json::from_str::<serde_json::Value>(&raw)
-            .ok()
-            .and_then(|json| serde_json::to_string_pretty(&json).ok())
-            .unwrap_or(raw)
+    fn prepare(raw: String, json: bool) -> (String, Option<Vec<(usize, usize)>>) {
+        if !json {
+            return (raw, None);
+        }
+        let reflow = raw.len() < ALWAYS_PRETTY_BYTES || has_long_lines(&raw, LONGEST_KEPT_LINE);
+        let text = reflow.then(|| pretty(&raw)).flatten().unwrap_or(raw);
+        let folds = folds_of(&text);
+        (text, Some(folds))
+    }
+
+    fn show_prepared(
+        &mut self,
+        (text, folds): (String, Option<Vec<(usize, usize)>>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        *self.known_folds.borrow_mut() = folds.map(|folds| (text.len(), folds));
+        let wrap = text.len() <= LARGEST_WRAPPED_BODY;
+        let was_wrapping = std::mem::replace(&mut self.wrapping, wrap);
+        self.body.update(cx, |state, cx| {
+            if was_wrapping && !wrap {
+                state.set_soft_wrap(false, window, cx);
+            }
+            state.set_value(text, window, cx);
+            if wrap && !was_wrapping {
+                state.set_soft_wrap(true, window, cx);
+            }
+        });
+        self.formatting = false;
+        cx.notify();
     }
 
     fn body_editor_for(
         language: &'static str,
+        known_folds: &KnownFolds,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<EditorState> {
@@ -177,6 +208,7 @@ impl ResponsePanel {
             let mut editor = EditorState::new(window, cx)
                 .language(language)
                 .folding(true)
+                .soft_wrap(true)
                 .line_number(true)
                 .tab_size(TabSize {
                     tab_size: 10,
@@ -184,20 +216,23 @@ impl ResponsePanel {
                 })
                 .default_value("");
             if language == json_highlighter::LANGUAGE {
-                editor.set_highlighter_factory(json_highlighter::factory(), cx);
+                editor.set_highlighter_factory(json_highlighter::factory(known_folds.clone()), cx);
             }
             editor
         })
     }
 
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let body = Self::body_editor_for(json_highlighter::LANGUAGE, window, cx);
+        let known_folds = KnownFolds::default();
+        let body = Self::body_editor_for(json_highlighter::LANGUAGE, &known_folds, window, cx);
 
         Self {
             show: false,
             stream: Default::default(),
             selected_config: 0,
             body,
+            known_folds,
+            wrapping: true,
             data: None,
             formatting: false,
             format_id: 0,
@@ -283,7 +318,8 @@ impl ResponsePanel {
         if self.language != language {
             let json = json_highlighter::LANGUAGE;
             if (self.language == json) != (language == json) {
-                self.body = Self::body_editor_for(language, window, cx);
+                self.body = Self::body_editor_for(language, &self.known_folds, window, cx);
+                self.wrapping = true;
             } else {
                 let body = self.body.clone();
                 body.update(cx, |editor, cx| editor.set_highlighter(language, cx));
@@ -330,41 +366,28 @@ impl ResponsePanel {
         }
 
         let raw = response.body.body.clone();
-        let looks_json = matches!(raw.trim_start().chars().next(), Some('{') | Some('['));
-        let formattable = language == "json" && looks_json && raw.len() < MAX_PRETTY_BYTES;
+        let json = language == json_highlighter::LANGUAGE
+            && matches!(raw.trim_start().chars().next(), Some('{') | Some('['));
 
         self.format_id += 1;
         let my_id = self.format_id;
         self.data = Some(response);
         self.show = true;
-
-        if raw.len() < ASYNC_PRETTY_THRESHOLD || !formattable {
-            let body_text = if formattable {
-                Self::pretty_print_body(raw)
-            } else {
-                raw
-            };
-            self.body
-                .update(cx, |state, cx| state.set_value(body_text, window, cx));
-            self.formatting = false;
-            cx.notify();
+        if raw.len() < ASYNC_PREPARE_THRESHOLD {
+            self.show_prepared(Self::prepare(raw, json), window, cx);
             return;
         }
         self.formatting = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let pretty = cx
+            let prepared = cx
                 .background_executor()
-                .spawn(async move { Self::pretty_print_body(raw) })
+                .spawn(async move { Self::prepare(raw, json) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if this.format_id != my_id {
-                    return;
+                if this.format_id == my_id {
+                    this.show_prepared(prepared, window, cx);
                 }
-                this.formatting = false;
-                this.body
-                    .update(cx, |state, cx| state.set_value(pretty, window, cx));
-                cx.notify();
             });
         })
         .detach();
