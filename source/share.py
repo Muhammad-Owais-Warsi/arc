@@ -57,8 +57,6 @@ body{{background:#101216;color:#eceef2;font-family:writer,sans-serif;position:re
 .brand svg{{width:32px;height:32px;color:#8dbcf2}}
 h1{{font-family:"IBM Plex Serif",serif;font-style:italic;font-weight:300;font-size:100px;line-height:1;margin-top:26px;letter-spacing:-.02em}}
 .sub{{margin-top:26px;color:#a4aab6;font-size:23px;line-height:1.5;max-width:520px}}
-.chips{{display:flex;gap:10px;margin-top:30px}}
-.chips span{{border:1px solid #2c313a;border-radius:6px;padding:6px 12px;font-size:16px;color:#c9ced8;background:#15181d}}
 </style></head><body>
 <div class="grid"></div>
 <div class="charts">{panels}</div>
@@ -68,7 +66,6 @@ h1{{font-family:"IBM Plex Serif",serif;font-style:italic;font-weight:300;font-si
 <div class="brand">{MARK}Arc</div>
 <h1>Benchmarks</h1>
 <p class="sub">Arc against {esc(", ".join(names[:-1]))} and {esc(names[-1])}.</p>
-<div class="chips"><span>Start time</span><span>Memory</span><span>Install size</span></div>
 </div></body></html>"""
 
 

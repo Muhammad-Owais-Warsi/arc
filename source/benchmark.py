@@ -215,7 +215,7 @@ def build(site, home):
     top = re.sub(r'(<meta property="og:image" content=")[^"]*', lambda m: m.group(1) + "https://muhammad-owais-warsi.github.io/arc/benchmark.png", top, count=1)
     top = re.sub(r'(<meta property="og:image:width" content=")[^"]*', r"\g<1>2400", top, count=1)
     top = re.sub(r'(<meta property="og:image:height" content=")[^"]*', r"\g<1>1260", top, count=1)
-    top = re.sub(r'(<meta property="og:image:alt" content=")[^"]*', lambda m: m.group(1) + "Arc benchmarks: start time, memory and install size against Postman, Insomnia, Bruno, Yaak and Hoppscotch.", top, count=1)
+    top = re.sub(r'(<meta property="og:image:alt" content=")[^"]*', lambda m: m.group(1) + "Arc benchmarks: start time, memory, install size and large responses against Postman, Insomnia, Bruno, Yaak and Hoppscotch.", top, count=1)
     top = top.replace("</style>", STYLE + "</style>", 1)
     page = top + content(results, large) + bottom
     page = re.sub(r'(<a\b[^>]*?)href="#top"', r'\1href="./"', page)
