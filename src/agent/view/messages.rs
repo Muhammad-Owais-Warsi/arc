@@ -18,30 +18,30 @@ const PICTURE_HEIGHT: Rems = rems(8.);
 const SHOW_SECONDS_AFTER: u64 = 10;
 
 impl AgentPanel {
-    pub(super) fn render_thread(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let entries: Vec<AnyElement> = (0..self.thread().entries.len())
-            .map(|ix| self.render_entry(ix, cx))
-            .collect();
+    pub(super) fn render_thread(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        list(
+            self.entry_list().clone(),
+            cx.processor(|this, ix, window, cx| this.render_list_item(ix, window, cx)),
+        )
+        .flex_1()
+        .min_h_0()
+        .w_full()
+    }
+
+    fn render_list_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if ix < self.thread().entries.len() {
+            return self.render_entry(ix, cx);
+        }
+        self.render_thread_end(window, cx)
+    }
+
+    fn render_thread_end(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let approval = self
             .approval()
             .map(|approval| self.render_approval(approval, window, cx).into_any_element());
         v_flex()
-            .id("agent-thread")
-            .flex_1()
-            .min_h_0()
+            .w_full()
             .pb_4()
-            .overflow_y_scroll()
-            .track_scroll(self.scroll())
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                let upwards = event.delta.pixel_delta(window.line_height()).y > px(0.);
-                this.scrolled(upwards);
-                cx.notify();
-            }))
-            .children(entries)
             .children(approval)
             .when(self.is_working(), |this| {
                 this.child(self.render_progress(cx))
@@ -56,6 +56,7 @@ impl AgentPanel {
                         .child("Loading thread…"),
                 )
             })
+            .into_any_element()
     }
 
     fn render_entry(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {

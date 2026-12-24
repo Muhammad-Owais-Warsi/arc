@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use serde_json::Value;
 
 use super::attachment::Attachment;
@@ -28,6 +30,21 @@ pub enum Entry {
     Failure(String),
 }
 
+pub struct Changed(Cell<Option<usize>>);
+
+impl Default for Changed {
+    fn default() -> Self {
+        Self(Cell::new(Some(0)))
+    }
+}
+
+impl Changed {
+    fn touch(&self, entry: usize) {
+        let from = self.0.get().map_or(entry, |from| from.min(entry));
+        self.0.set(Some(from));
+    }
+}
+
 #[derive(Default)]
 pub struct Thread {
     pub entries: Vec<Entry>,
@@ -39,9 +56,24 @@ pub struct Thread {
     pub working: bool,
     pub introduced: bool,
     replayed_prompt: Option<String>,
+    changed: Changed,
 }
 
 impl Thread {
+    pub fn take_changed(&self) -> Option<usize> {
+        self.changed.0.take()
+    }
+
+    fn push(&mut self, entry: Entry) {
+        self.changed.touch(self.entries.len().saturating_sub(1));
+        self.entries.push(entry);
+    }
+
+    fn last_mut(&mut self) -> Option<&mut Entry> {
+        self.changed.touch(self.entries.len().saturating_sub(1));
+        self.entries.last_mut()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -102,7 +134,7 @@ impl Thread {
     }
 
     pub fn recognise_mentions(&mut self, known: &[Attachment]) {
-        if let Some(Entry::User(prompt)) = self.entries.last_mut() {
+        if let Some(Entry::User(prompt)) = self.last_mut() {
             prompt.recognise(known);
         }
     }
@@ -115,7 +147,7 @@ impl Thread {
             }
             PromptPart::Text(text) => {
                 if self.replayed_prompt.as_ref() != Some(&message) {
-                    self.entries.push(Entry::User(text.as_str().into()));
+                    self.push(Entry::User(text.as_str().into()));
                     self.replayed_prompt = Some(message);
                 }
                 return;
@@ -123,7 +155,7 @@ impl Thread {
             PromptPart::Picture { mime, data } => Attachment::from_encoded(&mime, &data),
         };
         if let (Some(Entry::User(prompt)), Some(attachment)) =
-            (self.entries.last_mut(), attachment)
+            (self.last_mut(), attachment)
         {
             prompt.show(attachment);
         }
@@ -135,13 +167,14 @@ impl Thread {
             self.title = Some(title_from(&prompt.text));
         }
         self.plan.clear();
-        self.entries.push(Entry::User(prompt));
+        self.push(Entry::User(prompt));
         self.working = true;
     }
 
     pub fn take_back_prompt(&mut self) {
         if matches!(self.entries.last(), Some(Entry::User(_))) {
             self.entries.pop();
+            self.changed.touch(self.entries.len().saturating_sub(1));
         }
         if self.entries.is_empty() {
             self.title = None;
@@ -150,10 +183,12 @@ impl Thread {
 
     pub fn end_turn(&mut self) {
         self.working = false;
-        for entry in &mut self.entries {
+        self.changed.touch(self.entries.len().saturating_sub(1));
+        for (ix, entry) in self.entries.iter_mut().enumerate() {
             if let Entry::Tool(call) = entry {
                 if !call.status.is_finished() {
                     call.status = ToolStatus::Canceled;
+                    self.changed.touch(ix);
                 }
             }
         }
@@ -165,18 +200,18 @@ impl Thread {
     }
 
     pub fn note_failure(&mut self, reason: String) {
-        self.entries.push(Entry::Failure(reason));
+        self.push(Entry::Failure(reason));
     }
 
     pub fn apply(&mut self, update: Update) {
         match update {
-            Update::Message(chunk) => match self.entries.last_mut() {
+            Update::Message(chunk) => match self.last_mut() {
                 Some(Entry::Message(text)) => text.push_str(&chunk),
-                _ => self.entries.push(Entry::Message(chunk)),
+                _ => self.push(Entry::Message(chunk)),
             },
-            Update::Thought(chunk) => match self.entries.last_mut() {
+            Update::Thought(chunk) => match self.last_mut() {
                 Some(Entry::Thought(text)) => text.push_str(&chunk),
-                _ => self.entries.push(Entry::Thought(chunk)),
+                _ => self.push(Entry::Thought(chunk)),
             },
             Update::Tool(patch) => self.apply_tool(patch),
             Update::Plan(plan) => self.plan = plan,
@@ -202,18 +237,24 @@ impl Thread {
     }
 
     fn apply_tool(&mut self, patch: ToolPatch) {
-        let known = self.entries.iter_mut().rev().find_map(|entry| match entry {
-            Entry::Tool(call) if call.id == patch.id => Some(call),
+        let known = self
+            .entries
+            .iter()
+            .rposition(|entry| matches!(entry, Entry::Tool(call) if call.id == patch.id));
+        if let Some(ix) = known {
+            self.changed.touch(ix);
+        }
+        match known.and_then(|ix| match &mut self.entries[ix] {
+            Entry::Tool(call) => Some(call),
             _ => None,
-        });
-        match known {
+        }) {
             Some(call) => {
                 call.title = patch.title.unwrap_or_else(|| std::mem::take(&mut call.title));
                 call.status = patch.status.unwrap_or(call.status);
                 call.input = patch.input.or_else(|| call.input.take());
                 call.output = patch.output.or_else(|| call.output.take());
             }
-            None => self.entries.push(Entry::Tool(ToolCall {
+            None => self.push(Entry::Tool(ToolCall {
                 id: patch.id,
                 title: patch.title.unwrap_or_else(|| "Tool".into()),
                 status: patch.status.unwrap_or(ToolStatus::Pending),

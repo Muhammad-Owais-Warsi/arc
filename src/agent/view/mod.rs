@@ -18,7 +18,7 @@ use crate::ui::tokens::Tokens;
 const PANEL_CONTEXT: &str = "AgentPanel";
 
 impl Render for AgentPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = Tokens::of(cx);
         let blank = self.thread().is_empty() && !self.is_loading();
         let panel = v_flex()
@@ -36,7 +36,7 @@ impl Render for AgentPanel {
         let trouble = self.trouble().cloned();
         let unattended = self.unattended_setting().map(str::to_string);
         panel
-            .when(!blank, |this| this.child(self.render_thread(window, cx)))
+            .when(!blank, |this| this.child(self.render_thread(cx)))
             .when(self.has_activity(), |this| {
                 this.child(self.render_activity(cx))
             })

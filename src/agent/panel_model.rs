@@ -6,6 +6,7 @@ use chrono::Utc;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::list::ListState;
 use gpui_kit::*;
+use gpui_kit::{FollowMode, ListAlignment, ListOffset, ListState as EntryList};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
@@ -48,7 +49,7 @@ const TITLES_FILE: &str = "titles.json";
 const HIDDEN_FILE: &str = "hidden.json";
 const THREADS_FILE: &str = "threads.json";
 const NO_THREADS: &str = "No threads yet";
-const NEAR_BOTTOM: Pixels = px(48.);
+const DRAWN_BEYOND_VIEW: Pixels = px(1024.);
 const COPIED_FOR: Duration = Duration::from_secs(2);
 const TICK: Duration = Duration::from_millis(120);
 
@@ -90,8 +91,7 @@ pub struct AgentPanel {
     pub(super) file_panel: Entity<FilePanel>,
     env_panel: Entity<EnvPanel>,
     pub(super) composer: Entity<TextareaState>,
-    scroll: ScrollHandle,
-    pinned_to_end: bool,
+    entry_list: EntryList,
     pub(super) link: Link,
     pub(super) conversation: Conversation,
     opening: Option<Task<()>>,
@@ -196,8 +196,7 @@ impl AgentPanel {
             file_panel,
             env_panel,
             composer,
-            scroll: ScrollHandle::new(),
-            pinned_to_end: true,
+            entry_list: following(EntryList::new(1, ListAlignment::Top, DRAWN_BEYOND_VIEW)),
             link: Link::Idle,
             conversation: Conversation::Absent,
             opening: None,
@@ -262,18 +261,21 @@ impl AgentPanel {
         &self.composer
     }
 
-    pub fn scroll(&self) -> &ScrollHandle {
-        if self.pinned_to_end {
-            self.scroll.scroll_to_bottom();
+    pub fn entry_list(&self) -> &EntryList {
+        let listed = self.entry_list.item_count();
+        let count = self.thread.entries.len() + 1;
+        match self.thread.take_changed() {
+            Some(from) => {
+                let from = from.min(listed - 1);
+                self.entry_list.splice(from..listed, count - from);
+            }
+            None => self.entry_list.remeasure_items(count - 1..count),
         }
-        &self.scroll
+        &self.entry_list
     }
 
-    pub fn scrolled(&mut self, upwards: bool) {
-        let overflow = self.scroll.max_offset().y;
-        let hidden_below = overflow + self.scroll.offset().y;
-        let leaving = upwards && overflow > px(0.);
-        self.pinned_to_end = !leaving && hidden_below <= NEAR_BOTTOM;
+    fn follow_end(&self) {
+        self.entry_list.set_follow_mode(FollowMode::Tail);
     }
 
     pub fn thread(&self) -> &Thread {
@@ -369,14 +371,15 @@ impl AgentPanel {
     }
 
     pub fn scroll_to_entry(&mut self, entry: usize, cx: &mut Context<Self>) {
-        self.pinned_to_end = false;
-        self.scroll.scroll_to_top_of_item(entry);
+        self.entry_list.scroll_to(ListOffset {
+            item_ix: entry,
+            offset_in_item: px(0.),
+        });
         cx.notify();
     }
 
     pub fn scroll_to_top(&mut self, cx: &mut Context<Self>) {
-        self.pinned_to_end = false;
-        self.scroll.set_offset(point(px(0.), px(0.)));
+        self.entry_list.scroll_to(ListOffset::default());
         cx.notify();
     }
 
@@ -585,8 +588,9 @@ impl AgentPanel {
     }
 
     pub fn toggle_expanded(&mut self, entry: usize, cx: &mut Context<Self>) {
-        self.pinned_to_end = false;
+        self.entry_list.pause_following_tail();
         self.expanded.insert(entry, !self.is_expanded(entry));
+        self.entry_list.remeasure_items(entry..entry + 1);
         cx.notify();
     }
 
@@ -619,7 +623,7 @@ impl AgentPanel {
     }
 
     pub fn ask(&mut self, approval: Approval, cx: &mut Context<Self>) {
-        self.pinned_to_end = true;
+        self.follow_end();
         self.approvals.push_back(approval);
         cx.emit(AgentPanelEvent::NeedsAnswer);
         cx.notify();
@@ -630,7 +634,7 @@ impl AgentPanel {
             approval.answer(choice);
         }
         self.raw_input_open = false;
-        self.pinned_to_end = true;
+        self.follow_end();
         cx.notify();
     }
 
@@ -701,7 +705,7 @@ impl AgentPanel {
         self.expanded.clear();
         self.copied = None;
         self.target = None;
-        self.pinned_to_end = true;
+        self.follow_end();
     }
 
     pub fn watch_threads(&mut self, watch: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1043,7 +1047,7 @@ impl AgentPanel {
         self.turn_started = Some(Instant::now());
         self.following = self.follow_next;
         self.target = None;
-        self.pinned_to_end = true;
+        self.follow_end();
         self.ticker = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
@@ -1253,4 +1257,9 @@ async fn listen(
             return;
         }
     }
+}
+
+fn following(list: EntryList) -> EntryList {
+    list.set_follow_mode(FollowMode::Tail);
+    list
 }
