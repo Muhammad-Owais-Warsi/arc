@@ -107,6 +107,18 @@ fn run(line: &str, window: &mut Window, cx: &mut App) -> String {
             }
             "ok".to_string()
         }
+        "drop" => {
+            let mut parts = rest.splitn(3, ' ');
+            let (x, y) = (parts.next(), parts.next());
+            let position = point(
+                px(x.and_then(|x| x.parse().ok()).unwrap_or_default()),
+                px(y.and_then(|y| y.parse().ok()).unwrap_or_default()),
+            );
+            let paths = ExternalPaths(parts.next().map(std::path::PathBuf::from).into_iter().collect());
+            window.dispatch_event(PlatformInput::FileDrop(FileDropEvent::Entered { position, paths }), cx);
+            window.dispatch_event(PlatformInput::FileDrop(FileDropEvent::Submit { position }), cx);
+            "ok".to_string()
+        }
         other => format!("unknown command {other}"),
     };
     window.refresh();
