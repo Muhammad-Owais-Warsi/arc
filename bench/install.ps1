@@ -49,8 +49,16 @@ function Add-App($steps) {
 
 $apps = @()
 
+function Get-ArcBuild($run) {
+    $folder = Join-Path $downloads "arc-build"
+    gh run download $run --name windows --dir $folder --repo $env:GITHUB_REPOSITORY
+    $file = Get-ChildItem $folder -Recurse -Filter "Arc-windows-x64-setup.exe" | Select-Object -First 1
+    if (-not $file) { throw "No Windows installer in build run $run" }
+    @{ File = $file.FullName; Version = "build $run" }
+}
+
 Add-App {
-    $arc = Get-Release "Muhammad-Owais-Warsi/arc" '^Arc-windows-x64-setup\.exe$'
+    $arc = if ($env:ARC_BUILD_RUN) { Get-ArcBuild $env:ARC_BUILD_RUN } else { Get-Release "Muhammad-Owais-Warsi/arc" '^Arc-windows-x64-setup\.exe$' }
     Start-Process $arc.File -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
     $folder = "$env:LOCALAPPDATA\Programs\Arc"
     $script:apps += @{ name = "Arc"; version = $arc.Version; exe = (Find-Exe @($folder) "arc.exe"); folder = $folder }

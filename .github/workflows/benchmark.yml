@@ -6,9 +6,12 @@ on:
       mode:
         description: measure, probe to screenshot first screens, walk to click past them, or large for large responses
         default: measure
+      arc_build:
+        description: A Builds run to take Arc from, instead of the latest release
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   windows:
@@ -16,6 +19,7 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
+      ARC_BUILD_RUN: ${{ inputs.arc_build }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
