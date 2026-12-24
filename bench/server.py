@@ -10,7 +10,7 @@ LOG = []
 
 
 @lru_cache(maxsize=8)
-def payload(megabytes):
+def payload(megabytes, compact=False):
     rows, size, index = [], 0, 0
     target = megabytes * 1024 * 1024
     while size < target:
@@ -26,6 +26,8 @@ def payload(megabytes):
         rows.append(text)
         size += len(text) + 2
         index += 1
+    if compact:
+        return ("[" + ",".join(rows) + "]").encode()
     return ("[\n  " + ",\n  ".join(rows) + "\n]").encode()
 
 
@@ -35,8 +37,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/log":
             body = json.dumps(LOG).encode()
         elif url.path == "/json":
-            megabytes = int(parse_qs(url.query).get("mb", ["1"])[0])
-            body = payload(megabytes)
+            query = parse_qs(url.query)
+            body = payload(int(query.get("mb", ["1"])[0]), query.get("compact", ["0"])[0] == "1")
         else:
             body = b'{"ok": true}'
         arrived = time.time()
@@ -54,6 +56,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     for megabytes in (1, 10, 50):
-        payload(megabytes)
+        payload(megabytes, False)
     print(f"serving on {PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
