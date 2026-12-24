@@ -8,7 +8,7 @@ use gpui_kit::component::diff::{
     Diff, DiffChangeIndicator, DiffFile, DiffGutterMarker, DiffFileStatus, DiffHunkSeparator, DiffLinePosition, DiffMode, DiffSide,
     DiffState,
 };
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, Theme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -18,6 +18,7 @@ use crate::dock::tabs::Playground;
 use crate::git::changes::Lines;
 use crate::git::hunks::{Change, Side};
 use crate::git::repo::Repo;
+use crate::response::json_paint::paint;
 use crate::ui::tick_box::tri_box;
 use crate::ui::{EDITOR_TRACK, GhostButton, IconName, editor_look, filled, rem_scope};
 
@@ -58,7 +59,9 @@ pub struct DiffPage {
     body_right: Rc<Cell<Pixels>>,
     focus: FocusHandle,
     reading: Option<Task<()>>,
+    painting_json: bool,
     _activation: Subscription,
+    _theme: Subscription,
     _panel: Option<Subscription>,
 }
 
@@ -71,6 +74,12 @@ impl DiffPage {
         });
         let diff = cx.new(|cx| DiffState::new(Vec::new(), cx));
         cx.observe(&diff, |_, _, cx| cx.notify()).detach();
+        let theme = cx.observe_global::<Theme>(|this, cx| {
+            if this.painting_json {
+                let highlighter = json_highlighter(cx);
+                this.diff.update(cx, |diff, cx| diff.set_syntax_highlighter(highlighter, cx));
+            }
+        });
         let mut page = Self {
             target,
             open,
@@ -84,7 +93,9 @@ impl DiffPage {
             body_right: Rc::default(),
             focus: cx.focus_handle(),
             reading: None,
+            painting_json: false,
             _activation: activation,
+            _theme: theme,
             _panel: None,
         };
         page.watch_panel(cx);
@@ -148,11 +159,15 @@ impl DiffPage {
                         this.hovered = this.hovered.filter(|ix| *ix < changes.len());
                         this.changes = Rc::new(changes);
                         let focus = this.target.focus.take();
-                        if shown == this.shown_diff && focus.is_none() {
+                        if shown == this.shown_diff {
+                            if let Some(path) = focus {
+                                this.diff.update(cx, |diff, cx| diff.scroll_to_file(&path, cx));
+                            }
                             cx.notify();
                             return;
                         }
                         this.shown_diff = shown;
+                        this.paint_json_when_all_json(&files, cx);
                         this.diff.update(cx, |diff, cx| {
                             diff.set_files(files, cx);
                             if let Some(path) = focus {
@@ -171,6 +186,19 @@ impl DiffPage {
                 cx.notify();
             });
         }));
+    }
+
+    fn paint_json_when_all_json(&mut self, files: &[DiffFile], cx: &mut Context<Self>) {
+        let all_json = !files.is_empty() && files.iter().all(|file| file.language() == REQUEST_LANGUAGE);
+        if all_json == self.painting_json {
+            return;
+        }
+        self.painting_json = all_json;
+        let highlighter = all_json.then(|| json_highlighter(cx));
+        self.diff.update(cx, |diff, cx| match highlighter {
+            Some(highlighter) => diff.set_syntax_highlighter(highlighter, cx),
+            None => diff.clear_syntax_highlighter(cx),
+        });
     }
 
     fn lines(&self, cx: &App) -> Lines {
@@ -574,6 +602,19 @@ fn open_button(file: &DiffFile, open: &OpenFile, cx: &App) -> AnyElement {
 fn mode_icon(icon: IconName, chosen: bool, cx: &App) -> Icon {
     let theme = cx.theme();
     Icon::new(icon).text_color(if chosen { theme.primary } else { theme.muted_foreground })
+}
+
+fn json_highlighter(cx: &App) -> impl Fn(&str, &str) -> Vec<(std::ops::Range<usize>, HighlightStyle)> + Send + Sync + 'static {
+    let theme = cx.theme().highlight_theme.clone();
+    move |language, text| {
+        if language != REQUEST_LANGUAGE {
+            return Vec::new();
+        }
+        paint(text)
+            .into_iter()
+            .filter_map(|(range, kind)| Some((range, theme.style(kind.style_name()?)?)))
+            .collect()
+    }
 }
 
 fn with_language(file: DiffFile) -> DiffFile {

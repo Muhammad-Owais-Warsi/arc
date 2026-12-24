@@ -1,5 +1,5 @@
 mod json_highlighter;
-mod json_paint;
+pub mod json_paint;
 pub mod model;
 mod stream;
 pub mod view;
