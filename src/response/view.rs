@@ -548,8 +548,7 @@ impl Render for ResponsePanel {
                     .w_full()
                     .min_h(px(0.))
                     .bg(cx.theme().background)
-                    // Body tab
-                    .child(
+                    .when(self.selected_tab() == 0, |this| this.child(
                         div()
                             .id("response-body-hscroll")
                             .absolute()
@@ -559,7 +558,6 @@ impl Render for ResponsePanel {
                             .bottom_0()
                             .overflow_hidden()
                             .v_flex()
-                            .when(self.selected_tab() != 0, |this| this.hidden())
                             .child(
                                 div()
                                     .w_full()
@@ -620,9 +618,8 @@ impl Render for ResponsePanel {
                                             .into_any_element()
                                     }),
                             ),
-                    )
-                    // Headers tab
-                    .child({
+                    ))
+                    .when(self.selected_tab() == 1, |this| this.child({
                         let headers = self
                             .response_data()
                             .map(|d| d.headers.headers.as_slice())
@@ -635,7 +632,6 @@ impl Render for ResponsePanel {
                             .bottom_0()
                             .overflow_hidden()
                             .v_flex()
-                            .when(self.selected_tab() != 1, |this| this.hidden())
                             .child(
                                 div()
                                     .w_full()
@@ -644,9 +640,8 @@ impl Render for ResponsePanel {
                                     .overflow_hidden()
                                     .child(Self::render_headers_table(headers, cx)),
                             )
-                    })
-                    // Cookies tab
-                    .child({
+                    }))
+                    .when(self.selected_tab() == 2, |this| this.child({
                         let cookies = self
                             .response_data()
                             .map(|d| d.cookies.as_slice())
@@ -659,7 +654,6 @@ impl Render for ResponsePanel {
                             .bottom_0()
                             .overflow_hidden()
                             .v_flex()
-                            .when(self.selected_tab() != 2, |this| this.hidden())
                             .child(
                                 div()
                                     .w_full()
@@ -668,7 +662,7 @@ impl Render for ResponsePanel {
                                     .overflow_hidden()
                                     .child(Self::render_cookies_table(cookies, cx)),
                             )
-                    }),
+                    })),
             )
     }
 }
