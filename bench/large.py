@@ -49,6 +49,7 @@ def send(root, name, hwnd, size):
     last_cpu, last_time = cpu_seconds(processes), time.perf_counter()
     frozen_since, frozen_longest = None, 0.0
     quiet_since, settled = None, None
+    timeline = []
     next_memory = time.perf_counter() + MEMORY_EVERY
     while time.time() - started < LIMIT:
         time.sleep(SAMPLE)
@@ -57,6 +58,7 @@ def send(root, name, hwnd, size):
         cpu = cpu_seconds(processes)
         percent = (cpu - last_cpu) / max(now - last_time, 1e-6) * 100
         last_cpu, last_time = cpu, now
+        timeline.append(round(percent, 1))
         if answers(hwnd):
             if frozen_since is not None:
                 frozen_longest = max(frozen_longest, time.time() - frozen_since)
@@ -84,6 +86,7 @@ def send(root, name, hwnd, size):
         "before_mb": before,
         "peak_mb": max(peak, after),
         "after_mb": after,
+        "cpu_timeline": timeline,
     }
 
 
