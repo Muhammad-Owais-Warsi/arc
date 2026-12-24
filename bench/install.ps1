@@ -63,7 +63,7 @@ $yaak = Get-Release "mountain-loop/yaak" '_x64-setup\.exe$'
 $folder = "C:\bench\installed\yaak"
 Start-Process $yaak.File -ArgumentList "/S", "/D=$folder" -Wait
 Stop-App "yaak"
-$apps += @{ name = "Yaak"; version = $yaak.Version; exe = (Find-Exe @($folder, "$env:LOCALAPPDATA\yaak") "yaak*.exe"); folder = $folder }
+$apps += @{ name = "Yaak"; version = $yaak.Version; exe = (Find-Exe @($folder, "$env:LOCALAPPDATA\yaak") "yaak.exe"); folder = $folder }
 
 $hoppscotch = Get-Release "hoppscotch/releases" '^Hoppscotch_Cloud_win_x64_portable\.zip$'
 $folder = Expand-Portable $hoppscotch.File "hoppscotch"
