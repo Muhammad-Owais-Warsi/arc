@@ -8,7 +8,7 @@ The scripts behind the [benchmark page](https://muhammad-owais-warsi.github.io/a
 2. Open **Actions**, then **Benchmark**, then **Run workflow**.
 3. Pick a mode:
    - `measure`: start time, memory, processes and install size, five runs each.
-   - `large`: send each app 1, 10 and 50 MB of JSON and time how long it stays busy.
+   - `large`: send each app 1, 10 and 50 MB of JSON and time how long it stays busy. It first turns off text cursor blinking in Windows, for every app alike, so a blinking cursor is not counted as work.
    - `walk`: click past each app's first screens and send one request.
    - `probe`: screenshot each app's first screens.
 4. To measure unreleased Arc, run **Builds** first and put its run number in `arc_build`.

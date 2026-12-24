@@ -1,15 +1,11 @@
 
-use std::time::Duration;
 
 use gpui_kit::component::Theme;
-use gpui_kit::component::input::CursorBlink;
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::*;
 
 use crate::ui::metrics;
 
-const CURSOR_BLINK_EVERY: Duration = Duration::from_millis(500);
-const CURSOR_STILL_AFTER: Duration = Duration::from_secs(5);
 
 pub fn apply(cx: &mut App) {
     update(cx, |theme| {
@@ -20,7 +16,7 @@ pub fn apply(cx: &mut App) {
         theme.radius_lg = px(metrics::popover::RADIUS);
         theme.scrollbar = theme.transparent;
         theme.scrollbar_mode = ScrollbarMode::Hover;
-        theme.cursor_blink = CursorBlink::blinking(CURSOR_BLINK_EVERY).with_idle_timeout(CURSOR_STILL_AFTER);
+        theme.cursor_blink = super::caret::system_blink();
     });
 }
 

@@ -144,7 +144,18 @@ def table(results):
     return "\n".join(lines)
 
 
+def caret_still_for_every_app():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, "CursorBlinkRate", 0, winreg.REG_SZ, "-1")
+    user32.SetCaretBlinkTime(wintypes.UINT(0xFFFFFFFF))
+    user32.GetCaretBlinkTime.restype = wintypes.UINT
+    blink = user32.GetCaretBlinkTime()
+    print(f"Text cursor blink: {'off' if blink == 0xFFFFFFFF else f'{blink} ms'}", flush=True)
+
+
 def main(apps_file, out_dir):
+    caret_still_for_every_app()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     results = {}

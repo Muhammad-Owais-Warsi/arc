@@ -1,3 +1,4 @@
+pub mod caret;
 pub mod zed_theme;
 pub mod bottom_bar;
 pub mod button;
