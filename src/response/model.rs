@@ -13,7 +13,7 @@ const ASYNC_PREPARE_THRESHOLD: usize = 16_384;
 const ALWAYS_PRETTY_BYTES: usize = 1_500_000;
 const LONGEST_KEPT_LINE: usize = 4_096;
 const LARGEST_WRAPPED_BODY: usize = 2_000_000;
-const LARGEST_SHOWN_AT_ONCE: usize = 2 * 1024 * 1024;
+const LARGEST_SHOWN_AT_ONCE: usize = 100 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ResponsePanel {
