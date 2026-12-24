@@ -6,6 +6,8 @@ use gpui_kit::*;
 
 use crate::http::Response;
 
+use super::json_highlighter;
+
 const ASYNC_PRETTY_THRESHOLD: usize = 16_384;
 const MAX_PRETTY_BYTES: usize = 1_500_000;
 
@@ -166,18 +168,30 @@ impl ResponsePanel {
             .unwrap_or(raw)
     }
 
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let body = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .language("json")
+    fn body_editor_for(
+        language: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<EditorState> {
+        cx.new(|cx| {
+            let mut editor = EditorState::new(window, cx)
+                .language(language)
                 .folding(true)
                 .line_number(true)
                 .tab_size(TabSize {
                     tab_size: 10,
                     hard_tabs: false,
                 })
-                .default_value("")
-        });
+                .default_value("");
+            if language == json_highlighter::LANGUAGE {
+                editor.set_highlighter_factory(json_highlighter::factory(), cx);
+            }
+            editor
+        })
+    }
+
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let body = Self::body_editor_for(json_highlighter::LANGUAGE, window, cx);
 
         Self {
             show: false,
@@ -267,9 +281,14 @@ impl ResponsePanel {
     ) {
         let language = crate::http::response::highlighter_for(&response.body.content_type);
         if self.language != language {
+            let json = json_highlighter::LANGUAGE;
+            if (self.language == json) != (language == json) {
+                self.body = Self::body_editor_for(language, window, cx);
+            } else {
+                let body = self.body.clone();
+                body.update(cx, |editor, cx| editor.set_highlighter(language, cx));
+            }
             self.language = language;
-            let body = self.body.clone();
-            body.update(cx, |editor, cx| editor.set_highlighter(language, cx));
         }
 
         self.image = None;
