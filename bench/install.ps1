@@ -1,0 +1,73 @@
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$downloads = "C:\bench\downloads"
+$portable = "C:\bench\apps"
+New-Item -ItemType Directory -Force $downloads, $portable | Out-Null
+
+function Get-Release($repo, $pattern) {
+    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+    $asset = $release.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+    if (-not $asset) { throw "No asset matching $pattern in $repo" }
+    $file = Join-Path $downloads $asset.name
+    Invoke-WebRequest $asset.browser_download_url -OutFile $file
+    @{ File = $file; Version = $release.tag_name -replace '^(v|core@)', '' }
+}
+
+function Find-Exe($roots, $name) {
+    $found = foreach ($root in $roots) {
+        if (Test-Path $root) { Get-ChildItem $root -Recurse -Filter $name -ErrorAction SilentlyContinue }
+    }
+    $exe = $found | Sort-Object Length -Descending | Select-Object -First 1
+    if (-not $exe) { throw "Could not find $name after installing" }
+    $exe.FullName
+}
+
+function Stop-App($name) {
+    Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+
+function Expand-Portable($file, $folder) {
+    $target = Join-Path $portable $folder
+    Expand-Archive $file $target -Force
+    $target
+}
+
+$apps = @()
+
+$arc = Get-Release "Muhammad-Owais-Warsi/arc" '^Arc-windows-x64-setup\.exe$'
+Start-Process $arc.File -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+$folder = "$env:LOCALAPPDATA\Programs\Arc"
+$apps += @{ name = "Arc"; version = $arc.Version; exe = (Find-Exe @($folder) "arc.exe"); folder = $folder }
+
+$postmanFile = Join-Path $downloads "postman-setup.exe"
+Invoke-WebRequest "https://dl.pstmn.io/download/latest/win64" -OutFile $postmanFile
+Start-Process $postmanFile -ArgumentList "-s" -Wait
+Start-Sleep 20
+Stop-App "Postman"
+$folder = "$env:LOCALAPPDATA\Postman"
+$exe = Find-Exe @($folder) "Postman.exe"
+$apps += @{ name = "Postman"; version = (Get-Item $exe).VersionInfo.ProductVersion; exe = $exe; folder = $folder }
+
+$insomnia = Get-Release "Kong/insomnia" '^Insomnia\.Core-nsis-.*\.exe$'
+$folder = "C:\bench\installed\insomnia"
+Start-Process $insomnia.File -ArgumentList "/S", "/D=$folder" -Wait
+Stop-App "Insomnia"
+$apps += @{ name = "Insomnia"; version = $insomnia.Version; exe = (Find-Exe @($folder, "$env:LOCALAPPDATA\Programs\insomnia") "Insomnia.exe"); folder = $folder }
+
+$bruno = Get-Release "usebruno/bruno" '_x64_win\.zip$'
+$folder = Expand-Portable $bruno.File "bruno"
+$apps += @{ name = "Bruno"; version = $bruno.Version; exe = (Find-Exe @($folder) "Bruno.exe"); folder = $folder }
+
+$yaak = Get-Release "mountain-loop/yaak" '_x64-setup\.exe$'
+$folder = "C:\bench\installed\yaak"
+Start-Process $yaak.File -ArgumentList "/S", "/D=$folder" -Wait
+Stop-App "yaak"
+$apps += @{ name = "Yaak"; version = $yaak.Version; exe = (Find-Exe @($folder, "$env:LOCALAPPDATA\yaak") "yaak*.exe"); folder = $folder }
+
+$hoppscotch = Get-Release "hoppscotch/releases" '^Hoppscotch_Cloud_win_x64_portable\.zip$'
+$folder = Expand-Portable $hoppscotch.File "hoppscotch"
+$apps += @{ name = "Hoppscotch"; version = $hoppscotch.Version; exe = (Find-Exe @($folder) "*.exe"); folder = $folder }
+
+foreach ($app in $apps) { Write-Host "$($app.name) $($app.version): $($app.exe)" }
+$apps | ConvertTo-Json | Set-Content -Encoding utf8 C:\bench\apps.json
