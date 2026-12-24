@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-24",
+    "new": [
+      "Responses over 100 MB wait behind Show response, so a huge download never fills your memory by surprise",
+      "Save any response to a file with Save as, not just images and binary files"
+    ],
+    "better": [
+      "Large JSON responses show far faster: 50 MB appears in under a second, formatted in the background with its key order kept",
+      "Responses download faster and use less memory",
+      "Only the part of a response on screen is coloured, so scrolling large responses stays smooth",
+      "Long agent chats stay smooth, since only the messages on screen are drawn",
+      "Tables, the response panel and the request page draw only what you can see",
+      "The text cursor follows your Windows blink setting and stops blinking 5 seconds after you type",
+      "Arc uses less CPU in the background: git status and keymap.json are checked only while its window is focused",
+      "File names with numbers sort in natural order, so 2 comes before 10"
+    ],
+    "fixed": [
+      "The diff view no longer flickers or loses its colours when you move between files",
+      "An import that stops halfway no longer leaves some of its files behind"
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-17",
     "new": [
