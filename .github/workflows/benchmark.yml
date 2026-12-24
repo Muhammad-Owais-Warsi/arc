@@ -26,12 +26,12 @@ jobs:
       - name: Screenshot their first screens
         if: inputs.mode == 'probe'
         run: |
-          python -m pip install --quiet psutil pillow
+          python -m pip install --quiet -r bench\requirements.txt
           python bench\probe.py C:\bench\apps.json bench-results
       - name: Click past their first screens
         if: inputs.mode == 'walk'
         run: |
-          python -m pip install --quiet psutil pillow pywinauto
+          python -m pip install --quiet -r bench\requirements.txt
           Start-Process python -ArgumentList "bench\server.py" -WindowStyle Hidden
           Start-Sleep 15
           cd bench
@@ -39,7 +39,7 @@ jobs:
       - name: Send them large responses
         if: inputs.mode == 'large'
         run: |
-          python -m pip install --quiet psutil pillow pywinauto
+          python -m pip install --quiet -r bench\requirements.txt
           Start-Process python -ArgumentList "bench\server.py" -WindowStyle Hidden
           $ready = $false
           for ($i = 0; $i -lt 60 -and -not $ready; $i++) { Start-Sleep 2; try { Invoke-RestMethod http://127.0.0.1:4200/log | Out-Null; $ready = $true } catch {} }
@@ -48,7 +48,7 @@ jobs:
       - name: Measure them
         if: inputs.mode == 'measure'
         run: |
-          python -m pip install --quiet psutil
+          python -m pip install --quiet -r bench\requirements.txt
           python bench\measure.py C:\bench\apps.json bench-results
       - name: Show the results
         if: always()

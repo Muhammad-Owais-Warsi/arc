@@ -6,7 +6,8 @@ $portable = "C:\bench\apps"
 New-Item -ItemType Directory -Force $downloads, $portable | Out-Null
 
 function Get-Release($repo, $pattern) {
-    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+    $headers = if ($env:GH_TOKEN) { @{ Authorization = "Bearer $env:GH_TOKEN" } } else { @{} }
+    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
     $asset = $release.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
     if (-not $asset) { throw "No asset matching $pattern in $repo" }
     $file = Join-Path $downloads $asset.name
