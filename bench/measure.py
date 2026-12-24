@@ -22,6 +22,16 @@ EnumWindows = user32.EnumWindows
 EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
+def caret_still_for_every_app():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, "CursorBlinkRate", 0, winreg.REG_SZ, "-1")
+    user32.SetCaretBlinkTime(wintypes.UINT(0xFFFFFFFF))
+    user32.GetCaretBlinkTime.restype = wintypes.UINT
+    blink = user32.GetCaretBlinkTime()
+    print(f"Text cursor blink: {'off' if blink == 0xFFFFFFFF else f'{blink} ms'}", flush=True)
+
+
 def tree(root):
     try:
         return [root, *root.children(recursive=True)]
@@ -177,6 +187,7 @@ def table(results):
 
 
 def main(apps_file, out_dir):
+    caret_still_for_every_app()
     apps = json.loads(Path(apps_file).read_text(encoding="utf-8-sig"))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

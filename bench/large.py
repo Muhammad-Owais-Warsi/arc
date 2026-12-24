@@ -1,5 +1,6 @@
 import ctypes
 import json
+import statistics
 import subprocess
 import sys
 import time
@@ -11,10 +12,11 @@ import psutil
 from PIL import ImageGrab
 from pywinauto import keyboard
 
-from measure import cpu_seconds, family, private_memory
+from measure import caret_still_for_every_app, cpu_seconds, family, private_memory
 from walk import STEPS, act, dump, main_window
 
 SIZES = (1, 10, 50)
+SENDS = 3
 LIMIT = 120
 QUIET_CPU = 5.0
 QUIET_SECONDS = 2.0
@@ -90,6 +92,21 @@ def send(root, name, hwnd, size):
     }
 
 
+def middle(tries):
+    arrived = [entry for entry in tries if entry["arrived"]]
+    if not arrived:
+        return {"arrived": False, "settle_s": None, "frozen_s": 0.0, "peak_mb": 0.0, "tries": tries}
+    settles = sorted(LIMIT if entry["settle_s"] is None else entry["settle_s"] for entry in arrived)
+    settle = statistics.median(settles)
+    return {
+        "arrived": True,
+        "settle_s": None if settle >= LIMIT else round(settle, 2),
+        "frozen_s": round(statistics.median(entry["frozen_s"] for entry in arrived), 2),
+        "peak_mb": round(statistics.median(entry["peak_mb"] for entry in arrived), 1),
+        "tries": tries,
+    }
+
+
 def run(app, out):
     tag = app["name"]
     name = Path(app["exe"]).name
@@ -106,17 +123,22 @@ def run(app, out):
             time.sleep(5)
             window = main_window(root, name)
             dump(window, out / f"{tag}-{len(result['notes'])}.txt")
-        for index, size in enumerate(SIZES):
-            window = main_window(root, name)
-            window.set_focus()
-            if index:
-                keyboard.send_keys("^a")
-            keyboard.send_keys(f"{SERVER}/json?mb={size}", with_spaces=True, pause=0.01)
-            time.sleep(1)
-            result[str(size)] = send(root, name, window.handle, size)
+        first = True
+        for size in SIZES:
+            tries = []
+            for _ in range(SENDS):
+                window = main_window(root, name)
+                window.set_focus()
+                if not first:
+                    keyboard.send_keys("^a")
+                first = False
+                keyboard.send_keys(f"{SERVER}/json?mb={size}", with_spaces=True, pause=0.01)
+                time.sleep(1)
+                tries.append(send(root, name, window.handle, size))
+                print(tag, size, tries[-1], flush=True)
+                time.sleep(2)
             ImageGrab.grab().save(out / f"{tag}-{size}mb.png")
-            print(tag, size, result[str(size)], flush=True)
-            time.sleep(2)
+            result[str(size)] = middle(tries)
     except Exception as error:
         result["notes"].append(f"error: {error}")
     for process in family(root, name):
@@ -142,16 +164,6 @@ def table(results):
     for name, result in results.items():
         lines.append(f"| {name} | " + " | ".join(cell(result.get(str(size))) for size in SIZES) + " |")
     return "\n".join(lines)
-
-
-def caret_still_for_every_app():
-    import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, "CursorBlinkRate", 0, winreg.REG_SZ, "-1")
-    user32.SetCaretBlinkTime(wintypes.UINT(0xFFFFFFFF))
-    user32.GetCaretBlinkTime.restype = wintypes.UINT
-    blink = user32.GetCaretBlinkTime()
-    print(f"Text cursor blink: {'off' if blink == 0xFFFFFFFF else f'{blink} ms'}", flush=True)
 
 
 def main(apps_file, out_dir):
