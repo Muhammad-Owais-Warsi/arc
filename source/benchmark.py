@@ -220,7 +220,7 @@ def build(site, home):
     page = top + content(results, large) + bottom
     page = re.sub(r'(<a\b[^>]*?)href="#top"', r'\1href="./"', page)
     page = re.sub(r'(<a\b[^>]*?)href="#([a-z][\w-]*)"', r'\1href="./#\2"', page)
-    page = page.replace('<a href="benchmark.html">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', '<a href="benchmark.html" aria-current="page">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', 1)
+    page = page.replace('<a href="benchmark">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', '<a href="benchmark" aria-current="page">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', 1)
     brand = (SOURCE / "brand.js").read_text(encoding="utf-8")
     assert brand in page
     page = page.replace(brand, "", 1)
