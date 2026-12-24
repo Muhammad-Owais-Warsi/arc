@@ -23,6 +23,19 @@ curl -fsSL https://muhammad-owais-warsi.github.io/arc/install.sh | sh
 
 Arc updates itself after that.
 
+### Benchmarks
+
+Arc 0.1.1 against other API clients on the same Windows machine:
+
+| | Arc | Others |
+|---|---|---|
+| Ready after launch | 0.45 s | 1.48 s to 4.36 s |
+| Memory after launch | 40 MB | 272 MB to 668 MB |
+| Install size | 62 MB | 66 MB to 1.81 GB |
+| Peak memory with a 50 MB response | 199 MB | 347 MB to 3.39 GB |
+
+[See every number](https://muhammad-owais-warsi.github.io/arc/benchmark), or [run it yourself](bench/README.md).
+
 ### Building Arc
 
 With [Rust](https://rustup.rs) installed:
