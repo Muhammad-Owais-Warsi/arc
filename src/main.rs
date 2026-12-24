@@ -300,6 +300,12 @@ impl ApiClient {
         theme_choice::follow_system(cx);
         cx.observe_window_appearance(window, |_, _, cx| theme_choice::follow_system(cx))
             .detach();
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                crate::keymap::recheck(cx);
+            }
+        })
+        .detach();
         self.tab_manager.update(cx, |tabs, cx| {
             tabs.seed_empty_center(window, cx);
             tabs.install_close_hook(cx);
@@ -1411,7 +1417,7 @@ fn main() {
         gpui_kit::init(cx);
         crate::keymap::ensure_user_keymap();
         crate::keymap::reload_and_report(cx);
-        crate::keymap::watch(cx);
+        crate::keymap::remember_seen(cx);
         let _ = fs::workspace::init();
 
         for font_file in [

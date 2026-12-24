@@ -11,7 +11,7 @@ pub mod table;
 pub use file::KeymapFile;
 
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use gpui_kit::{App, Global, KeyBinding, KeyBindingMetaIndex};
 
@@ -21,7 +21,6 @@ use crate::toast::view::ToastVariant;
 
 pub const DEFAULT_META: KeyBindingMetaIndex = KeyBindingMetaIndex(2);
 pub const USER_META: KeyBindingMetaIndex = KeyBindingMetaIndex(0);
-const WATCH_PAUSE: Duration = Duration::from_secs(1);
 
 struct ComponentDefaults {
     bindings: Vec<KeyBinding>,
@@ -105,25 +104,17 @@ pub fn reload_and_report(cx: &mut App) {
     );
 }
 
-pub fn watch(cx: &mut App) {
+pub fn remember_seen(cx: &mut App) {
     cx.set_global(LastSeen(modified()));
-    cx.spawn(async move |cx| {
-        loop {
-            cx.background_executor().timer(WATCH_PAUSE).await;
-            let now = modified();
-            let changed = cx.update(|cx| {
-                let changed = cx.global::<LastSeen>().0 != now;
-                if changed {
-                    cx.set_global(LastSeen(now));
-                }
-                changed
-            });
-            if changed {
-                cx.update(reload_and_report);
-            }
-        }
-    })
-    .detach();
+}
+
+pub fn recheck(cx: &mut App) {
+    let now = modified();
+    if cx.global::<LastSeen>().0 == now {
+        return;
+    }
+    cx.set_global(LastSeen(now));
+    reload_and_report(cx);
 }
 
 fn modified() -> Option<SystemTime> {
