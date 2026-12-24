@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: measure, probe to screenshot first screens, or walk to click past them
+        description: measure, probe to screenshot first screens, walk to click past them, or large for large responses
         default: measure
 
 permissions:
@@ -36,6 +36,15 @@ jobs:
           Start-Sleep 15
           cd bench
           python walk.py C:\bench\apps.json ..\bench-results
+      - name: Send them large responses
+        if: inputs.mode == 'large'
+        run: |
+          python -m pip install --quiet psutil pillow pywinauto
+          Start-Process python -ArgumentList "bench\server.py" -WindowStyle Hidden
+          $ready = $false
+          for ($i = 0; $i -lt 60 -and -not $ready; $i++) { Start-Sleep 2; try { Invoke-RestMethod http://127.0.0.1:4200/log | Out-Null; $ready = $true } catch {} }
+          cd bench
+          python large.py C:\bench\apps.json ..\bench-results
       - name: Measure them
         if: inputs.mode == 'measure'
         run: |
