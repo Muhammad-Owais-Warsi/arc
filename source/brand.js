@@ -19,9 +19,4 @@ const row=([name,version,parts])=>{const li=document.createElement('li'),of=docu
 fetch('licenses.json').then(r=>{if(!r.ok)throw r;return r.json()}).then(d=>{const rows=d.map(row);$('libs').append(...rows.map(r=>r.li));
 const find=()=>{const q=$('find').value.trim().toLowerCase();let n=0;for(const r of rows){const on=r.name.includes(q)||r.license.includes(q);r.li.hidden=!on;n+=on}$('found').textContent=!n?'No library matches that.':q?`${n} of ${rows.length} shown`:`${rows.length} entries, as some libraries are used in more than one version`};
 $('find').oninput=find;find()}).catch(()=>{$('found').textContent="The list didn't load. Refresh the page to try again."});
-const modes=[...document.querySelectorAll('[data-mode]')];
-const paint=m=>{document.documentElement.style.colorScheme=m==='auto'?'':m;modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m))};
-let mode='auto';try{mode=localStorage.getItem('arc-mode')||mode}catch{}
-paint(mode);
-modes.forEach(b=>b.onclick=()=>{paint(b.dataset.mode);try{localStorage.setItem('arc-mode',b.dataset.mode)}catch{}});
 }

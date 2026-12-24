@@ -34,7 +34,7 @@ const away=u=>()=>{location.href=u};
 const copyMark=async()=>{try{const t=await(await fetch('brand/arc-mark-blue.svg')).text();await navigator.clipboard.writeText(t);return 'Copied the mark'}catch{return 'Copy failed'}};
 const groups=()=>[['Switch theme',[[`Turn ${isDark()?'light':'dark'} mode on`,mode(isDark()?'light':'dark')],["Follow the system's settings",mode('auto')]]],
 ['Arc brand',[['Copy mark as SVG',copyMark],['View brand kit',go('#brand')]]],
-['Navigation',[['Home',go('#top')],['Download',go('#download')],['Features',go('#features')],['Stress tests',go('#stress')],['Agents',go('#agents')],['Docs',away('docs/')],['Roadmap',go('#roadmap')],['Credits',go('#credits')],['Dependency licenses',go('#licenses')],['GitHub',away('https://github.com/Muhammad-Owais-Warsi/arc'),1],['Report an issue',away('https://github.com/Muhammad-Owais-Warsi/arc/issues'),1]]]];
+['Navigation',[['Home',go('#top')],['Download',go('#download')],['Features',go('#features')],['Stress tests',go('#stress')],['Agents',go('#agents')],['Docs',away('docs/')],['Benchmarks',away('benchmark.html')],['Roadmap',go('#roadmap')],['Credits',go('#credits')],['Dependency licenses',go('#licenses')],['GitHub',away('https://github.com/Muhammad-Owais-Warsi/arc'),1],['Report an issue',away('https://github.com/Muhammad-Owais-Warsi/arc/issues'),1]]]];
 let shown=[],at=0;
 const hide=()=>fold(pal,120);settle(pal);
 pal.oncancel=e=>{e.preventDefault();hide()};

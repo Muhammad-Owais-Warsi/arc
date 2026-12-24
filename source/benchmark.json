@@ -1,0 +1,338 @@
+[
+  {
+    "name": "Arc",
+    "version": "0.1.1",
+    "install_mb": 62.1,
+    "first_launch": {
+      "window_ms": 233,
+      "ready_ms": 919,
+      "memory_mb": 40.3,
+      "idle_cpu_percent": 1.15,
+      "processes": 1
+    },
+    "median": {
+      "window_ms": 130.0,
+      "ready_ms": 446.0,
+      "memory_mb": 39.8,
+      "idle_cpu_percent": 0.72,
+      "processes": 1.0
+    },
+    "runs": [
+      {
+        "window_ms": 233,
+        "ready_ms": 919,
+        "memory_mb": 40.3,
+        "idle_cpu_percent": 1.15,
+        "processes": 1
+      },
+      {
+        "window_ms": 130,
+        "ready_ms": 395,
+        "memory_mb": 39.8,
+        "idle_cpu_percent": 0.42,
+        "processes": 1
+      },
+      {
+        "window_ms": 132,
+        "ready_ms": 497,
+        "memory_mb": 39.7,
+        "idle_cpu_percent": 0.83,
+        "processes": 1
+      },
+      {
+        "window_ms": 130,
+        "ready_ms": 604,
+        "memory_mb": 39.8,
+        "idle_cpu_percent": 1.15,
+        "processes": 1
+      },
+      {
+        "window_ms": 129,
+        "ready_ms": 387,
+        "memory_mb": 39.8,
+        "idle_cpu_percent": 0.62,
+        "processes": 1
+      }
+    ]
+  },
+  {
+    "name": "Postman",
+    "version": "12.42.3",
+    "install_mb": 768.6,
+    "first_launch": {
+      "window_ms": 1326,
+      "ready_ms": 4996,
+      "memory_mb": 440.4,
+      "idle_cpu_percent": 0.73,
+      "processes": 5
+    },
+    "median": {
+      "window_ms": 814.5,
+      "ready_ms": 4357.5,
+      "memory_mb": 427.95,
+      "idle_cpu_percent": 0.52,
+      "processes": 5.0
+    },
+    "runs": [
+      {
+        "window_ms": 1326,
+        "ready_ms": 4996,
+        "memory_mb": 440.4,
+        "idle_cpu_percent": 0.73,
+        "processes": 5
+      },
+      {
+        "window_ms": 813,
+        "ready_ms": 4946,
+        "memory_mb": 432.9,
+        "idle_cpu_percent": 0.52,
+        "processes": 5
+      },
+      {
+        "window_ms": 810,
+        "ready_ms": 4358,
+        "memory_mb": 425.9,
+        "idle_cpu_percent": 0.42,
+        "processes": 5
+      },
+      {
+        "window_ms": 816,
+        "ready_ms": 4357,
+        "memory_mb": 428.3,
+        "idle_cpu_percent": 0.52,
+        "processes": 5
+      },
+      {
+        "window_ms": 817,
+        "ready_ms": 3673,
+        "memory_mb": 427.6,
+        "idle_cpu_percent": 0.73,
+        "processes": 5
+      }
+    ]
+  },
+  {
+    "name": "Insomnia",
+    "version": "13.5.0",
+    "install_mb": 1852.6,
+    "first_launch": {
+      "window_ms": 1756,
+      "ready_ms": 4114,
+      "memory_mb": 667.5,
+      "idle_cpu_percent": 0.31,
+      "processes": 7
+    },
+    "median": {
+      "window_ms": 1555.5,
+      "ready_ms": 3915.5,
+      "memory_mb": 668.5,
+      "idle_cpu_percent": 0.57,
+      "processes": 7.0
+    },
+    "runs": [
+      {
+        "window_ms": 1756,
+        "ready_ms": 4114,
+        "memory_mb": 667.5,
+        "idle_cpu_percent": 0.31,
+        "processes": 7
+      },
+      {
+        "window_ms": 1432,
+        "ready_ms": 3863,
+        "memory_mb": 666.8,
+        "idle_cpu_percent": 0.42,
+        "processes": 7
+      },
+      {
+        "window_ms": 1549,
+        "ready_ms": 3928,
+        "memory_mb": 669.8,
+        "idle_cpu_percent": 0.83,
+        "processes": 7
+      },
+      {
+        "window_ms": 1651,
+        "ready_ms": 4001,
+        "memory_mb": 667.9,
+        "idle_cpu_percent": 0.42,
+        "processes": 7
+      },
+      {
+        "window_ms": 1562,
+        "ready_ms": 3903,
+        "memory_mb": 669.1,
+        "idle_cpu_percent": 0.73,
+        "processes": 7
+      }
+    ]
+  },
+  {
+    "name": "Bruno",
+    "version": "4.4.0",
+    "install_mb": 597.8,
+    "first_launch": {
+      "window_ms": 9558,
+      "ready_ms": 11002,
+      "memory_mb": 528.4,
+      "idle_cpu_percent": 0.0,
+      "processes": 4
+    },
+    "median": {
+      "window_ms": 3059.5,
+      "ready_ms": 4128.0,
+      "memory_mb": 468.8,
+      "idle_cpu_percent": 0.31,
+      "processes": 4.0
+    },
+    "runs": [
+      {
+        "window_ms": 9558,
+        "ready_ms": 11002,
+        "memory_mb": 528.4,
+        "idle_cpu_percent": 0.0,
+        "processes": 4
+      },
+      {
+        "window_ms": 3042,
+        "ready_ms": 4420,
+        "memory_mb": 472.9,
+        "idle_cpu_percent": 0.31,
+        "processes": 4
+      },
+      {
+        "window_ms": 3038,
+        "ready_ms": 3906,
+        "memory_mb": 460.6,
+        "idle_cpu_percent": 0.31,
+        "processes": 4
+      },
+      {
+        "window_ms": 3319,
+        "ready_ms": 4244,
+        "memory_mb": 469.7,
+        "idle_cpu_percent": 0.31,
+        "processes": 4
+      },
+      {
+        "window_ms": 3077,
+        "ready_ms": 4012,
+        "memory_mb": 467.9,
+        "idle_cpu_percent": 0.31,
+        "processes": 4
+      }
+    ]
+  },
+  {
+    "name": "Yaak",
+    "version": "2026.9.1",
+    "install_mb": 171.0,
+    "first_launch": {
+      "window_ms": 9249,
+      "ready_ms": 9474,
+      "memory_mb": 261.2,
+      "idle_cpu_percent": 1.46,
+      "processes": 9
+    },
+    "median": {
+      "window_ms": 1097.5,
+      "ready_ms": 1476.0,
+      "memory_mb": 271.65,
+      "idle_cpu_percent": 1.46,
+      "processes": 9.0
+    },
+    "runs": [
+      {
+        "window_ms": 9249,
+        "ready_ms": 9474,
+        "memory_mb": 261.2,
+        "idle_cpu_percent": 1.46,
+        "processes": 9
+      },
+      {
+        "window_ms": 1344,
+        "ready_ms": 1526,
+        "memory_mb": 272.2,
+        "idle_cpu_percent": 1.15,
+        "processes": 9
+      },
+      {
+        "window_ms": 1080,
+        "ready_ms": 1474,
+        "memory_mb": 271.3,
+        "idle_cpu_percent": 1.56,
+        "processes": 9
+      },
+      {
+        "window_ms": 1092,
+        "ready_ms": 1252,
+        "memory_mb": 270.5,
+        "idle_cpu_percent": 1.88,
+        "processes": 9
+      },
+      {
+        "window_ms": 1103,
+        "ready_ms": 1478,
+        "memory_mb": 272.0,
+        "idle_cpu_percent": 1.35,
+        "processes": 9
+      }
+    ]
+  },
+  {
+    "name": "Hoppscotch",
+    "version": "26.11.1-0",
+    "install_mb": 65.8,
+    "first_launch": {
+      "window_ms": 990,
+      "ready_ms": 1541,
+      "memory_mb": 350.9,
+      "idle_cpu_percent": 4.17,
+      "processes": 7
+    },
+    "median": {
+      "window_ms": 977.0,
+      "ready_ms": 1616.5,
+      "memory_mb": 349.7,
+      "idle_cpu_percent": 0.89,
+      "processes": 7.0
+    },
+    "runs": [
+      {
+        "window_ms": 990,
+        "ready_ms": 1541,
+        "memory_mb": 350.9,
+        "idle_cpu_percent": 4.17,
+        "processes": 7
+      },
+      {
+        "window_ms": 974,
+        "ready_ms": 1609,
+        "memory_mb": 349.4,
+        "idle_cpu_percent": 1.15,
+        "processes": 7
+      },
+      {
+        "window_ms": 981,
+        "ready_ms": 1624,
+        "memory_mb": 348.7,
+        "idle_cpu_percent": 0.52,
+        "processes": 7
+      },
+      {
+        "window_ms": 975,
+        "ready_ms": 2149,
+        "memory_mb": 350.6,
+        "idle_cpu_percent": 1.35,
+        "processes": 7
+      },
+      {
+        "window_ms": 979,
+        "ready_ms": 1609,
+        "memory_mb": 350.0,
+        "idle_cpu_percent": 0.62,
+        "processes": 7
+      }
+    ]
+  }
+]

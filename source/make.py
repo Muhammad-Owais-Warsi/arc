@@ -29,7 +29,7 @@ def card(title,text,state=None,issue=None):
     return f'<li><a href="{ISSUES}{issue}">{body}</a></li>' if issue else f'<li>{body}</li>'
 def column(label,cards): return f'<div class="lane"><p class="lanehead"><em>{label}</em><span>{len(cards)}</span></p><ul>{"".join(cards)}</ul></div>'
 ROADMAP=column("Currently working on",[card(t,d,s,*rest) for t,s,d,*rest in road["now"]])+column("Coming up next",[card(t,d,issue=i) for t,d,i in road["next"]])
-for k,v in dict(ROADMAP=ROADMAP,VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),
+for k,v in dict(ROADMAP=ROADMAP,VERSION=release["version"],DATE=release["date"],STYLE=R("style.css"),SYMBOLS=R("symbols.svg"),COUNT=str(n),HOME_JS=R("home.js"),SHOTS=shots,BRAND_JS=R("brand.js"),THEME_JS=R("theme.js"),
  BIG_ARC=big("arc",None,inline=True,alt="Arc with a bookshop workspace open. The agent has filled in a request to add a book and asks before sending it, showing the address, the body and the environment."),
  BIG_STRESS=big("stress",None,"A finished stress test of 400 requests at 40 a second. Response times rise to about 190 ms around the fifth second and a few requests fail. The agent sums it up in the side panel.")).items():
     assert k in s,k; s=s.replace(k,v,1)
@@ -46,6 +46,8 @@ NODES='<span class="nodes" aria-hidden="true">'+'<i></i>'*8+'</span>'
 s,marked=re.subn(r'(<section class="band[^"]*"[^>]*>|<footer class="foot">)',lambda m:m.group(1)+NODES,s)
 assert marked>10,marked
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
+from benchmark import build as benchmark
+benchmark(SITE,s)
 from docs import build as docs
 pages=docs(SITE,R("style.css"))
 from llms import build as llms, full
