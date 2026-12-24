@@ -168,8 +168,9 @@ def table(results):
     for r in results:
         m = r["median"]
         cell = lambda value, unit: "–" if value is None else f"{value:g} {unit}".strip()
+        seconds = lambda ms: "–" if ms is None else f"{ms / 1000:.2f} s"
         lines.append(
-            f"| {r['name']} | {r['version']} | {cell(m['window_ms'], 'ms')} | {cell(m['ready_ms'], 'ms')} | "
+            f"| {r['name']} | {r['version']} | {seconds(m['window_ms'])} | {seconds(m['ready_ms'])} | "
             f"{cell(m['memory_mb'], 'MB')} | {cell(m['idle_cpu_percent'], '%')} | {cell(m['processes'], '')} | {r['install_mb']:g} MB |"
         )
     return "\n".join(lines)
