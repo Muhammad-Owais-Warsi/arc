@@ -372,6 +372,52 @@ impl ResponsePanel {
             .into_any_element()
     }
 
+    fn render_held_back(&self, size: usize, cx: &mut Context<Self>) -> AnyElement {
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap_1p5()
+            .child(
+                Icon::new(IconName::File)
+                    .size_7()
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .font_semibold()
+                    .text_color(cx.theme().foreground)
+                    .child("Large response"),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(Self::format_size(size)),
+            )
+            .child(
+                h_flex()
+                    .mt_2p5()
+                    .gap_2()
+                    .child(
+                        Button::new("response-show-large")
+                            .small()
+                            .label("Show response")
+                            .on_click(cx.listener(|this, _, window, cx| this.show_held_back(window, cx))),
+                    )
+                    .child(
+                        Button::new("response-save-large")
+                            .small()
+                            .ghost_on_panel(cx)
+                            .label("Save as…")
+                            .icon(IconName::ArrowDown)
+                            .on_click(cx.listener(|this, _, _window, cx| this.save_body(cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
     fn render_html(&self, cx: &mut Context<Self>) -> AnyElement {
         let preview = self.html_preview();
         v_flex()
@@ -582,6 +628,8 @@ impl Render for ResponsePanel {
                                         self.render_binary(kind, detail, cx)
                                     } else if self.is_html() {
                                         self.render_html(cx)
+                                    } else if let Some(size) = self.held_back_size() {
+                                        self.render_held_back(size, cx)
                                     } else if self.is_formatting() {
                                         div()
                                             .size_full()

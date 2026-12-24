@@ -763,7 +763,7 @@ impl DockShell {
         if let Some(active_view) = active_id
             .and_then(|id| slot.iter().find(|p| p.id == id))
             .or_else(|| slot.iter().find(|p| p.open))
-            .map(|p| p.view.clone().into_any_element())
+            .map(|p| drawn_once(&p.view))
         {
             panel = panel.child(active_view);
         }
@@ -774,7 +774,7 @@ impl DockShell {
         let area = self.area.clone().into_any_element();
         match &self.aux {
             Some(aux) if aux.visible && self.aux_right => {
-                let view = aux.view.clone().into_any_element();
+                let view = drawn_once(&aux.view);
                 let o = &self.shell_options;
                 let row = SharedString::from(format!("{}-center-row", o.group_prefix));
                 div()
@@ -794,7 +794,7 @@ impl DockShell {
                     .into_any_element()
             }
             Some(aux) if aux.visible => {
-                let view = aux.view.clone().into_any_element();
+                let view = drawn_once(&aux.view);
                 let o = &self.shell_options;
                 let col = SharedString::from(format!("{}-center-col", o.group_prefix));
                 div()
@@ -922,4 +922,10 @@ pub fn dock_toggles(shell: &Entity<DockShell>, cx: &mut App) -> AnyElement {
         );
     }
     row.into_any_element()
+}
+
+fn drawn_once(view: &AnyView) -> AnyElement {
+    view.clone()
+        .cached(StyleRefinement::default().size_full())
+        .into_any_element()
 }

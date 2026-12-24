@@ -13,6 +13,7 @@ const ASYNC_PREPARE_THRESHOLD: usize = 16_384;
 const ALWAYS_PRETTY_BYTES: usize = 1_500_000;
 const LONGEST_KEPT_LINE: usize = 4_096;
 const LARGEST_WRAPPED_BODY: usize = 2_000_000;
+const LARGEST_SHOWN_AT_ONCE: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ResponsePanel {
@@ -22,6 +23,7 @@ pub struct ResponsePanel {
     body: Entity<EditorState>,
     known_folds: KnownFolds,
     wrapping: bool,
+    held_back: Option<(String, bool)>,
     pub(super) data: Option<Response>,
     formatting: bool,
     format_id: u64,
@@ -101,12 +103,16 @@ impl ResponsePanel {
 
     pub fn body_file(&self) -> Option<(String, Vec<u8>)> {
         let data = self.data.as_ref()?;
-        let raw = data.body.raw.as_ref()?;
+        let raw = match data.body.raw.as_ref() {
+            Some(raw) => raw.to_vec(),
+            None if !data.body.body.is_empty() => data.body.body.as_bytes().to_vec(),
+            None => return None,
+        };
         let name = format!(
             "response.{}",
             crate::http::response::extension_for(&data.body.content_type)
         );
-        Some((name, raw.to_vec()))
+        Some((name, raw))
     }
 
     pub fn save_body(&self, cx: &mut Context<Self>) {
@@ -233,6 +239,7 @@ impl ResponsePanel {
             body,
             known_folds,
             wrapping: true,
+            held_back: None,
             data: None,
             formatting: false,
             format_id: 0,
@@ -329,6 +336,7 @@ impl ResponsePanel {
 
         self.image = None;
         self.notice = None;
+        self.held_back = None;
         self.hex = false;
         self.html_preview = false;
         self.finish_stream(&response.body.body, &response.body.content_type, response.duration);
@@ -370,9 +378,30 @@ impl ResponsePanel {
             && matches!(raw.trim_start().chars().next(), Some('{') | Some('['));
 
         self.format_id += 1;
-        let my_id = self.format_id;
         self.data = Some(response);
         self.show = true;
+        if raw.len() > LARGEST_SHOWN_AT_ONCE {
+            self.held_back = Some((raw, json));
+            self.formatting = false;
+            self.body.update(cx, |state, cx| state.set_value("", window, cx));
+            cx.notify();
+            return;
+        }
+        self.prepare_and_show(raw, json, window, cx);
+    }
+
+    pub fn held_back_size(&self) -> Option<usize> {
+        self.held_back.as_ref().map(|(raw, _)| raw.len())
+    }
+
+    pub fn show_held_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((raw, json)) = self.held_back.take() {
+            self.prepare_and_show(raw, json, window, cx);
+        }
+    }
+
+    fn prepare_and_show(&mut self, raw: String, json: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let my_id = self.format_id;
         if raw.len() < ASYNC_PREPARE_THRESHOLD {
             self.show_prepared(Self::prepare(raw, json), window, cx);
             return;
