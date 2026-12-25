@@ -48,8 +48,10 @@ assert marked>10,marked
 (SITE/"index.html").write_text(s,encoding="utf-8",newline="\n")
 from benchmark import build as benchmark
 bench=benchmark(SITE,s)
+from blog import build as blog
+posts=blog(SITE,s)
 from docs import build as docs
 pages=docs(SITE,R("style.css"))
 from llms import build as llms, full
-(SITE/"llms.txt").write_text(llms(s,R("home.js"),pages,bench),encoding="utf-8",newline="\n")
-(SITE/"llms-full.txt").write_text(full(s,pages,bench),encoding="utf-8",newline="\n")
+(SITE/"llms.txt").write_text(llms(s,R("home.js"),pages,bench,posts),encoding="utf-8",newline="\n")
+(SITE/"llms-full.txt").write_text(full(s,pages,bench,posts),encoding="utf-8",newline="\n")

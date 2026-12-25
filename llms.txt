@@ -56,6 +56,10 @@ Arc is ready in 0.45 s with 40 MB of memory. Measured against Postman, Insomnia,
 - [The raw results](https://muhammad-owais-warsi.github.io/arc/results.json)
 - [How to run it](https://github.com/Muhammad-Owais-Warsi/arc/blob/master/bench/README.md)
 
+## Blog
+
+- [Introducing Arc](https://muhammad-owais-warsi.github.io/arc/blog/introducing-arc.md): Arc is a fast, open source API client that your coding agent can drive. Version 0.1.1 is out now for Windows, macOS and Linux.
+
 ## Docs
 
 Every page is also plain Markdown. All of them in one file: https://muhammad-owais-warsi.github.io/arc/llms-full.txt

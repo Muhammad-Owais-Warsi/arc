@@ -75,17 +75,19 @@ def docs_section(pages):
     return lines
 
 
-def full(page, pages, benchmark=""):
+def full(page, pages, benchmark="", posts=()):
     summary = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
     lines = ["# Arc Docs", "", f"> {summary}", "", f"Website: {SITE_URL}", f"Source code: {REPO}", ""]
     for entry in pages:
         lines += ["---", "", f"Source: {SITE_URL}docs/{entry['slug']}.md", "", entry["markdown"].strip(), ""]
     if benchmark:
         lines += ["---", "", f"Source: {SITE_URL}benchmark.md", "", benchmark.strip(), ""]
+    for post in posts:
+        lines += ["---", "", f"Source: {SITE_URL}blog/{post['slug']}.md", "", post["markdown"].strip(), ""]
     return "\n".join(lines)
 
 
-def build(page, script, pages=(), benchmark=""):
+def build(page, script, pages=(), benchmark="", posts=()):
     found = Sections()
     found.feed(page)
     found = found.found
@@ -109,6 +111,8 @@ def build(page, script, pages=(), benchmark=""):
     if benchmark:
         summary = re.search(r"^> (.*)$", benchmark, re.M).group(1)
         lines += ["## Benchmarks", "", summary, "", f"- [Every number, in Markdown]({SITE_URL}benchmark.md)", f"- [The raw results]({SITE_URL}results.json)", f"- [How to run it]({REPO}/blob/master/bench/README.md)", ""]
+    if posts:
+        lines += ["## Blog", ""] + [f"- [{post['title']}]({SITE_URL}blog/{post['slug']}.md): {post['summary']}" for post in posts] + [""]
     lines += docs_section(pages)
     lines += ["## More", ""]
     lines += [f"- [README]({REPO}#readme)", f"- [Contributing]({REPO}/blob/master/CONTRIBUTING.md)"]

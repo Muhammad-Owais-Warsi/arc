@@ -3,6 +3,8 @@ import re
 from html import escape as esc
 from pathlib import Path
 
+from shell import wrap
+
 SOURCE = Path(__file__).parent
 URL = "https://muhammad-owais-warsi.github.io/arc/benchmark"
 RUN = "https://github.com/Muhammad-Owais-Warsi/arc/actions/runs/51613888415"
@@ -184,10 +186,8 @@ document.querySelectorAll('.bench-chart .row').forEach(row=>{
 row.addEventListener('pointermove',e=>{const d=row.dataset;tip.innerHTML=`<b>${d.name}</b><span>${d.value}${d.times?' · '+d.times:''}</span>`;tip.hidden=false;
 const x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=e.clientY+16;tip.style.left=x+'px';tip.style.top=y+'px'});
 row.addEventListener('pointerleave',()=>{tip.hidden=true})})}
-window.arcReach=id=>{location.href='./#'+id};
 """
 
-HOME_ONLY = ("$('n').innerHTML", "const parts=", "const shots=", "const pick=", "pick(0)")
 
 
 def markdown(results, large):
@@ -221,29 +221,18 @@ def build(site, home):
                     attempt.pop("cpu_timeline", None)
     arc = next(r for r in results if r["name"] == "Arc")
     description = DESCRIPTION.format(ready=arc["median"]["ready_ms"] / 1000, memory=arc["median"]["memory_mb"])
-    start = home.index('<section class="band ruled">')
-    foot = home.index('<footer class="foot">')
-    top, bottom = home[:start], home[foot:]
-    top = re.sub(r"<title>.*?</title>", f"<title>{esc(TITLE)}</title>", top, count=1)
-    top = re.sub(r'(<meta name="description" content=")[^"]*', lambda m: m.group(1) + esc(description), top, count=1)
-    top = re.sub(r'(<link rel="canonical" href=")[^"]*', lambda m: m.group(1) + URL, top, count=1)
-    top = re.sub(r'(<meta property="og:url" content=")[^"]*', lambda m: m.group(1) + URL, top, count=1)
-    top = re.sub(r'(<meta property="og:title" content=")[^"]*', lambda m: m.group(1) + esc(TITLE), top, count=1)
-    top = re.sub(r'(<meta property="og:description" content=")[^"]*', lambda m: m.group(1) + esc(description), top, count=1)
-    top = re.sub(r'(<meta property="og:image" content=")[^"]*', lambda m: m.group(1) + "https://muhammad-owais-warsi.github.io/arc/benchmark.png", top, count=1)
-    top = re.sub(r'(<meta property="og:image:width" content=")[^"]*', r"\g<1>2400", top, count=1)
-    top = re.sub(r'(<meta property="og:image:height" content=")[^"]*', r"\g<1>1260", top, count=1)
-    top = re.sub(r'(<meta property="og:image:alt" content=")[^"]*', lambda m: m.group(1) + "Arc benchmarks: start time, memory, install size and large responses against Postman, Insomnia, Bruno, Yaak and Hoppscotch.", top, count=1)
-    top = top.replace("</style>", STYLE + "</style>", 1)
-    page = top + content(results, large) + bottom
-    page = re.sub(r'(<a\b[^>]*?)href="#top"', r'\1href="./"', page)
-    page = re.sub(r'(<a\b[^>]*?)href="#([a-z][\w-]*)"', r'\1href="./#\2"', page)
-    page = page.replace('<a href="benchmark">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', '<a href="benchmark" aria-current="page">Benchmarks</a><a href="./#roadmap">Roadmap</a><button class="find"', 1)
-    brand = (SOURCE / "brand.js").read_text(encoding="utf-8")
-    assert brand in page
-    page = page.replace(brand, "", 1)
-    lines = [line for line in page.split("\n") if not line.startswith(HOME_ONLY)]
-    page = "\n".join(lines).replace("</body>", f"<script>{SCRIPT}</script></body>", 1)
+    page = wrap(
+        home,
+        title=TITLE,
+        description=description,
+        url=URL,
+        image="benchmark.png",
+        alt="Arc benchmarks: start time, memory, install size and large responses against Postman, Insomnia, Bruno, Yaak and Hoppscotch.",
+        style=STYLE,
+        content=content(results, large),
+        current="benchmark",
+        script=SCRIPT,
+    )
     (site / "benchmark.html").write_text(page, encoding="utf-8", newline="\n")
     everything = {"start": {"run": RUN, "apps": results}, "large_responses": {"run": LARGE_RUN, "apps": large}}
     (site / "results.json").write_text(json.dumps(everything, indent=2), encoding="utf-8", newline="\n")

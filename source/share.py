@@ -5,6 +5,8 @@ import tempfile
 from html import escape as esc
 from pathlib import Path
 
+from blog import AUTHOR, AVATAR, long_date, read_posts
+
 SOURCE = Path(__file__).parent
 SITE = SOURCE.parent
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
@@ -69,16 +71,54 @@ h1{{font-family:"IBM Plex Serif",serif;font-style:italic;font-weight:300;font-si
 </div></body></html>"""
 
 
-def main():
-    results = json.loads((SOURCE / "benchmark.json").read_text(encoding="utf-8"))
-    out = SITE / "benchmark.png"
+def post_page(post):
+    picture = (SOURCE / "hero" / f"{post['picture']}-dark.webp").as_uri()
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;1,300&family=Lilex:wght@400;600&display=block">
+<style>
+@font-face{{font-family:writer;src:url(https://cdn.jsdelivr.net/npm/@fontsource/ia-writer-quattro@5.3.1/files/ia-writer-quattro-latin-400-normal.woff2) format("woff2");font-display:block}}
+*{{box-sizing:border-box;margin:0}}
+html,body{{width:{WIDTH}px;height:{HEIGHT}px;overflow:hidden}}
+body{{background:#101216;color:#eceef2;font-family:writer,sans-serif;position:relative}}
+.grid{{position:absolute;inset:0;background-image:radial-gradient(#2a2f38 1px,transparent 1.2px);background-size:24px 24px;-webkit-mask-image:radial-gradient(120% 90% at 78% 50%,#000 30%,transparent 80%)}}
+.shot{{position:absolute;top:96px;right:-170px;width:720px;transform:rotate(-4deg);border:1px solid #2c313a;border-radius:10px;box-shadow:0 30px 80px #0009;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 34%,#000 100%),linear-gradient(180deg,#000 72%,transparent 100%);-webkit-mask-composite:source-in;opacity:.92}}
+.frame{{position:absolute;inset:34px 44px;border:1px solid #23272e}}
+.dot{{position:absolute;width:7px;height:7px;border:1px solid #4a505c;background:#101216;transform:rotate(45deg)}}
+.text{{position:absolute;left:96px;top:0;bottom:0;width:600px;display:flex;flex-direction:column;justify-content:center}}
+.text::before{{content:"";position:absolute;inset:-40px -140px -40px -120px;background:radial-gradient(closest-side,#101216 55%,transparent);z-index:-1}}
+.brand{{display:flex;align-items:center;gap:12px;font-family:Lilex,monospace;font-weight:600;font-size:26px}}
+.brand svg{{width:32px;height:32px;color:#8dbcf2}}
+.brand span{{color:#6b717d;font-weight:400}}
+h1{{font-family:"IBM Plex Serif",serif;font-style:italic;font-weight:300;font-size:{86 if len(post["title"]) < 18 else 64}px;line-height:1.05;margin-top:26px;letter-spacing:-.02em}}
+.by{{margin-top:30px;color:#a4aab6;font-size:21px;display:flex;align-items:center;gap:14px}}
+.by img{{width:34px;height:34px;border-radius:50%}}
+</style></head><body>
+<div class="grid"></div>
+<img class="shot" src="{picture}">
+<div class="frame"></div>
+<i class="dot" style="left:40px;top:30px"></i><i class="dot" style="right:40px;top:30px"></i><i class="dot" style="left:40px;bottom:30px"></i><i class="dot" style="right:40px;bottom:30px"></i>
+<div class="text">
+<div class="brand">{MARK}Arc <span>/ blog</span></div>
+<h1>{esc(post["title"])}</h1>
+<p class="by"><img src="{AVATAR}">{esc(AUTHOR)} · {long_date(post["day"])}</p>
+</div></body></html>"""
+
+
+def shoot(html_text, out):
     with tempfile.TemporaryDirectory() as folder:
         html = Path(folder) / "share.html"
-        html.write_text(page(results), encoding="utf-8")
-        subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--force-device-scale-factor={SCALE}",
+        html.write_text(html_text, encoding="utf-8")
+        subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files", f"--force-device-scale-factor={SCALE}",
                         f"--window-size={WIDTH},{HEIGHT}", "--virtual-time-budget=8000", f"--user-data-dir={Path(folder) / 'profile'}",
                         f"--screenshot={out}", html.as_uri()], check=True, capture_output=True, timeout=120)
     print(out)
+
+
+def main():
+    results = json.loads((SOURCE / "benchmark.json").read_text(encoding="utf-8"))
+    shoot(page(results), SITE / "benchmark.png")
+    for post in read_posts():
+        shoot(post_page(post), SOURCE / "blog" / f"{post['slug']}.png")
 
 
 if __name__ == "__main__":
