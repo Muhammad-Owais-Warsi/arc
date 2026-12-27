@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui_kit::component::Icon;
 use gpui_kit::*;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -242,7 +243,8 @@ async fn edit_request(
     for change in changes {
         let following = on_panel(panel, cx, |panel, window, cx| {
             panel.check_working()?;
-            apply(&playground, change, panel.is_following(), window, cx);
+            let icon = panel.agent().icon.clone();
+            apply(&playground, change, icon, panel.is_following(), window, cx);
             Ok(panel.is_following())
         })?;
         if following {
@@ -255,6 +257,7 @@ async fn edit_request(
 fn apply(
     playground: &Entity<RequestPlayground>,
     change: Change,
+    icon: Icon,
     following: bool,
     window: &mut Window,
     cx: &mut App,
@@ -263,10 +266,11 @@ fn apply(
         if let Some(tab) = change.tab.filter(|_| following) {
             playground.select_tab(tab, cx);
         }
-        playground.agent_mark_mut().touch(match change.tab {
+        let spot = match change.tab {
             Some(_) => AgentSpot::Config,
             None => AgentSpot::Address,
-        });
+        };
+        playground.agent_mark_mut().touch(spot, icon);
         playground.apply_edit(window, cx, &change.content);
     });
 }
@@ -747,8 +751,9 @@ impl AgentPanel {
             .read(cx)
             .request_tab(id, cx)
             .ok_or("The tab could not be opened")?;
+        let icon = self.agent().icon.clone();
         playground.update(cx, |playground, cx| {
-            playground.agent_mark_mut().show();
+            playground.agent_mark_mut().show(icon);
             cx.notify();
         });
         Ok(playground)

@@ -1,6 +1,6 @@
 use gpui_kit::base::dock::{Panel, PanelEvent};
 use gpui_kit::component::{
-    ActiveTheme, Icon, IndexPath, Sizable, h_flex,
+    ActiveTheme, IndexPath, Sizable, h_flex,
     input::{InputEvent, InputState},
     select::{SelectEvent, SelectState},
 };
@@ -22,7 +22,7 @@ use crate::query_params::{QueryParams, QueryParamsEvent};
 use crate::response::ResponsePanel;
 use crate::settings::AppSettings;
 use crate::toast::{ToastRoot, ToastVariant};
-use crate::ui::{IconName, method_tag};
+use crate::ui::method_tag;
 
 const AUTH_TAB: usize = 1;
 const AGENT_STREAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -115,12 +115,8 @@ impl Playground for RequestPlayground {
         Some(
             h_flex()
                 .gap_1()
-                .when(self.agent_mark.is_visible(), |this| {
-                    this.child(
-                        Icon::new(IconName::Sparkle)
-                            .xsmall()
-                            .text_color(cx.theme().primary),
-                    )
+                .when_some(self.agent_mark.icon(), |this, icon| {
+                    this.child(icon.xsmall().text_color(cx.theme().primary))
                 })
                 .when(self.is_dirty(), |this| this.child(crate::ui::dirty_dot(cx)))
                 .into_any_element(),

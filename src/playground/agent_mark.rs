@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::*;
 
 use crate::ui::tokens::alpha;
@@ -17,6 +17,7 @@ pub enum AgentSpot {
 #[derive(Default)]
 pub struct AgentMark {
     visible: bool,
+    icon: Option<Icon>,
     spot: Option<AgentSpot>,
     touches: usize,
 }
@@ -26,17 +27,24 @@ impl AgentMark {
         self.visible
     }
 
-    pub fn show(&mut self) {
+    pub fn icon(&self) -> Option<Icon> {
+        self.icon.clone()
+    }
+
+    pub fn show(&mut self, icon: Icon) {
         self.visible = true;
+        self.icon = Some(icon);
     }
 
     pub fn clear(&mut self) {
         self.visible = false;
+        self.icon = None;
         self.spot = None;
     }
 
-    pub fn touch(&mut self, spot: AgentSpot) {
+    pub fn touch(&mut self, spot: AgentSpot, icon: Icon) {
         self.visible = true;
+        self.icon = Some(icon);
         self.spot = Some(spot);
         self.touches += 1;
     }
