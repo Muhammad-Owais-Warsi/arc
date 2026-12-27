@@ -9,8 +9,9 @@ PROJECT = Path(__file__).resolve().parent.parent
 REPOSITORY = "Muhammad-Owais-Warsi/arc"
 OWNER = "Muhammad-Owais-Warsi"
 SECTIONS = ("new", "better", "fixed")
+KINDS = {"new": "new", "added": "new", "better": "better", "improved": "better", "fixed": "fixed"}
 NOTES_HEADING = re.compile(r"^\s*release notes\s*:?\s*$", re.IGNORECASE | re.MULTILINE)
-NOTE_LINE = re.compile(r"^\s*[-*]\s*(new|better|fixed)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+NOTE_LINE = re.compile(r"^\s*[-*]\s*(new|added|better|improved|fixed)\s*:\s*(.+?)\s*$", re.IGNORECASE)
 NOTHING = re.compile(r"^\s*[-*]\s*n/?a\b", re.IGNORECASE)
 HIDDEN = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -36,7 +37,7 @@ def pull_request_notes(body):
     notes, says_nothing = [], False
     for line in text[heading.end():].splitlines():
         if match := NOTE_LINE.match(line):
-            notes.append((match.group(1).lower(), match.group(2)))
+            notes.append((KINDS[match.group(1).lower()], match.group(2)))
         elif NOTHING.match(line):
             says_nothing = True
     if notes:

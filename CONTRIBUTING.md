@@ -55,7 +55,7 @@ A plain `cargo test` also tries to build tests for the app itself, which takes e
 - Keep each pull request about one thing.
 - Say what changed and how you checked it.
 - For anything visible, add a screenshot in a light and a dark theme.
-- Fill in the release notes at the end of the description: one line per change people will notice, starting with New:, Better: or Fixed:, or N/A for changes nobody will see. These lines go into What's New, with your name, when the next version ships.
+- Fill in the Release Notes at the end of the description: one line per change people will notice, starting with New:, Better: or Fixed:, or N/A for changes nobody will see. These lines go into What's New, with your name, when the next version ships.
 
 A pull request may still be declined if it doesn't fit where Arc is going. Asking first is the best way to avoid that.
 
