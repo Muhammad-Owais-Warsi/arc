@@ -209,6 +209,29 @@ fn the_newest_release_notes_are_for_this_version() {
     assert!(newest.notes().next().is_some());
 }
 
+#[test]
+fn release_notes_credit_contributors() {
+    let feed = Feed::parse(
+        r#"{"releases":[{"version":"0.2.0","date":"2027-01-05","fixed":["A fix (#7, thanks @alice)"],"thanks":["alice"]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(feed.releases()[0].thanks, ["alice"]);
+}
+
+#[test]
+fn release_notes_without_credits_still_read() {
+    let feed = Feed::parse(r#"{"releases":[{"version":"0.2.0","date":"2027-01-05","new":["A thing"]}]}"#).unwrap();
+    assert!(feed.releases()[0].thanks.is_empty());
+}
+
+#[test]
+fn unreleased_notes_read_like_a_release() {
+    let unreleased = include_str!("../unreleased.json");
+    let fields = unreleased.trim().trim_start_matches('{');
+    let release = format!(r#"{{"releases":[{{"version":"9.9.9","date":"2027-01-05",{fields}]}}"#);
+    assert!(Feed::parse(&release).is_ok());
+}
+
 mod signed_updates {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;

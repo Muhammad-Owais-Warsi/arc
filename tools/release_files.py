@@ -25,6 +25,9 @@ def notes(release):
     for key, heading in HEADINGS.items():
         if key in release:
             sections.append("\n".join([f"### {heading}", "", *(f"- {note}" for note in release[key])]))
+    if release.get("thanks"):
+        people = ", ".join(f"[@{login}](https://github.com/{login})" for login in release["thanks"])
+        sections.append(f"Thanks to {people}")
     return "\n\n".join(sections) + "\n"
 
 

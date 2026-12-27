@@ -6,7 +6,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::feed::Release;
+use super::feed::{Release, profile_link};
 use super::updater::{Stage, Updater, feed_link};
 use crate::actions::arc::RestartToUpdate;
 use crate::dock::tabs::Playground;
@@ -159,6 +159,31 @@ fn render_release(release: &Release, mark: Option<(&'static str, Hsla)>, cx: &Ap
                 }),
         )
         .children(notes)
+        .when(!release.thanks.is_empty(), |this| {
+            this.child(render_thanks(&release.thanks, cx))
+        })
+}
+
+fn render_thanks(people: &[String], cx: &App) -> Div {
+    let theme = cx.theme();
+    let (link, link_hover) = (theme.link, theme.link_hover);
+    h_flex()
+        .flex_wrap()
+        .gap_x_1()
+        .text_sm()
+        .text_color(theme.muted_foreground)
+        .child("Thanks to")
+        .children(people.iter().enumerate().map(|(index, login)| {
+            let profile = profile_link(login);
+            let separator = if index + 1 < people.len() { "," } else { "" };
+            div()
+                .id(SharedString::from(format!("thanks-{login}")))
+                .text_color(link)
+                .cursor_pointer()
+                .hover(move |name| name.text_color(link_hover))
+                .on_click(move |_, _, cx| cx.open_url(&profile))
+                .child(format!("@{login}{separator}"))
+        }))
 }
 
 fn page_button(id: &'static str) -> Button {

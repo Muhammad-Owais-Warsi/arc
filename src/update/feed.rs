@@ -21,6 +21,8 @@ pub struct Release {
     #[serde(default)]
     pub fixed: Vec<String>,
     #[serde(default)]
+    pub thanks: Vec<String>,
+    #[serde(default)]
     downloads: BTreeMap<String, Package>,
 }
 
@@ -70,6 +72,10 @@ impl Release {
         .into_iter()
         .filter(|(_, notes)| !notes.is_empty())
     }
+}
+
+pub fn profile_link(login: &str) -> String {
+    format!("https://github.com/{login}")
 }
 
 pub fn platform() -> String {

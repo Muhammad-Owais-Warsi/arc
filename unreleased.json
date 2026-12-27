@@ -1,0 +1,7 @@
+{
+  "new": [],
+  "better": [
+    "Arc waits a minute after it starts before checking for updates, so the check never slows startup"
+  ],
+  "fixed": []
+}
