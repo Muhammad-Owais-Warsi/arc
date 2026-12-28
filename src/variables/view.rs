@@ -18,6 +18,7 @@ use crate::ui::{
 
 const ENVIRONMENT_WIDTH: Rems = rems(13.);
 const SHOWN_CHIPS: usize = 2;
+const CHIP_HEIGHT: Rems = rems(1.25);
 const MENU_WIDTH: Rems = rems(2.25);
 
 impl Variables {
@@ -126,6 +127,13 @@ impl Variables {
             .menu_width(rems(12.))
             .render_trigger(move |_, _, cx| {
                 let removable = values.len() > 1;
+                let only_all = values.len() == 1 && values[0].0 == fs::variable::ALL_ENVIRONMENTS;
+                if only_all {
+                    return h_flex()
+                        .w_full()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(fs::variable::ALL_ENVIRONMENTS);
+                }
                 let hidden = values.len().saturating_sub(SHOWN_CHIPS);
                 h_flex()
                     .w_full()
@@ -235,16 +243,15 @@ fn chip(
     h_flex()
         .id(SharedString::from(format!("variable-env-chip-{i}-{label}")))
         .flex_none()
+        .h(CHIP_HEIGHT)
         .gap_0p5()
-        .pl_1p5()
-        .map(|this| match table.is_some() {
-            true => this.pr_0p5(),
-            false => this.pr_1p5(),
-        })
+        .px_1()
         .rounded_sm()
-        .bg(theme.border)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.secondary)
         .text_xs()
-        .text_color(if missing { theme.danger } else { theme.secondary_foreground })
+        .text_color(if missing { theme.danger } else { theme.foreground })
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
         .child(label.to_string())
         .when_some(table, |this, table| {
@@ -252,7 +259,6 @@ fn chip(
                 div()
                     .id(SharedString::from(format!("variable-env-chip-x-{i}-{name}")))
                     .rounded_sm()
-                    .px_0p5()
                     .text_color(theme.muted_foreground)
                     .hover(|this| this.text_color(theme.foreground))
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
