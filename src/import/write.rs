@@ -38,14 +38,30 @@ pub fn write_collection(collection: &Collection, into: &Path) -> io::Result<Writ
 
 fn stage(collection: &Collection, staging: &Path, written: &mut Written) -> io::Result<()> {
     std::fs::create_dir(staging)?;
+    let own = collection_variables(collection);
+    let moved = moved_up(&own, &collection.children);
     folder::create(
         staging,
         &FolderFile {
             auth: collection.auth.clone(),
-            variables: collection_variables(collection),
+            variables: [own, moved.clone()].concat(),
         },
     )?;
-    write_nodes(&collection.children, staging, written)
+    write_nodes(&collection.children, staging, &moved, written)
+}
+
+pub fn moved_up(own: &[Variable], children: &[Node]) -> Vec<Variable> {
+    let mut moved: Vec<Variable> = Vec::new();
+    let requests = children.iter().filter_map(|child| match child {
+        Node::Request(content) => Some(content),
+        Node::Folder { .. } => None,
+    });
+    for variable in requests.flat_map(|content| &content.variables) {
+        if !own.iter().chain(&moved).any(|taken| taken.key == variable.key) {
+            moved.push(variable.clone());
+        }
+    }
+    moved
 }
 
 fn collection_variables(collection: &Collection) -> Vec<Variable> {
@@ -60,7 +76,7 @@ fn collection_variables(collection: &Collection) -> Vec<Variable> {
     shared.chain(tagged).collect()
 }
 
-fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result<()> {
+fn write_nodes(nodes: &[Node], into: &Path, moved: &[Variable], written: &mut Written) -> io::Result<()> {
     for node in nodes {
         match node {
             Node::Folder {
@@ -71,20 +87,22 @@ fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result
             } => {
                 let folder = unused(into, &safe_name(name), "")?;
                 std::fs::create_dir(&folder)?;
+                let lifted = moved_up(variables, children);
                 folder::create(
                     &folder,
                     &FolderFile {
                         auth: auth.clone(),
-                        variables: variables.clone(),
+                        variables: [variables.clone(), lifted.clone()].concat(),
                     },
                 )?;
                 written.folders += 1;
-                write_nodes(children, &folder, written)?;
+                write_nodes(children, &folder, &lifted, written)?;
             }
             Node::Request(content) => {
                 let path = unused(into, &safe_name(&content.name), ".json")?;
                 let mut content = content.clone();
                 content.name = stem(&path);
+                content.variables.retain(|variable| !moved.contains(variable));
                 request::create(&path, &content)?;
                 written.requests += 1;
             }

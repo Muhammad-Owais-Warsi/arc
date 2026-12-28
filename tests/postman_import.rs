@@ -362,3 +362,47 @@ fn a_written_collection_keeps_its_values_tagged_by_environment() {
     );
     let _ = std::fs::remove_dir_all(&into);
 }
+
+#[test]
+fn request_variables_move_up_to_their_folder_unless_the_name_is_taken() {
+    let into = std::env::temp_dir().join(format!("arc-moved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&into);
+    std::fs::create_dir_all(&into).unwrap();
+    let request = |name: &str, variables: Vec<fs::variable::Variable>| {
+        Node::Request(fs::request::RequestFileContent {
+            name: name.into(),
+            url: "{{host}}/users".into(),
+            variables,
+            ..fs::request::RequestFileContent::default()
+        })
+    };
+    let collection = Collection {
+        name: "Shop".into(),
+        auth: Credentials::Inherit,
+        variables: vec![],
+        environments: vec![],
+        children: vec![Node::Folder {
+            name: "Users".into(),
+            auth: Credentials::Inherit,
+            variables: vec![fs::variable::Variable::new("host", "a.test")],
+            children: vec![
+                request(
+                    "Get user",
+                    vec![fs::variable::Variable::new("userId", "7"), fs::variable::Variable::new("host", "b.test")],
+                ),
+                request("Delete user", vec![fs::variable::Variable::new("userId", "9")]),
+            ],
+        }],
+        notes: vec![],
+    };
+    let written = write_collection(&collection, &into).unwrap();
+    let users = written.folder.join("Users");
+    assert_eq!(
+        fs::folder::read(&users).variables,
+        vec![fs::variable::Variable::new("host", "a.test"), fs::variable::Variable::new("userId", "7")]
+    );
+    let own = |file: &str| fs::request::load(&users.join(file)).variables;
+    assert_eq!(own("Get user.json"), vec![fs::variable::Variable::new("host", "b.test")]);
+    assert_eq!(own("Delete user.json"), vec![fs::variable::Variable::new("userId", "9")]);
+    let _ = std::fs::remove_dir_all(&into);
+}

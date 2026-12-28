@@ -136,11 +136,15 @@ impl RequestPlayground {
 
     fn render_config_tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let page = cx.entity().downgrade();
+        let tabs = self.shown_tabs(cx);
+        let chosen = tabs.iter().position(|(ix, _)| *ix == self.selected_tab()).unwrap_or(0);
+        let indexes: Vec<usize> = tabs.iter().map(|(ix, _)| *ix).collect();
         crate::ui::tab_strip(
             "request-tabs",
-            ["Params", "Authorization", "Headers", "Body", "Variables", "Settings"],
-            self.selected_tab(),
-            move |ix, _, cx| {
+            tabs.into_iter().map(|(_, label)| label),
+            chosen,
+            move |shown, _, cx| {
+                let ix = indexes[shown];
                 let _ = page.update(cx, |page, cx| page.select_tab(ix, cx));
             },
             window,

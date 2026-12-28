@@ -8,7 +8,6 @@ use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::Variables;
 use crate::fs;
 use crate::fs::variable::{ALL_ENVIRONMENTS, Variable};
 use crate::fs::variables::Target;
@@ -22,7 +21,6 @@ const LABEL_WIDTH: Rems = rems(5.);
 #[derive(Clone)]
 struct Home {
     focus: FocusHandle,
-    table: WeakEntity<Variables>,
     start: Option<PathBuf>,
 }
 
@@ -31,7 +29,7 @@ struct Homes(Option<Home>);
 
 impl Global for Homes {}
 
-pub fn offer_home(focus: &FocusHandle, table: &Entity<Variables>, start: Option<PathBuf>, window: &Window, cx: &mut App) {
+pub fn offer_home(focus: &FocusHandle, start: Option<PathBuf>, window: &Window, cx: &mut App) {
     if !focus.contains_focused(window, cx) {
         return;
     }
@@ -42,7 +40,6 @@ pub fn offer_home(focus: &FocusHandle, table: &Entity<Variables>, start: Option<
     if !same {
         cx.set_global(Homes(Some(Home {
             focus: focus.clone(),
-            table: table.downgrade(),
             start,
         })));
     }
@@ -52,12 +49,6 @@ fn home_of(window: &Window, cx: &App) -> Option<Home> {
     cx.try_global::<Homes>()
         .and_then(|homes| homes.0.clone())
         .filter(|home| home.focus.contains_focused(window, cx))
-}
-
-#[derive(Clone)]
-enum Place {
-    Own(WeakEntity<Variables>),
-    Shared(Target),
 }
 
 pub fn can_make(input: &Entity<InputState>, cx: &App) -> bool {
@@ -93,7 +84,7 @@ struct MakeVariable {
     selection: std::ops::Range<usize>,
     value: String,
     name: Entity<InputState>,
-    places: Vec<(String, Place)>,
+    places: Vec<(String, Target)>,
     place: usize,
     environment: String,
     problem: Option<SharedString>,
@@ -114,16 +105,11 @@ impl MakeVariable {
             _ => {}
         })
         .detach();
-        let shared = home
+        let places = home
             .as_ref()
             .and_then(|home| home.start.as_deref())
             .map(fs::variables::destinations)
             .unwrap_or_else(|| vec![("Workspace".to_string(), Target::Workspace)]);
-        let places: Vec<(String, Place)> = home
-            .map(|home| ("This request".to_string(), Place::Own(home.table)))
-            .into_iter()
-            .chain(shared.into_iter().map(|(label, target)| (label, Place::Shared(target))))
-            .collect();
         Self {
             source,
             selection,
@@ -147,11 +133,8 @@ impl MakeVariable {
             environment: self.environment.clone(),
             ..Variable::new(key.clone(), self.value.clone())
         };
-        let saved = match self.places.get(self.place).map(|(_, place)| place.clone()) {
-            Some(Place::Own(table)) => table
-                .update(cx, |table, cx| table.add_variable(variable, window, cx))
-                .map_err(|_| "This request was closed".to_string()),
-            Some(Place::Shared(target)) => fs::variables::copy_into(&target, &variable).map_err(|err| err.to_string()),
+        let saved = match self.places.get(self.place) {
+            Some((_, target)) => fs::variables::copy_into(target, &variable).map_err(|err| err.to_string()),
             None => Err("Pick where to keep it".to_string()),
         };
         if let Err(problem) = saved {
@@ -294,11 +277,10 @@ fn picker_trigger(id: &'static str, label: String, cx: &App) -> Button {
         .icon(IconName::ChevronDown)
 }
 
-fn place_icon(place: &Place) -> IconName {
+fn place_icon(place: &Target) -> IconName {
     match place {
-        Place::Own(_) => IconName::File,
-        Place::Shared(Target::Folder(_)) => IconName::Folder,
-        Place::Shared(Target::Workspace) => IconName::BriefcaseBusiness,
+        Target::Folder(_) => IconName::Folder,
+        Target::Workspace => IconName::BriefcaseBusiness,
     }
 }
 

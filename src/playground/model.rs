@@ -25,6 +25,8 @@ use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::method_tag;
 use crate::variables::{Variables, VariablesEvent};
 
+const VARIABLES_TAB: usize = 4;
+
 const AUTH_TAB: usize = 1;
 const AGENT_STREAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -344,6 +346,15 @@ impl RequestPlayground {
         self.selected_config
     }
 
+    pub fn shown_tabs(&self, cx: &App) -> Vec<(usize, &'static str)> {
+        let keeps_variables = self.selected_config == VARIABLES_TAB || !self.variables.read(cx).variables(cx).is_empty();
+        ["Params", "Authorization", "Headers", "Body", "Variables", "Settings"]
+            .into_iter()
+            .enumerate()
+            .filter(|(ix, _)| *ix != VARIABLES_TAB || keeps_variables)
+            .collect()
+    }
+
     pub fn select_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.selected_config = ix;
         if Self::sees_folders(ix) {
@@ -399,7 +410,7 @@ impl RequestPlayground {
             .as_deref()
             .and_then(|path| std::path::Path::new(path).parent())
             .map(std::path::Path::to_path_buf);
-        crate::variables::make::offer_home(&self.focus, &self.variables, start, window, cx);
+        crate::variables::make::offer_home(&self.focus, start, window, cx);
     }
 
     pub fn reload_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {

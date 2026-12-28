@@ -11,7 +11,7 @@ const TABS: [&str; 2] = ["Authorization", "Variables"];
 const VARIABLES_TAB: usize = 1;
 const AUTH_NOTE: &str = "Requests in this folder that use Inherit from Folder get this auth.";
 const VARIABLES_NOTE: &str =
-    "Requests in this folder can use these. A request's own variables win over these, and these win over folders above and the workspace.";
+    "Requests in this folder and the folders inside it can use these. They win over folders above and the workspace.";
 
 impl Render for FolderPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
