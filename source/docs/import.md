@@ -13,7 +13,7 @@ You can pick several files at once. Open a workspace first.
 ## What You Get
 
 - Each collection becomes a new folder named after it. If the name is taken, Arc adds `(2)`, so nothing is overwritten.
-- Collection variables become a new environment named after the collection, and each Bruno environment becomes an environment too. Pick one in the environment menu before sending.
+- Collection variables become a new environment named after the collection, and each Bruno environment becomes an environment too. Pick one from the menu at the top of the window before sending.
 - When it's done, Arc lists what it imported and anything it left out.
 
 ## Supported Apps

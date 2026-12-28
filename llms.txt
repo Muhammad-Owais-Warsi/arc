@@ -89,7 +89,7 @@ Every page is also plain Markdown. All of them in one file: https://muhammad-owa
 
 - [Overview](https://muhammad-owais-warsi.github.io/arc/docs/import.md): Arc imports Postman and Bruno collections with their environments, and OpenAPI files.
 - [Postman](https://muhammad-owais-warsi.github.io/arc/docs/postman.md): Arc imports Postman collections, environments and globals.
-- [Bruno](https://muhammad-owais-warsi.github.io/arc/docs/bruno.md): Arc imports Bruno collections with their folders, requests and environments.
+- [Bruno](https://muhammad-owais-warsi.github.io/arc/docs/bruno.md): Arc imports Bruno collections with their folders, requests and environments. Both of Bruno's formats work, the classic.bru files and the newer YAML files.
 - [OpenAPI](https://muhammad-owais-warsi.github.io/arc/docs/openapi.md): Arc imports OpenAPI 3 and Swagger 2.0 files, in JSON or YAML.
 
 ### AI
