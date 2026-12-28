@@ -25,6 +25,8 @@ pub mod surface;
 pub mod spinner;
 pub mod tinted;
 pub mod prompt;
+pub mod var_card;
+pub mod var_hover;
 pub mod var_token;
 pub mod var_input;
 pub mod draft_row;

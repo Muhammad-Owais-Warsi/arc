@@ -54,7 +54,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenWorkspace, OpenWorkspaceVariables, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleGitPanel,
+    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenFolderVariables, OpenWorkspace, OpenWorkspaceVariables, QuitArc, ReloadVariables, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleGitPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -1060,6 +1060,17 @@ impl ApiClient {
         });
     }
 
+    fn handle_open_folder_variables(&mut self, action: &OpenFolderVariables, window: &mut Window, cx: &mut Context<Self>) {
+        let path = action.0.clone();
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.show_folder_variables(path, window, cx));
+    }
+
+    fn handle_reload_variables(&mut self, _: &ReloadVariables, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.reload_variables(window, cx));
+    }
+
     fn handle_open_workspace_variables(
         &mut self,
         _: &OpenWorkspaceVariables,
@@ -1292,6 +1303,8 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_activate_tab))
             .on_action(cx.listener(Self::handle_toggle_file_panel))
             .on_action(cx.listener(Self::handle_open_workspace_variables))
+            .on_action(cx.listener(Self::handle_open_folder_variables))
+            .on_action(cx.listener(Self::handle_reload_variables))
             .on_action(cx.listener(Self::handle_toggle_git_panel))
             .on_action(cx.listener(Self::handle_dock_git_panel_left))
             .on_action(cx.listener(Self::handle_dock_git_panel_right))

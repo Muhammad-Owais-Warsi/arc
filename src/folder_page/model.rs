@@ -66,6 +66,10 @@ impl FolderPage {
         &self.path
     }
 
+    pub fn show_variables(&mut self, cx: &mut Context<Self>) {
+        self.select_tab(super::view::VARIABLES_TAB, cx);
+    }
+
     pub fn select_tab(&mut self, tab: usize, cx: &mut Context<Self>) {
         self.tab = tab;
         cx.notify();

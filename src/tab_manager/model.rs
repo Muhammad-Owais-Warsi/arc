@@ -856,6 +856,22 @@ impl TabManager {
         self.refresh_inherited(cx);
     }
 
+    pub fn show_folder_variables(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        let name = Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.open_folder_tab(path.clone(), name, window, cx);
+        let page = self
+            .folder_tabs
+            .iter()
+            .find(|meta| meta.view.read(cx).path() == Path::new(&path))
+            .map(|meta| meta.view.clone());
+        if let Some(page) = page {
+            page.update(cx, |page, cx| page.show_variables(cx));
+        }
+    }
+
     pub fn reload_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let requests: Vec<_> = self.request_tabs.values().map(|meta| meta.view.clone()).collect();
         for request in requests {

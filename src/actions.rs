@@ -39,6 +39,7 @@ pub mod arc {
             OpenWorkspace,
             OpenSettingsFile,
             OpenWorkspaceVariables,
+            ReloadVariables,
             QuitArc,
             ResetBufferFontSize,
             ResetUiFontSize,
@@ -56,6 +57,10 @@ pub mod arc {
             Zoom,
         ]
     );
+
+    #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
+    #[action(namespace = arc)]
+    pub struct OpenFolderVariables(pub String);
 
     #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
     #[action(namespace = arc)]

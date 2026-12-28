@@ -8,7 +8,7 @@ use crate::theme::UI_FONT;
 use crate::ui::{GhostButton, IconName};
 
 const TABS: [&str; 2] = ["Authorization", "Variables"];
-const VARIABLES_TAB: usize = 1;
+pub(super) const VARIABLES_TAB: usize = 1;
 const AUTH_NOTE: &str = "Requests in this folder that use Inherit from Folder get this auth.";
 const VARIABLES_NOTE: &str =
     "Requests in this folder and the folders inside it can use these. They win over folders above and the workspace.";

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use super::folder::FOLDER_FILE;
-use super::scope::{Layer, Place, Scope};
+use super::scope::{Found, Layer, Place, Scope};
 use super::variable::Variable;
 
 struct Current {
@@ -90,6 +90,29 @@ pub fn current() -> Arc<Scope> {
         }
     }
     scope
+}
+
+pub fn start_folder() -> Option<PathBuf> {
+    let root = super::workspace::root()?;
+    let request = CURRENT.read().ok().and_then(|current| current.request.clone());
+    Some(super::folder::start_folder(request.as_deref(), &root))
+}
+
+pub fn home_of(name: &str, found: &Found) -> Option<Target> {
+    match &found.place {
+        Place::Request => None,
+        Place::Workspace => Some(Target::Workspace),
+        Place::Folder(folder) => destinations(&start_folder()?).into_iter().find_map(|(label, target)| {
+            let Target::Folder(path) = &target else {
+                return None;
+            };
+            let holds = super::folder::read(path)
+                .variables
+                .iter()
+                .any(|kept| kept.key == name && kept.environment == found.environment);
+            (label == *folder && holds).then_some(target)
+        }),
+    }
 }
 
 pub fn invalidate() {

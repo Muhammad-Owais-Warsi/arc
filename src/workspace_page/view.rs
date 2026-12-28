@@ -6,7 +6,7 @@ use super::model::WorkspacePage;
 use crate::theme::UI_FONT;
 use crate::ui::{GhostButton, IconName};
 
-const NOTE: &str = "Every request in the workspace can use these. Folders and requests that set the same name win over these.";
+const NOTE: &str = "Every request in the workspace can use these. Folders that set the same name win over these.";
 
 impl Render for WorkspacePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
