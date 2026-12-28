@@ -28,7 +28,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::runtime::Handle;
 use tool_label::describe;
 use tool_server::{ToolOutcome, ToolServer};
-use tools::{ToolRequest, definitions, parse};
+use tools::{ToolRequest, VariableName, definitions, parse};
 
 #[test]
 fn every_tool_has_a_self_contained_object_schema() {
@@ -145,6 +145,15 @@ fn a_new_tab_needs_no_name_or_folder() {
 }
 
 #[test]
+fn agents_can_find_where_a_variable_is_set() {
+    assert_eq!(
+        parse("find_variable", json!({"name": "host"})),
+        Ok(ToolRequest::FindVariable(VariableName { name: "host".into() }))
+    );
+    assert!(parse("find_variable", json!({})).is_err());
+}
+
+#[test]
 fn agents_can_move_and_rename_requests_and_folders() {
     assert_eq!(
         parse("move_item", json!({"path": "Users/get", "folder": "Posts"})),
@@ -217,7 +226,7 @@ fn agents_can_reach_everything_the_user_can() {
         .collect();
     for wanted in [
         "save_stress_report", "stop_stress_test", "save_response", "cancel_request", "get_code",
-        "list_environments", "create_environment", "rename_environment", "delete_environment",
+        "list_environments", "find_variable", "create_environment", "rename_environment", "delete_environment",
         "set_variables", "list_workspaces", "switch_workspace", "create_workspace", "folder_auth",
         "list_tabs", "close_tab", "reopen_closed_tab", "git_status", "git_diff", "git_stage",
         "git_unstage", "git_commit", "git_branch", "git_fetch", "git_pull", "git_push",

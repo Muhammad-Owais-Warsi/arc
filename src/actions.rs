@@ -40,6 +40,7 @@ pub mod arc {
             OpenSettingsFile,
             OpenWorkspaceVariables,
             ReloadVariables,
+            FindVariable,
             QuitArc,
             ResetBufferFontSize,
             ResetUiFontSize,

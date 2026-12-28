@@ -206,6 +206,69 @@ pub fn usage(environment: &str) -> Usage {
     usage
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Workspace,
+    Folder(PathBuf),
+    Request(PathBuf),
+}
+
+#[derive(Clone, Debug)]
+pub struct Sighting {
+    pub variable: Variable,
+    pub spot: Spot,
+    pub place: String,
+}
+
+pub fn sightings() -> Vec<Sighting> {
+    let mut found: Vec<Sighting> = super::env::workspace_variables()
+        .into_iter()
+        .map(|variable| Sighting {
+            variable,
+            spot: Spot::Workspace,
+            place: "Workspace".to_string(),
+        })
+        .collect();
+    let Some(root) = super::workspace::root() else {
+        return found;
+    };
+    let mut files = Vec::new();
+    collect(&root, &mut files);
+    files.sort();
+    for file in files {
+        let spot = match file.file_name().is_some_and(|name| name == FOLDER_FILE) {
+            true => Spot::Folder(file.parent().map(Path::to_path_buf).unwrap_or_default()),
+            false => Spot::Request(file.clone()),
+        };
+        let place = place_of(&root, &spot);
+        found.extend(variables_in(&file).into_iter().map(|variable| Sighting {
+            variable,
+            spot: spot.clone(),
+            place: place.clone(),
+        }));
+    }
+    found.sort_by_cached_key(|sighting| (sighting.variable.key.to_lowercase(), sighting.place.clone()));
+    found
+}
+
+fn place_of(root: &Path, spot: &Spot) -> String {
+    let path = match spot {
+        Spot::Workspace => return "Workspace".to_string(),
+        Spot::Folder(path) => path.clone(),
+        Spot::Request(path) => path.with_extension(""),
+    };
+    let parts: Vec<String> = path
+        .strip_prefix(root)
+        .unwrap_or(&path)
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    match parts.is_empty() {
+        true => root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+        false => parts.join(" / "),
+    }
+}
+
 fn variables_in(file: &Path) -> Vec<Variable> {
     if file.file_name().is_some_and(|name| name == FOLDER_FILE) {
         return file.parent().map(|folder| super::folder::read(folder).variables).unwrap_or_default();

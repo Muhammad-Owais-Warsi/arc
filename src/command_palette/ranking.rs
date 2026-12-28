@@ -19,6 +19,8 @@ const HIDDEN_ACTIONS: &[&str] = &[
     "agent::AllowAlways",
     "agent::Reject",
     "command_palette::Toggle",
+    "arc::ReloadVariables",
+    "arc::OpenFolderVariables",
 ];
 
 const WORD_START_BONUS: i64 = 8;

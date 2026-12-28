@@ -158,6 +158,35 @@ fn find(name: &str) -> Option<Environment> {
     all().into_iter().find(|environment| environment.name == name)
 }
 
+pub(super) fn find_variable(name: &str) -> Reply {
+    let wanted = name.trim().to_lowercase();
+    let found: Vec<Value> = fs::variables::sightings()
+        .into_iter()
+        .filter(|sighting| sighting.variable.key.to_lowercase().contains(&wanted))
+        .map(|sighting| {
+            let variable = &sighting.variable;
+            let value = match variable.secret {
+                true => HIDDEN.to_string(),
+                false => shown(&variable.key, &variable.value),
+            };
+            let kind = match sighting.spot {
+                fs::variables::Spot::Workspace => "workspace",
+                fs::variables::Spot::Folder(_) => "folder",
+                fs::variables::Spot::Request(_) => "request",
+            };
+            json!({
+                "key": variable.key,
+                "value": value,
+                "on": variable.active,
+                "in": kind,
+                "place": sighting.place,
+                "environment": variable.environment_label(),
+            })
+        })
+        .collect();
+    Ok(json!({ "active_environment": fs::env::read_active(), "found": found }).to_string())
+}
+
 pub(super) fn list_variables(panel: &AgentPanel, path: Option<&str>, cx: &App) -> Reply {
     let id = panel.locate(path, cx)?;
     let tabs = panel.tab_manager().read(cx);

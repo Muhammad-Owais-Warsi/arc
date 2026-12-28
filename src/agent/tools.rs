@@ -415,6 +415,7 @@ pub enum ToolRequest {
     SaveResponse(SaveResponse),
     CancelRequest(Target),
     ListVariables(Target),
+    FindVariable(VariableName),
     GetCode(GetCode),
     ListEnvironments,
     CreateEnvironment(CreateEnvironment),
@@ -481,6 +482,7 @@ const NAMES: &[&str] = &[
     "get_code",
     "list_environments",
     "list_variables",
+    "find_variable",
     "create_environment",
     "rename_environment",
     "delete_environment",
@@ -507,7 +509,7 @@ pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client
 watching its window. Use the arc tools for everything: they act on the real tabs the user sees. \
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
-file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman; for an OpenAPI or Swagger file, import_openapi; for a Bruno collection, import_bruno. Never a script. Environments and their variables are changed with list_environments, \
+file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman; for an OpenAPI or Swagger file, import_openapi; for a Bruno collection, import_bruno. Never a script. Environments and their variables are changed with list_environments, find_variable (where a name is set), \
 set_variables and the other environment tools; folder and workspace auth with folder_auth. Save stress test \
 reports and response bodies with save_stress_report and save_response: pass file only when the user named a \
 place, otherwise Arc asks them. Use get_code for a curl command or code, and edit_request with curl to turn a \
@@ -574,6 +576,7 @@ pub fn definitions() -> Value {
         tool::<GetCode>("get_code", "Read a request as a curl command or as code in another language. Secret values are hidden", true),
         tool::<Nothing>("list_environments", "List the environments, which one is active, and their variables. Secret values are hidden", true),
         tool::<Target>("list_variables", "List every variable a request can use with its value, where it is set (the request, a folder or the workspace) and which environment it is for. Secret values are hidden", true),
+        tool::<VariableName>("find_variable", "Find every place a variable is set: the workspace, folders and older requests, with the environment of each value. Matches names that contain the text. Secret values are hidden", true),
         tool::<CreateEnvironment>("create_environment", "Create an environment, empty or as a copy of another. A copy also copies that environment's values in folders and requests", false),
         tool::<RenameEnvironment>("rename_environment", "Rename an environment", false),
         tool::<EnvironmentName>("delete_environment", "Delete an environment and its variables. Only when the user asked for it; Arc asks them to confirm", false),
@@ -646,6 +649,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "save_response" => read(arguments).map(ToolRequest::SaveResponse),
         "cancel_request" => read(arguments).map(ToolRequest::CancelRequest),
         "list_variables" => read(arguments).map(ToolRequest::ListVariables),
+        "find_variable" => read(arguments).map(ToolRequest::FindVariable),
         "get_code" => read(arguments).map(ToolRequest::GetCode),
         "list_environments" => read::<Nothing>(arguments).map(|_| ToolRequest::ListEnvironments),
         "create_environment" => read(arguments).map(ToolRequest::CreateEnvironment),

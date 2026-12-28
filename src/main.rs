@@ -54,7 +54,7 @@ use std::rc::Rc;
 
 use crate::actions::arc::{
     CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenFolderVariables, OpenWorkspace, OpenWorkspaceVariables, QuitArc, ReloadVariables, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleGitPanel,
+    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, FindVariable, OpenFolderVariables, OpenWorkspace, OpenWorkspaceVariables, QuitArc, ReloadVariables, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleGitPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -1066,6 +1066,19 @@ impl ApiClient {
             .update(cx, |tabs, cx| tabs.show_folder_variables(path, window, cx));
     }
 
+    fn handle_find_variable(&mut self, _: &FindVariable, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = self.tab_manager.downgrade();
+        crate::variables::find::open(window, cx, move |spot, window, cx| {
+            let _ = tabs.update(cx, |tabs, cx| match spot {
+                crate::fs::variables::Spot::Workspace => tabs.open_workspace_page(window, cx),
+                crate::fs::variables::Spot::Folder(path) => {
+                    tabs.show_folder_variables(path.to_string_lossy().into_owned(), window, cx)
+                }
+                crate::fs::variables::Spot::Request(path) => tabs.open_request_at(path, window, cx),
+            });
+        });
+    }
+
     fn handle_reload_variables(&mut self, _: &ReloadVariables, window: &mut Window, cx: &mut Context<Self>) {
         self.tab_manager
             .update(cx, |tabs, cx| tabs.reload_variables(window, cx));
@@ -1128,6 +1141,7 @@ impl ApiClient {
         global!(crate::actions::arc::CopySystemSpecsIntoClipboard, handle_copy_system_specs);
         global!(ToggleFilePanel, handle_toggle_file_panel);
         global!(OpenWorkspaceVariables, handle_open_workspace_variables);
+        global!(FindVariable, handle_find_variable);
         global!(ToggleGitPanel, handle_toggle_git_panel);
         global!(DockGitPanelLeft, handle_dock_git_panel_left);
         global!(DockGitPanelRight, handle_dock_git_panel_right);
@@ -1305,6 +1319,7 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_open_workspace_variables))
             .on_action(cx.listener(Self::handle_open_folder_variables))
             .on_action(cx.listener(Self::handle_reload_variables))
+            .on_action(cx.listener(Self::handle_find_variable))
             .on_action(cx.listener(Self::handle_toggle_git_panel))
             .on_action(cx.listener(Self::handle_dock_git_panel_left))
             .on_action(cx.listener(Self::handle_dock_git_panel_right))

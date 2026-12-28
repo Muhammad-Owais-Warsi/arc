@@ -346,6 +346,10 @@ impl RequestPlayground {
         self.selected_config
     }
 
+    pub fn show_variables(&mut self, cx: &mut Context<Self>) {
+        self.select_tab(VARIABLES_TAB, cx);
+    }
+
     pub fn shown_tabs(&self, cx: &App) -> Vec<(usize, &'static str)> {
         let keeps_variables = self.selected_config == VARIABLES_TAB || !self.variables.read(cx).variables(cx).is_empty();
         ["Params", "Authorization", "Headers", "Body", "Variables", "Settings"]

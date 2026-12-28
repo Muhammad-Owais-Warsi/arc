@@ -178,6 +178,7 @@ async fn run(
         ToolRequest::ListVariables(target) => on_panel(panel, cx, |panel, _, cx| {
             super::env_tools::list_variables(panel, target.path.as_deref(), cx)
         }),
+        ToolRequest::FindVariable(find) => super::env_tools::find_variable(&find.name),
         ToolRequest::CreateEnvironment(create) => on_panel(panel, cx, |panel, window, cx| {
             super::env_tools::create_environment(panel, create, window, cx)
         }),

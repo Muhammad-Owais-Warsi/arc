@@ -856,6 +856,24 @@ impl TabManager {
         self.refresh_inherited(cx);
     }
 
+    pub fn open_request_at(&mut self, path: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
+        let node = self
+            .file_panel
+            .read(cx)
+            .snapshot()
+            .nodes
+            .values()
+            .find(|node| node.is_file && std::path::Path::new(&node.path) == path)
+            .cloned();
+        let Some(node) = node else {
+            return;
+        };
+        self.open_request_file(node.id, node.name, node.path, node.method, window, cx);
+        if let Some(request) = self.request_tab(node.id, cx) {
+            request.update(cx, |request, cx| request.show_variables(cx));
+        }
+    }
+
     pub fn show_folder_variables(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         let name = Path::new(&path)
             .file_name()

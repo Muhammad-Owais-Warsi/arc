@@ -77,6 +77,13 @@ pub struct EnvironmentName {
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct VariableName {
+    #[schemars(description = "The variable name, or part of it. Case is ignored")]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Variable {
     pub key: String,
     #[schemars(description = "Send <hidden by Arc> back unchanged to keep a secret value")]
