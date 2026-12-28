@@ -62,4 +62,4 @@ pub use segmented::segmented;
 pub use tab_strip::tab_strip;
 pub use spinner::Spinner;
 pub use tinted::TintedButton;
-pub use tree_row::{panel_title, tree_row};
+pub use tree_row::tree_row;

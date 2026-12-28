@@ -1,8 +1,7 @@
-use gpui_kit::component::{ActiveTheme, h_flex};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::*;
 
-use super::metrics::tab;
 
 const ROW_HEIGHT: Rems = rems(1.5);
 pub const EDGE: f32 = 0.375;
@@ -17,15 +16,6 @@ pub fn tree_row(id: impl Into<ElementId>, depth: usize) -> ListItem {
         .pl(rems(EDGE + depth as f32 * INDENT))
         .rounded_none()
         .text_sm()
-}
-
-pub fn panel_title(title: impl Into<SharedString>) -> impl IntoElement {
-    h_flex()
-        .flex_none()
-        .h(tab::height())
-        .px_2()
-        .text_sm()
-        .child(div().truncate().child(title.into()))
 }
 
 pub fn guides(depth: usize, cx: &App) -> impl Iterator<Item = AnyElement> + use<> {

@@ -211,10 +211,6 @@ pub struct ChangeLayout {
     pub show_file_panel: Option<bool>,
     #[schemars(description = "Which side of the window the file panel sits on")]
     pub file_panel_dock: Option<SideDock>,
-    #[schemars(description = "Show or hide the environment panel")]
-    pub show_environment_panel: Option<bool>,
-    #[schemars(description = "Which side of the window the environment panel sits on")]
-    pub environment_panel_dock: Option<SideDock>,
     #[schemars(description = "Which side of the window the agent panel sits on")]
     pub agent_panel_dock: Option<SideDock>,
 }

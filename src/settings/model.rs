@@ -80,22 +80,6 @@ impl Default for FilePanelSettings {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
-pub struct EnvPanelSettings {
-    pub sidebar_dock: SidebarDock,
-    pub default_width: f32,
-}
-
-impl Default for EnvPanelSettings {
-    fn default() -> Self {
-        Self {
-            sidebar_dock: SidebarDock::Right,
-            default_width: PANEL_WIDTH,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default)]
 pub struct GitPanelSettings {
     pub sidebar_dock: SidebarDock,
     pub default_width: f32,
@@ -155,7 +139,6 @@ pub enum ResponseDock {
 pub struct PanelSettings {
     #[serde(alias = "project_panel")]
     pub file_panel: FilePanelSettings,
-    pub env_panel: EnvPanelSettings,
     pub git_panel: GitPanelSettings,
     pub agent_panel: AgentPanelSettings,
 }
@@ -164,7 +147,6 @@ impl Default for PanelSettings {
     fn default() -> Self {
         Self {
             file_panel: FilePanelSettings::default(),
-            env_panel: EnvPanelSettings::default(),
             git_panel: GitPanelSettings::default(),
             agent_panel: AgentPanelSettings::default(),
         }

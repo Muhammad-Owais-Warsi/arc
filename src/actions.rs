@@ -16,8 +16,6 @@ pub mod arc {
             DecreaseUiFontSize,
             DockSidebarLeft,
             DockSidebarRight,
-            DockEnvPanelLeft,
-            DockEnvPanelRight,
             DockGitPanelLeft,
             DockGitPanelRight,
             DockAgentPanelLeft,
@@ -40,6 +38,7 @@ pub mod arc {
             OpenSettings,
             OpenWorkspace,
             OpenSettingsFile,
+            OpenWorkspaceVariables,
             QuitArc,
             ResetBufferFontSize,
             ResetUiFontSize,
@@ -49,7 +48,6 @@ pub mod arc {
             CopySettings,
             ThemeChange,
             ToggleFilePanel,
-            ToggleEnvPanel,
             ToggleGitPanel,
             ToggleResponse,
             ToggleAgentPanel,
@@ -89,12 +87,6 @@ pub mod agent {
     #[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
     #[action(namespace = agent)]
     pub struct UseAgent(pub String);
-}
-
-pub mod env {
-    use gpui_kit::actions;
-
-    actions!(env, [SaveEnv]);
 }
 
 pub mod settings {

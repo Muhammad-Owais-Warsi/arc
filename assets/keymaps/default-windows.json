@@ -50,7 +50,6 @@
       "ctrl-alt-,": "arc::OpenSettingsFile",
       "ctrl-q": "arc::QuitArc",
       "ctrl-b": "arc::ToggleFilePanel",
-      "ctrl-alt-b": "arc::ToggleEnvPanel",
       "ctrl-alt-g": "arc::ToggleGitPanel",
       "ctrl-j": "arc::ToggleResponse",
       "ctrl-shift-/": "arc::ToggleAgentPanel",
@@ -106,13 +105,6 @@
     "use_key_equivalents": true,
     "bindings": {
       "ctrl-shift-c": "stress::CopySummary"
-    }
-  },
-  {
-    "context": "EnvPlayground",
-    "use_key_equivalents": true,
-    "bindings": {
-      "ctrl-s": "env::SaveEnv"
     }
   },
   {

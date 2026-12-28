@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::*;
 
 use super::{Outcome, import_file};
-use crate::env::EnvPanel;
+use crate::env::Environments;
 use crate::file_panel::FilePanel;
 use crate::file_panel::model::DirTree;
 use crate::toast::{ToastRoot, ToastVariant};
@@ -47,7 +47,7 @@ impl Source {
 #[derive(Clone)]
 pub struct Targets {
     pub files: Entity<FilePanel>,
-    pub environments: Entity<EnvPanel>,
+    pub environments: Entity<Environments>,
 }
 
 struct Finished {

@@ -47,13 +47,14 @@ mod ui;
 mod variables;
 mod update;
 mod welcome;
+mod workspace_page;
 mod workspace_flow;
 use std::path::Path;
 use std::rc::Rc;
 
 use crate::actions::arc::{
-    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
-    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenWorkspace, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleEnvPanel, ToggleGitPanel,
+    CheckForUpdates, CopySettings, CreateWorkspace, DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft, DockSidebarRight,
+    OpenDefaultKeymap, OpenKeymap, OpenKeymapFile, OpenSettings, OpenSettingsFile, OpenWorkspace, OpenWorkspaceVariables, QuitArc, RestartToUpdate, ShowWelcome, ShowWhatsNew, SwitchWorkspace, ThemeChange, ToggleAgentPanel, ToggleGitPanel,
     ToggleFilePanel, ToggleResponse, ToggleThreads,
 };
 use crate::tab_manager::actions::{
@@ -87,7 +88,6 @@ use gpui_kit::*;
 /// Stable ids for the two fixed sidebar panels. Kept as named constants so the
 /// shell is addressed by symbol rather than scattered string literals.
 const FILE_PANEL_ID: &str = "file-panel";
-const ENV_PANEL_ID: &str = "environment-panel";
 const GIT_PANEL_ID: &str = "git-panel";
 const AGENT_PANEL_ID: &str = "agent-panel";
 const THREADS_WIDTH: Pixels = px(300.);
@@ -103,7 +103,7 @@ fn side_for(dock: SidebarDock) -> Side {
 pub struct ApiClient {
     file_panel: Entity<file_panel::FilePanel>,
     footer: Entity<Footer>,
-    env_panel: Entity<env::EnvPanel>,
+    environments: Entity<env::Environments>,
     git_panel: Entity<git_panel::GitPanel>,
     agent_panel: Entity<AgentPanel>,
     threads: Entity<ThreadsSidebar>,
@@ -122,7 +122,7 @@ pub struct ApiClient {
 impl ApiClient {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let file_panel = cx.new(|cx| FilePanel::new(window, cx));
-        let env_panel = cx.new(|cx| env::EnvPanel::new(window, cx));
+        let environments = cx.new(|_| env::Environments::new());
         let git_panel = cx.new(|cx| git_panel::GitPanel::new(window, cx));
         cx.subscribe_in(&file_panel, window, |this: &mut Self, _, event, window, cx| {
             if let file_panel::FilePanelEvent::Import(paths) = event {
@@ -136,7 +136,7 @@ impl ApiClient {
 
         let mut registry = TabChromeRegistry::new();
         registry.register::<crate::playground::RequestPlayground>("request");
-        registry.register::<crate::env::EnvPlayground>("env");
+        registry.register::<crate::workspace_page::WorkspacePage>("workspace-variables");
         registry.register::<crate::stress::StressTesting>("stress");
         registry.register::<crate::welcome::welcome::WelcomeScreen>("welcome");
         registry.register::<crate::code_gen::CodeScreen>("code");
@@ -160,7 +160,7 @@ impl ApiClient {
             TabManager::new(
                 shell.clone(),
                 file_panel.clone(),
-                env_panel.clone(),
+                environments.clone(),
                 welcome,
             )
         });
@@ -169,14 +169,14 @@ impl ApiClient {
             AgentPanel::new(
                 tab_manager.clone(),
                 file_panel.clone(),
-                env_panel.clone(),
+                environments.clone(),
                 window,
                 cx,
             )
         });
 
         let titlebar =
-            cx.new(|cx| TitleBarView::new(workspace_palette, env_palette, env_panel.clone(), cx));
+            cx.new(|cx| TitleBarView::new(workspace_palette, env_palette, environments.clone(), cx));
 
         let toast_root = cx.new(|_| toast::ToastRoot::new());
         cx.set_global(toast::GlobalToastRoot(toast_root));
@@ -199,7 +199,7 @@ impl ApiClient {
             focus_handle,
             file_panel,
             footer,
-            env_panel,
+            environments,
             git_panel,
             agent_panel,
             threads,
@@ -217,7 +217,6 @@ impl ApiClient {
         // Fixed side panels follow the saved dock settings. Both start
         // closed, matching the old sidebar defaults.
         let fp_dock = AppSettings::global(cx).panel.file_panel.sidebar_dock;
-        let ep_dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
         let agent_dock = AppSettings::global(cx).panel.agent_panel.sidebar_dock;
         let git_dock = AppSettings::global(cx).panel.git_panel.sidebar_dock;
         let widths = panel_widths(&AppSettings::global(cx).panel);
@@ -228,23 +227,17 @@ impl ApiClient {
                 cx,
             );
             shell.set_panel(
-                side_for(ep_dock),
-                FixedPanel::new(ENV_PANEL_ID, "Environments", this.env_panel.clone().into()).width(widths[1].1),
-                cx,
-            );
-            shell.set_panel(
                 side_for(agent_dock),
-                FixedPanel::new(AGENT_PANEL_ID, "Agent", this.agent_panel.clone().into()).width(widths[2].1),
+                FixedPanel::new(AGENT_PANEL_ID, "Agent", this.agent_panel.clone().into()).width(widths[1].1),
                 cx,
             );
             shell.set_panel_open(AGENT_PANEL_ID, false, cx);
             shell.set_panel_open(FILE_PANEL_ID, false, cx);
             shell.set_panel(
                 side_for(git_dock),
-                FixedPanel::new(GIT_PANEL_ID, "Git", this.git_panel.clone().into()).width(widths[3].1),
+                FixedPanel::new(GIT_PANEL_ID, "Git", this.git_panel.clone().into()).width(widths[2].1),
                 cx,
             );
-            shell.set_panel_open(ENV_PANEL_ID, false, cx);
             shell.set_panel_open(GIT_PANEL_ID, false, cx);
         });
 
@@ -400,13 +393,12 @@ impl ApiClient {
     }
 
     fn sync_footer_from_shell(&mut self, cx: &mut Context<Self>) {
-        let vis = self.shell.read(cx).visibility(FILE_PANEL_ID, ENV_PANEL_ID);
+        let vis = self.shell.read(cx).visibility(FILE_PANEL_ID);
         let agent_open = self.shell.read(cx).is_panel_open(AGENT_PANEL_ID);
         let git_open = self.shell.read(cx).is_panel_open(GIT_PANEL_ID);
         let has_request_tab = self.tab_manager.read(cx).active_response(cx).is_some();
         self.footer.update(cx, |f, cx| {
             f.set_file_panel_collapsed(!vis.left_open, cx);
-            f.set_env_panel_collapsed(!vis.right_open, cx);
             f.set_response_collapsed(!vis.aux_visible, cx);
             f.set_agent_panel_open(agent_open, cx);
             f.set_git_panel_open(git_open, cx);
@@ -416,12 +408,9 @@ impl ApiClient {
 
     fn init_footer_state(&mut self, cx: &mut Context<Self>) {
         let fp_dock = AppSettings::global(cx).panel.file_panel.sidebar_dock;
-        let ep_dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
         let agent_dock = AppSettings::global(cx).panel.agent_panel.sidebar_dock;
         self.footer
             .update(cx, |f, cx| f.set_file_panel_dock(fp_dock, cx));
-        self.footer
-            .update(cx, |f, cx| f.set_env_panel_dock(ep_dock, cx));
         self.footer
             .update(cx, |f, cx| f.set_agent_panel_dock(agent_dock, cx));
         let git_dock = AppSettings::global(cx).panel.git_panel.sidebar_dock;
@@ -483,7 +472,7 @@ impl ApiClient {
         }
         self.tab_manager
             .update(cx, |tabs, cx| tabs.enter_workspace(Path::new(&path), window, cx));
-        self.env_panel.update(cx, |ep, cx| ep.refresh(cx));
+        self.environments.update(cx, |environments, cx| environments.refresh(cx));
         self.git_panel
             .update(cx, |panel, cx| panel.set_workspace(Path::new(&path), cx));
 
@@ -563,11 +552,6 @@ impl ApiClient {
                         shell.toggle_panel(FILE_PANEL_ID, cx);
                     });
                 }
-                FooterEvent::ToggleEnvPanel => {
-                    this.shell.update(cx, |shell, cx| {
-                        shell.toggle_panel(ENV_PANEL_ID, cx);
-                    });
-                }
                 FooterEvent::ToggleGitPanel => this.toggle_git_panel(cx),
             }
         })
@@ -614,7 +598,7 @@ impl ApiClient {
     fn import_targets(&self) -> crate::import::flow::Targets {
         crate::import::flow::Targets {
             files: self.file_panel.clone(),
-            environments: self.env_panel.clone(),
+            environments: self.environments.clone(),
         }
     }
 
@@ -750,7 +734,6 @@ impl ApiClient {
             }
         });
         self.set_file_dock(settings.panel.file_panel.sidebar_dock, cx);
-        self.set_env_dock(settings.panel.env_panel.sidebar_dock, cx);
         self.set_git_dock(settings.panel.git_panel.sidebar_dock, cx);
         self.set_agent_dock(settings.panel.agent_panel.sidebar_dock, cx);
         cx.refresh_windows();
@@ -764,21 +747,6 @@ impl ApiClient {
         self.shell.update(cx, |shell, cx| {
             shell.set_panel_side(
                 FILE_PANEL_ID,
-                side_for(dock),
-                cx,
-            );
-        });
-        self.refresh_settings_window(cx);
-    }
-
-    fn set_env_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
-        AppSettings::global_mut(cx).panel.env_panel.sidebar_dock = dock;
-        AppSettings::save(cx);
-        self.footer
-            .update(cx, |f, cx| f.set_env_panel_dock(dock, cx));
-        self.shell.update(cx, |shell, cx| {
-            shell.set_panel_side(
-                ENV_PANEL_ID,
                 side_for(dock),
                 cx,
             );
@@ -847,24 +815,6 @@ impl ApiClient {
         cx: &mut Context<Self>,
     ) {
         self.set_file_dock(SidebarDock::Right, cx);
-    }
-
-    fn handle_dock_env_panel_left(
-        &mut self,
-        _: &DockEnvPanelLeft,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.set_env_dock(SidebarDock::Left, cx);
-    }
-
-    fn handle_dock_env_panel_right(
-        &mut self,
-        _: &DockEnvPanelRight,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.set_env_dock(SidebarDock::Right, cx);
     }
 
     fn handle_dock_agent_panel_left(
@@ -1110,15 +1060,14 @@ impl ApiClient {
         });
     }
 
-    fn handle_toggle_env_panel(
+    fn handle_open_workspace_variables(
         &mut self,
-        _: &ToggleEnvPanel,
-        _window: &mut Window,
+        _: &OpenWorkspaceVariables,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.shell.update(cx, |shell, cx| {
-            shell.toggle_panel(ENV_PANEL_ID, cx);
-        });
+        self.tab_manager
+            .update(cx, |tabs, cx| tabs.open_workspace_page(window, cx));
     }
 
     fn handle_toggle_response(
@@ -1167,7 +1116,7 @@ impl ApiClient {
         global!(crate::actions::command_palette::Toggle, handle_toggle_command_palette);
         global!(crate::actions::arc::CopySystemSpecsIntoClipboard, handle_copy_system_specs);
         global!(ToggleFilePanel, handle_toggle_file_panel);
-        global!(ToggleEnvPanel, handle_toggle_env_panel);
+        global!(OpenWorkspaceVariables, handle_open_workspace_variables);
         global!(ToggleGitPanel, handle_toggle_git_panel);
         global!(DockGitPanelLeft, handle_dock_git_panel_left);
         global!(DockGitPanelRight, handle_dock_git_panel_right);
@@ -1191,8 +1140,6 @@ impl ApiClient {
         global!(CopySettings, handle_copy_settings);
         global!(DockSidebarLeft, handle_dock_sidebar_left);
         global!(DockSidebarRight, handle_dock_sidebar_right);
-        global!(DockEnvPanelLeft, handle_dock_env_panel_left);
-        global!(DockEnvPanelRight, handle_dock_env_panel_right);
         global!(DockAgentPanelLeft, handle_dock_agent_panel_left);
         global!(DockAgentPanelRight, handle_dock_agent_panel_right);
         global!(DockResponseBottom, handle_dock_response_bottom);
@@ -1245,9 +1192,6 @@ impl ApiClient {
         window.defer(cx, move |window, cx| match tab {
             SavableTab::Request(request) => {
                 request.update(cx, |request, cx| request.save(window, cx));
-            }
-            SavableTab::Environment(environment) => {
-                environment.update(cx, |environment, cx| environment.save(cx));
             }
             SavableTab::SettingsFile(settings) => {
                 settings.update(cx, |settings, cx| settings.save(cx));
@@ -1332,8 +1276,6 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_use_agent))
             .on_action(cx.listener(Self::handle_dock_sidebar_left))
             .on_action(cx.listener(Self::handle_dock_sidebar_right))
-            .on_action(cx.listener(Self::handle_dock_env_panel_left))
-            .on_action(cx.listener(Self::handle_dock_env_panel_right))
             .on_action(cx.listener(Self::handle_dock_agent_panel_left))
             .on_action(cx.listener(Self::handle_dock_agent_panel_right))
             .on_action(cx.listener(Self::handle_theme_change))
@@ -1349,7 +1291,7 @@ impl Render for ApiClient {
             .on_action(cx.listener(Self::handle_prev_tab))
             .on_action(cx.listener(Self::handle_activate_tab))
             .on_action(cx.listener(Self::handle_toggle_file_panel))
-            .on_action(cx.listener(Self::handle_toggle_env_panel))
+            .on_action(cx.listener(Self::handle_open_workspace_variables))
             .on_action(cx.listener(Self::handle_toggle_git_panel))
             .on_action(cx.listener(Self::handle_dock_git_panel_left))
             .on_action(cx.listener(Self::handle_dock_git_panel_right))
@@ -1406,10 +1348,9 @@ fn open_settings_window(api_client: Entity<ApiClient>, cx: &mut App) {
     .detach();
 }
 
-fn panel_widths(panels: &settings::PanelSettings) -> [(&'static str, Pixels); 4] {
+fn panel_widths(panels: &settings::PanelSettings) -> [(&'static str, Pixels); 3] {
     [
         (FILE_PANEL_ID, px(panels.file_panel.default_width)),
-        (ENV_PANEL_ID, px(panels.env_panel.default_width)),
         (AGENT_PANEL_ID, px(panels.agent_panel.default_width)),
         (GIT_PANEL_ID, px(panels.git_panel.default_width)),
     ]

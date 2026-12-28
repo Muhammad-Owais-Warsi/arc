@@ -132,6 +132,68 @@ pub fn clone(from: &str, to: &str) -> io::Result<Option<PathBuf>> {
     Ok(saved)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub values: usize,
+    pub places: usize,
+}
+
+impl Usage {
+    pub fn note(&self) -> String {
+        if self.values == 0 {
+            return "No values use it".to_string();
+        }
+        format!(
+            "Removes {} from {}",
+            counted(self.values, "value"),
+            counted(self.places, "place")
+        )
+    }
+
+    fn add(&mut self, values: usize) {
+        if values > 0 {
+            self.values += values;
+            self.places += 1;
+        }
+    }
+}
+
+fn counted(count: usize, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        count => format!("{count} {noun}s"),
+    }
+}
+
+pub fn usage(environment: &str) -> Usage {
+    let mut usage = Usage::default();
+    usage.add(super::env::read_rows(environment).len());
+    let Some(root) = super::workspace::root() else {
+        return usage;
+    };
+    let mut files = Vec::new();
+    collect(&root, &mut files);
+    for file in files {
+        let tagged = variables_in(&file)
+            .iter()
+            .filter(|variable| variable.environment == environment)
+            .count();
+        usage.add(tagged);
+    }
+    usage
+}
+
+fn variables_in(file: &Path) -> Vec<Variable> {
+    if file.file_name().is_some_and(|name| name == FOLDER_FILE) {
+        return file.parent().map(|folder| super::folder::read(folder).variables).unwrap_or_default();
+    }
+    super::request::read(file)
+        .ok()
+        .and_then(|value| value.get("variables").cloned())
+        .and_then(|variables| serde_json::from_value(variables).ok())
+        .unwrap_or_default()
+}
+
 fn rename_environment(old: &str, new: &str) -> io::Result<()> {
     change_everywhere(|variables| {
         let mut changed = false;

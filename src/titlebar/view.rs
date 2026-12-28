@@ -6,9 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::model::{TitleBarEvent, TitleBarView};
-use crate::env::save_report;
 use crate::git_panel::{GitPanel, PickerSpot, branch_picker};
-use crate::fs;
 use crate::ui::metrics::button;
 use crate::ui::{
     GhostButton, IconName, PICKER_WIDTH, create_row, picker_panel, prepare_picker,
@@ -18,18 +16,16 @@ use crate::update::update_button;
 impl Render for TitleBarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let workspace_name = self.workspace_name();
-        let env_panel = self.env_panel();
         let selected_workspace = self.selected_ix();
         let workspaces = self.workspace_list();
 
         // Palette handles live here — read directly from self.
         let workspace_palette = self.workspace_palette();
-        let env_palette = self.env_palette();
 
         let app_menu = self.app_menu();
         let is_menu_open = app_menu.read(cx).is_open();
 
-        let active_env = fs::env::read_active();
+        let active_env = self.environments.read(cx).active().to_string();
         let this = cx.entity(); // Entity<TitleBarView> — for popover-open mutations
 
         TitleBar::new()
@@ -121,27 +117,17 @@ impl Render for TitleBarView {
                     }))
                     .when(selected_workspace.is_some() && !is_menu_open, |builder| {
                         let this = this.clone();
-                        let palette = env_palette.clone();
-                        let ep = env_panel.clone();
                         builder.child(
                             Popover::new("environment-picker")
                                 .appearance(false)
                                 .open(self.env_picker_open())
                                 .on_open_change({
                                     let this = this.clone();
-                                    let palette = palette.clone();
-                                    let ep = ep.clone();
-                                    let opened_env = active_env.clone();
                                     move |is_open, window, cx| {
-                                        if *is_open {
-                                            let active = ep
-                                                .read(cx)
-                                                .env_names(cx)
-                                                .iter()
-                                                .position(|name| *name == opened_env);
-                                            prepare_picker(&palette, active, window, cx);
-                                        }
                                         this.update(cx, |t, cx| {
+                                            if *is_open {
+                                                t.opened_env_picker(window, cx);
+                                            }
                                             t.set_env_picker_open(*is_open, cx);
                                         });
                                     }
@@ -153,59 +139,13 @@ impl Render for TitleBarView {
                                         .h(button::size())
                                         .px(button::spacing())
                                         .label(if active_env.is_empty() {
-                                            "no env".into()
+                                            "No environment".into()
                                         } else {
                                             active_env.clone()
                                         })
                                         .tooltip("Switch Environment"),
                                 )
-                                .content(move |_, _, cx| {
-                                    let envs = ep.read(cx).env_names(cx);
-                                    let active = active_env.clone();
-                                    let existing: Vec<SharedString> =
-                                        envs.iter().map(|name| name.clone().into()).collect();
-                                    let query = palette.read(cx).query(cx);
-                                    let items: Vec<CommandItem> = envs
-                                        .iter()
-                                        .map(|name| {
-                                            CommandItem::new()
-                                                .label(name.clone())
-                                                .checked(name == &active)
-                                        })
-                                        .chain(create_row(&query, &query, &existing, |name| format!("Create \"{name}\"")))
-                                        .collect();
-                                    picker_panel(
-                                        Command::new(&palette)
-                                            .bordered(false)
-                                            .placeholder("Find or create an environment…")
-                                            .w(PICKER_WIDTH)
-                                            .items(items)
-                                            .on_confirm({
-                                                let this = this.clone();
-                                                let ep = ep.clone();
-                                                move |index, _window, cx| {
-                                                    let envs = ep.read(cx).env_names(cx);
-                                                    if index.row >= envs.len() {
-                                                        this.update(cx, |t, cx| t.create_env_from_picker(cx));
-                                                    } else if let Some(name) = envs.get(index.row) {
-                                                        let name = name.clone();
-                                                        save_report::saved(
-                                                            fs::env::save_active(&name),
-                                                            cx,
-                                                        );
-                                                        ep.update(cx, |panel, cx| {
-                                                            panel.refresh(cx)
-                                                        });
-                                                        this.update(cx, |t, cx| {
-                                                            t.close_env_picker(cx);
-                                                        });
-                                                    }
-                                                }
-                                            }),
-                                        cx,
-                                    )
-                                    .into_any_element()
-                                }),
+                                .content(move |_, _, cx| super::env_picker::env_picker(&this, cx)),
                         )
                     })
                     .when_some(self.git_panel().filter(|_| selected_workspace.is_some() && !is_menu_open).cloned(), |builder, panel| {

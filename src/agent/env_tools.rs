@@ -38,7 +38,7 @@ pub(super) fn create_environment(
         }
         None => store(fs::env::add(&name), cx)?,
     }
-    show(panel, &name, window, cx);
+    refresh(panel, cx);
     Ok(format!("Created the environment {name}"))
 }
 
@@ -53,13 +53,8 @@ pub(super) fn rename_environment(
     if find(&new_name).is_some() {
         return Err(format!("There is already an environment called {new_name}"));
     }
-    untouched(panel, &rename.name, cx)?;
-    let was_open = close_tab(panel, &rename.name, window, cx);
     store(fs::variables::rename(&rename.name, &new_name), cx)?;
     reload_tabs(panel, window, cx);
-    if was_open {
-        show(panel, &new_name, window, cx);
-    }
     refresh(panel, cx);
     Ok(format!("Renamed {} to {new_name}", rename.name))
 }
@@ -69,12 +64,10 @@ pub(super) async fn delete_environment(
     name: String,
     cx: &mut AsyncWindowContext,
 ) -> Reply {
-    let environment = find(&name).ok_or_else(|| format!("There is no environment called {name}"))?;
-    let count = environment.variables.len();
-    let detail = format!("{name}\n{count} workspace variables will be deleted, and so will its values in folders and requests");
+    find(&name).ok_or_else(|| format!("There is no environment called {name}"))?;
+    let detail = format!("{name}\n{}", fs::variables::usage(&name).note());
     confirm(panel, "Delete this environment?".into(), detail, cx).await?;
     on_panel(panel, cx, |panel, window, cx| {
-        close_tab(panel, &name, window, cx);
         store(fs::variables::delete(&name), cx)?;
         reload_tabs(panel, window, cx);
         refresh(panel, cx);
@@ -93,7 +86,6 @@ pub(super) fn set_variables(
     }
     let name = set.environment.clone().unwrap_or_else(fs::env::read_active);
     let mut environment = find(&name).ok_or_else(|| format!("There is no environment called {name}"))?;
-    untouched(panel, &name, cx)?;
     for variable in set.set {
         let key = variable.key.trim().to_string();
         if key.is_empty() {
@@ -128,9 +120,9 @@ pub(super) fn set_variables(
         .variables
         .retain(|kept| !set.remove.contains(&kept.key));
     store(fs::env::set_variables(&name, environment.variables.clone()), cx)?;
-    let was_open = close_tab(panel, &name, window, cx);
-    if was_open || panel.is_following() {
-        show(panel, &name, window, cx);
+    reload_tabs(panel, window, cx);
+    if panel.is_following() {
+        show(panel, window, cx);
     }
     refresh(panel, cx);
     let active = fs::env::read_active() == name;
@@ -307,31 +299,12 @@ fn store(result: std::io::Result<Option<std::path::PathBuf>>, cx: &mut App) -> R
     }
 }
 
-fn untouched(panel: &AgentPanel, name: &str, cx: &App) -> Result<(), String> {
-    let tab = panel.tab_manager().read(cx).env_tab(name, cx);
-    if tab.is_some_and(|tab| tab.read(cx).is_dirty()) {
-        return Err(format!(
-            "The user has unsaved changes in the {name} environment. Ask them to save or discard them first"
-        ));
-    }
-    Ok(())
-}
-
-fn close_tab(panel: &AgentPanel, name: &str, window: &mut Window, cx: &mut App) -> bool {
-    let tabs = panel.tab_manager().clone();
-    let open = tabs.read(cx).env_tab(name, cx).is_some();
-    if open {
-        tabs.update(cx, |tabs, cx| tabs.close_env_tab_by_name(name, window, cx));
-    }
-    open
-}
-
-fn show(panel: &AgentPanel, name: &str, window: &mut Window, cx: &mut App) {
+fn show(panel: &AgentPanel, window: &mut Window, cx: &mut App) {
     let focused = window.focused(cx);
     panel
         .tab_manager()
         .clone()
-        .update(cx, |tabs, cx| tabs.open_env_tab(name.to_string(), window, cx));
+        .update(cx, |tabs, cx| tabs.open_workspace_page(window, cx));
     if let Some(focused) = focused {
         focused.focus(window, cx);
     }
@@ -340,7 +313,7 @@ fn show(panel: &AgentPanel, name: &str, window: &mut Window, cx: &mut App) {
 
 fn refresh(panel: &AgentPanel, cx: &mut App) {
     panel
-        .env_panel()
+        .environments()
         .clone()
         .update(cx, |environments, cx| environments.refresh(cx));
 }

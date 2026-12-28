@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use super::model::{Footer, FooterEvent};
 use crate::actions::arc::{
-    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockEnvPanelLeft, DockEnvPanelRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft,
+    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockGitPanelLeft, DockGitPanelRight, DockSidebarLeft,
     DockSidebarRight,
 };
 use crate::agent::{icon_button, tinted};
@@ -78,26 +78,6 @@ impl Footer {
                 dock,
                 Box::new(DockGitPanelLeft),
                 Box::new(DockGitPanelRight),
-            )
-        })
-    }
-
-    fn render_env_panel_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let dock = self.env_panel_dock();
-        panel_toggle(
-            "toggle-env-panel",
-            IconName::SquareMenu,
-            "Environment Panel",
-            self.env_panel_open(),
-            cx,
-        )
-        .on_click(cx.listener(|_, _, _, cx| cx.emit(FooterEvent::ToggleEnvPanel)))
-        .right_click_menu(move |menu, _, _| {
-            dock_menu(
-                menu,
-                dock,
-                Box::new(DockEnvPanelLeft),
-                Box::new(DockEnvPanelRight),
             )
         })
     }
@@ -181,11 +161,6 @@ impl Render for Footer {
         match self.git_panel_dock() {
             SidebarDock::Left => left.push(git_panel),
             SidebarDock::Right => right.push(git_panel),
-        }
-        let env_panel = self.render_env_panel_toggle_button(cx).into_any_element();
-        match self.env_panel_dock() {
-            SidebarDock::Left => left.push(env_panel),
-            SidebarDock::Right => right.push(env_panel),
         }
         let agent_panel = self.render_agent_panel_toggle_button(cx).into_any_element();
         match self.agent_panel_dock() {

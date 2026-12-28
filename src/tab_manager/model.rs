@@ -10,7 +10,8 @@ use gpui_kit::*;
 use crate::code_gen::CodeScreen;
 use crate::dock::shell::DockShell;
 use crate::dock::tabs::{EmptyTab, Playground as _};
-use crate::env::{EnvPanel, EnvPlayground, EnvPlaygroundEvent};
+use crate::env::{Environments, EnvironmentsEvent};
+use crate::workspace_page::WorkspacePage;
 use crate::fs;
 use crate::fs::request::RequestFileContent;
 use crate::id::next_id;
@@ -32,23 +33,18 @@ use crate::welcome::welcome::WelcomeScreen;
 //
 // Follows Zed's Pane/Dock pattern: a real struct held as Entity<TabManager>
 // by ApiClient, with its own impl block. It holds shared Entity<T> handles to
-// shell, file_panel, env_panel, response, and welcome — the same objects
+// shell, file_panel, environments, response, and welcome — the same objects
 // ApiClient references — which is idiomatic GPUI (one underlying object,
 // multiple cheap handles), not duplication.
 //
 // ApiClient holds one field: `tab_manager: Entity<TabManager>`.
-// All tab state (request_tabs, env_tabs, welcome_panel, tab_nav) lives here
+// All tab state (request_tabs, workspace_page, welcome_panel, tab_nav) lives here
 // and nowhere else.
 // ---------------------------------------------------------------------------
 
 struct RequestTabMeta {
     panel: PanelId,
     view: Entity<RequestPlayground>,
-}
-
-struct EnvTabMeta {
-    panel: PanelId,
-    view: Entity<EnvPlayground>,
 }
 
 pub struct OpenTab {
@@ -60,7 +56,6 @@ pub struct OpenTab {
 
 enum UnsavedTab {
     Request(Entity<RequestPlayground>),
-    Environment(Entity<EnvPlayground>),
     Settings(Entity<SettingsFileScreen>),
     Keymap(Entity<KeymapFileScreen>),
 }
@@ -69,7 +64,6 @@ impl UnsavedTab {
     fn label(&self, cx: &App) -> SharedString {
         match self {
             Self::Request(view) => view.read(cx).tab_label(cx),
-            Self::Environment(view) => view.read(cx).tab_label(cx),
             Self::Settings(view) => view.read(cx).tab_label(cx),
             Self::Keymap(view) => view.read(cx).tab_label(cx),
         }
@@ -82,7 +76,6 @@ impl UnsavedTab {
     fn save(&self, window: &mut Window, cx: &mut App) {
         match self {
             Self::Request(view) => view.update(cx, |request, cx| request.save(window, cx)),
-            Self::Environment(view) => view.update(cx, |environment, cx| environment.save(cx)),
             Self::Settings(view) => view.update(cx, |settings, cx| settings.save(cx)),
             Self::Keymap(view) => view.update(cx, |keymap, cx| keymap.save(cx)),
         }
@@ -112,7 +105,6 @@ struct ClosedTab {
 
 pub enum SavableTab {
     Request(Entity<RequestPlayground>),
-    Environment(Entity<EnvPlayground>),
     SettingsFile(Entity<SettingsFileScreen>),
     KeymapFile(Entity<KeymapFileScreen>),
 }
@@ -127,14 +119,14 @@ pub struct TabManager {
     // Shared handles — one underlying object, referenced from here and ApiClient.
     shell: Entity<DockShell>,
     file_panel: Entity<FilePanel>,
-    env_panel: Entity<EnvPanel>,
+    environments: Entity<Environments>,
     mounted_response: Option<Entity<ResponsePanel>>,
     welcome: Entity<WelcomeScreen>,
 
     // Tab state owned exclusively by TabManager.
     code_tabs: HashMap<usize, CodeTabMeta>,
     request_tabs: HashMap<usize, RequestTabMeta>,
-    env_tabs: Vec<EnvTabMeta>,
+    workspace_page: Option<(PanelId, Entity<WorkspacePage>)>,
     folder_tabs: Vec<FolderTabMeta>,
     welcome_panel: Option<PanelId>,
     settings_file: Option<SettingsFileTab>,
@@ -159,18 +151,18 @@ impl TabManager {
     pub fn new(
         shell: Entity<DockShell>,
         file_panel: Entity<FilePanel>,
-        env_panel: Entity<EnvPanel>,
+        environments: Entity<Environments>,
         welcome: Entity<WelcomeScreen>,
     ) -> Self {
         Self {
             shell,
             file_panel,
-            env_panel,
+            environments,
             mounted_response: None,
             welcome,
             code_tabs: HashMap::new(),
             request_tabs: HashMap::new(),
-            env_tabs: Vec::new(),
+            workspace_page: None,
             folder_tabs: Vec::new(),
             welcome_panel: None,
             settings_file: None,
@@ -388,11 +380,6 @@ impl TabManager {
                     && entering.is_none_or(|workspace| !request.stays_open_in(workspace))
             })
             .map(|meta| UnsavedTab::Request(meta.view.clone()));
-        let environments = self
-            .env_tabs
-            .iter()
-            .filter(|meta| meta.view.read(cx).is_dirty())
-            .map(|meta| UnsavedTab::Environment(meta.view.clone()));
         let settings = self
             .settings_file
             .iter()
@@ -403,7 +390,7 @@ impl TabManager {
             .iter()
             .filter(|(panel, view)| self.panel_alive(*panel, cx) && view.read(cx).has_unsaved_changes(cx))
             .map(|(_, view)| UnsavedTab::Keymap(view.clone()));
-        let mut tabs: Vec<UnsavedTab> = requests.chain(environments).chain(settings).chain(keymap).collect();
+        let mut tabs: Vec<UnsavedTab> = requests.chain(settings).chain(keymap).collect();
         tabs.sort_by_key(|tab| tab.label(cx));
         tabs
     }
@@ -636,7 +623,7 @@ impl TabManager {
             .request_tabs
             .values()
             .map(|meta| meta.panel)
-            .chain(self.env_tabs.iter().map(|meta| meta.panel))
+            .chain(self.workspace_page.as_ref().map(|(panel, _)| *panel))
             .chain(self.code_tabs.values().map(|meta| meta.panel))
             .chain(self.welcome_panel)
             .collect();
@@ -779,8 +766,8 @@ impl TabManager {
             meta.view.update(cx, |pg, cx| pg.focus_url(window, cx));
             return;
         }
-        if let Some(meta) = self.env_tabs.iter().find(|meta| meta.panel == panel) {
-            meta.view.update(cx, |view, cx| {
+        if let Some((_, view)) = self.workspace_page.as_ref().filter(|(open, _)| *open == panel) {
+            view.update(cx, |view, cx| {
                 let handle = view.focus_handle(cx);
                 window.focus(&handle, cx);
             });
@@ -801,42 +788,20 @@ impl TabManager {
         }
     }
 
-    pub fn open_env_tab(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        for meta in &self.env_tabs {
-            if self.panel_alive(meta.panel, cx) && meta.view.read(cx).name(cx) == name {
-                let panel = meta.panel;
-                self.nav_push(panel);
-                self.activate_dock_panel(panel, window, cx);
-                return;
-            }
-        }
-        let playground = cx.new(|cx| EnvPlayground::new(name, window, cx));
-        let pid = self.add_center_panel(playground.clone(), None, window, cx);
-        self.env_tabs.push(EnvTabMeta {
-            panel: pid,
-            view: playground.clone(),
+    pub fn open_workspace_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self
+            .workspace_page
+            .as_ref()
+            .filter(|(panel, _)| self.panel_alive(*panel, cx))
+            .map(|(panel, _)| *panel);
+        let panel = open.unwrap_or_else(|| {
+            let page = cx.new(|cx| WorkspacePage::new(window, cx));
+            let panel = self.add_center_panel(page.clone(), None, window, cx);
+            self.workspace_page = Some((panel, page));
+            panel
         });
-
-        let env_panel = self.env_panel.clone();
-        cx.subscribe_in(
-            &playground,
-            window,
-            move |this: &mut Self, _, event, window, cx| match event {
-                EnvPlaygroundEvent::Renamed { .. } => {
-                    env_panel.update(cx, |panel, cx| panel.refresh(cx));
-                    this.reload_variables(window, cx);
-                    cx.notify();
-                }
-                EnvPlaygroundEvent::Saved => {
-                    env_panel.update(cx, |panel, cx| panel.refresh(cx));
-                    cx.notify();
-                }
-            },
-        )
-        .detach();
-
-        self.nav_push(pid);
-        self.activate_dock_panel(pid, window, cx);
+        self.nav_push(panel);
+        self.activate_dock_panel(panel, window, cx);
     }
 
     pub fn open_folder_tab(
@@ -899,6 +864,9 @@ impl TabManager {
         let folders: Vec<_> = self.folder_tabs.iter().map(|meta| meta.view.clone()).collect();
         for folder in folders {
             folder.update(cx, |page, cx| page.reload(window, cx));
+        }
+        if let Some((_, page)) = self.workspace_page.clone() {
+            page.update(cx, |page, cx| page.reload(window, cx));
         }
     }
 
@@ -1077,33 +1045,6 @@ impl TabManager {
         self.activate_dock_panel(panel, window, cx);
     }
 
-    pub fn env_tab(&self, name: &str, cx: &App) -> Option<Entity<EnvPlayground>> {
-        self.env_tabs
-            .iter()
-            .find(|meta| self.panel_alive(meta.panel, cx) && meta.view.read(cx).name(cx) == name)
-            .map(|meta| meta.view.clone())
-    }
-
-    pub fn close_env_tab_by_name(
-        &mut self,
-        name: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let found = self
-            .env_tabs
-            .iter()
-            .enumerate()
-            .find(|(_, meta)| {
-                self.panel_alive(meta.panel, cx) && meta.view.read(cx).name(cx) == name
-            })
-            .map(|(ix, _)| ix);
-        if let Some(ix) = found {
-            let meta = self.env_tabs.remove(ix);
-            self.remove_center_panel(meta.view, window, cx);
-        }
-    }
-
     pub fn add_stress_test_tab(
         &mut self,
         path: String,
@@ -1222,7 +1163,7 @@ impl TabManager {
                 }
             }
         }
-        let envs: Vec<EnvTabMeta> = std::mem::take(&mut self.env_tabs);
+        let workspace_page = self.workspace_page.take();
         let welcome = self.welcome_panel.take();
         self.tab_nav.clear();
         self.tab_nav_ix = 0;
@@ -1231,8 +1172,8 @@ impl TabManager {
             for meta in leaving.into_values() {
                 area.remove_panel(meta.view, window, cx);
             }
-            for meta in envs {
-                area.remove_panel(meta.view, window, cx);
+            if let Some((_, page)) = workspace_page {
+                area.remove_panel(page, window, cx);
             }
         });
         if welcome.is_some() {
@@ -1284,8 +1225,8 @@ impl TabManager {
                     .update(cx, |pp, _| pp.set_node_method(node_id, &method));
             }
         }
-        if let Some(ix) = self.env_tabs.iter().position(|meta| meta.panel == panel) {
-            self.env_tabs.remove(ix);
+        if self.workspace_page.as_ref().is_some_and(|(open, _)| *open == panel) {
+            self.workspace_page = None;
         }
         self.folder_tabs.retain(|meta| meta.panel != panel);
         if self.welcome_panel == Some(panel) {
@@ -1300,12 +1241,10 @@ impl TabManager {
 
     pub fn active_savable(&self, cx: &App) -> Option<SavableTab> {
         let panel = self.active_center_panel(cx)?;
-        let environment = || self.env_tabs.iter().find(|meta| meta.panel == panel);
         let settings = || self.settings_file.as_ref().filter(|tab| tab.panel == panel);
         let keymap = || self.keymap_file.as_ref().filter(|(open, _)| *open == panel);
         self.active_request(cx)
             .map(SavableTab::Request)
-            .or_else(|| environment().map(|meta| SavableTab::Environment(meta.view.clone())))
             .or_else(|| settings().map(|tab| SavableTab::SettingsFile(tab.view.clone())))
             .or_else(|| keymap().map(|(_, view)| SavableTab::KeymapFile(view.clone())))
     }
@@ -1524,19 +1463,13 @@ impl TabManager {
         )
         .detach();
 
-        let env_panel = self.env_panel.clone();
+        let environments = self.environments.clone();
         cx.subscribe_in(
-            &env_panel,
+            &environments,
             window,
             |this: &mut Self, _, event, window, cx| match event {
-                crate::env::EnvPanelEvent::EnvActivated { name } => {
-                    this.reload_variables(window, cx);
-                    this.open_env_tab(name.clone(), window, cx);
-                }
-                crate::env::EnvPanelEvent::EnvDeleted { name } => {
-                    this.close_env_tab_by_name(name, window, cx);
-                    this.reload_variables(window, cx);
-                }
+                EnvironmentsEvent::Changed => this.reload_variables(window, cx),
+                EnvironmentsEvent::OpenVariables => this.open_workspace_page(window, cx),
             },
         )
         .detach();

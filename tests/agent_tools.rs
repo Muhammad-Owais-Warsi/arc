@@ -183,7 +183,7 @@ fn a_layout_change_reads_only_what_it_names() {
     };
     assert_eq!(change.response_dock, Some(tools::ResponseSpot::Right));
     assert_eq!(change.show_file_panel, Some(false));
-    assert_eq!(change.environment_panel_dock, None);
+    assert_eq!(change.agent_panel_dock, None);
     assert!(parse("change_layout", json!({"response_dock": "top"})).is_err());
 }
 

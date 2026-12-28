@@ -5,11 +5,11 @@ use super::bridge::Reply;
 use super::panel_model::AgentPanel;
 use super::tools::{ChangeLayout, ResponseSpot, ResponseTab, SideDock};
 use crate::actions::arc::{
-    DockAgentPanelLeft, DockAgentPanelRight, DockEnvPanelLeft, DockEnvPanelRight, DockResponseBottom, DockResponseRight, DockSidebarLeft,
-    DockSidebarRight, ToggleEnvPanel, ToggleFilePanel,
+    DockAgentPanelLeft, DockAgentPanelRight, DockResponseBottom, DockResponseRight, DockSidebarLeft,
+    DockSidebarRight, ToggleFilePanel,
 };
 use crate::settings::{AppSettings, ResponseDock, SidebarDock};
-use crate::{ENV_PANEL_ID, FILE_PANEL_ID};
+use crate::FILE_PANEL_ID;
 
 const RESPONSE_TABS: [&str; 3] = ["body", "headers", "cookies"];
 
@@ -32,10 +32,6 @@ pub(super) fn change_layout(
         .file_panel_dock
         .map(sidebar_dock)
         .unwrap_or(settings.panel.file_panel.sidebar_dock);
-    let env_dock = change
-        .environment_panel_dock
-        .map(sidebar_dock)
-        .unwrap_or(settings.panel.env_panel.sidebar_dock);
     let agent_dock = change
         .agent_panel_dock
         .map(sidebar_dock)
@@ -63,15 +59,6 @@ pub(super) fn change_layout(
             cx,
         );
     }
-    if let Some(dock) = change.environment_panel_dock {
-        window.dispatch_action(
-            match dock {
-                SideDock::Left => Box::new(DockEnvPanelLeft),
-                SideDock::Right => Box::new(DockEnvPanelRight),
-            },
-            cx,
-        );
-    }
     if let Some(dock) = change.response_dock {
         window.dispatch_action(
             match dock {
@@ -83,14 +70,9 @@ pub(super) fn change_layout(
     }
 
     let file_open = shell.read(cx).is_panel_open(FILE_PANEL_ID);
-    let env_open = shell.read(cx).is_panel_open(ENV_PANEL_ID);
     let file_shown = change.show_file_panel.unwrap_or(file_open);
-    let env_shown = change.show_environment_panel.unwrap_or(env_open);
     if file_shown != file_open {
         window.dispatch_action(Box::new(ToggleFilePanel), cx);
-    }
-    if env_shown != env_open {
-        window.dispatch_action(Box::new(ToggleEnvPanel), cx);
     }
 
     let response_state = response.map(|response| {
@@ -119,7 +101,6 @@ pub(super) fn change_layout(
     Ok(json!({
         "response_panel": response_panel,
         "file_panel": { "shown": file_shown, "dock": side_name(file_dock) },
-        "environment_panel": { "shown": env_shown, "dock": side_name(env_dock) },
         "agent_panel": { "dock": side_name(agent_dock) },
     })
     .to_string())

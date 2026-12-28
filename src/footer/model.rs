@@ -5,13 +5,11 @@ use crate::settings::{ResponseDock, SidebarDock};
 pub struct Footer {
     show_toggle: bool,
     file_panel_collapsed: bool,
-    env_panel_collapsed: bool,
     git_panel_open: bool,
     agent_panel_open: bool,
     threads_open: bool,
     response_collapsed: bool,
     file_panel_dock: SidebarDock,
-    env_panel_dock: SidebarDock,
     git_panel_dock: SidebarDock,
     agent_panel_dock: SidebarDock,
     response_dock: ResponseDock,
@@ -21,7 +19,6 @@ pub struct Footer {
 pub enum FooterEvent {
     ToggleResponse,
     ToggleFilePanel,
-    ToggleEnvPanel,
     ToggleGitPanel,
     ToggleAgentPanel,
     ToggleThreads,
@@ -34,13 +31,11 @@ impl Footer {
         Self {
             show_toggle: false,
             file_panel_collapsed: true,
-            env_panel_collapsed: true,
             git_panel_open: false,
             agent_panel_open: false,
             threads_open: false,
             response_collapsed: true,
             file_panel_dock: SidebarDock::Left,
-            env_panel_dock: SidebarDock::Right,
             git_panel_dock: SidebarDock::Left,
             agent_panel_dock: SidebarDock::Right,
             response_dock: ResponseDock::Bottom,
@@ -60,14 +55,6 @@ impl Footer {
             return;
         }
         self.file_panel_collapsed = collapsed;
-        cx.notify();
-    }
-
-    pub fn set_env_panel_collapsed(&mut self, collapsed: bool, cx: &mut Context<Self>) {
-        if self.env_panel_collapsed == collapsed {
-            return;
-        }
-        self.env_panel_collapsed = collapsed;
         cx.notify();
     }
 
@@ -105,14 +92,6 @@ impl Footer {
             return;
         }
         self.file_panel_dock = dock;
-        cx.notify();
-    }
-
-    pub fn set_env_panel_dock(&mut self, dock: SidebarDock, cx: &mut Context<Self>) {
-        if self.env_panel_dock == dock {
-            return;
-        }
-        self.env_panel_dock = dock;
         cx.notify();
     }
 
@@ -170,10 +149,6 @@ impl Footer {
         self.git_panel_dock
     }
 
-    pub fn env_panel_open(&self) -> bool {
-        !self.env_panel_collapsed
-    }
-
     pub fn response_open(&self) -> bool {
         !self.response_collapsed
     }
@@ -182,7 +157,4 @@ impl Footer {
         self.file_panel_dock
     }
 
-    pub fn env_panel_dock(&self) -> SidebarDock {
-        self.env_panel_dock
-    }
 }

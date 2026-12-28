@@ -3,7 +3,8 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 
 use super::app_menu::AppMenu;
-use crate::env::{EnvPanel, save_report};
+use super::env_picker::EnvMode;
+use crate::env::Environments;
 use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::toast::{ToastRoot, ToastVariant};
@@ -24,9 +25,10 @@ impl EventEmitter<TitleBarEvent> for TitleBarView {}
 pub struct TitleBarView {
     workspaces: Vec<(String, String)>,
     selected_workspace: Option<usize>,
-    env_panel: Entity<EnvPanel>,
+    pub(super) environments: Entity<Environments>,
     workspace_palette: Entity<CommandState>,
-    env_palette: Entity<CommandState>,
+    pub(super) env_palette: Entity<CommandState>,
+    pub(super) env_mode: EnvMode,
     workspace_palette_open: bool,
     env_palette_open: bool,
     app_menu: Entity<AppMenu>,
@@ -37,7 +39,7 @@ impl TitleBarView {
     pub fn new(
         workspace_palette: Entity<CommandState>,
         env_palette: Entity<CommandState>,
-        env_panel: Entity<EnvPanel>,
+        environments: Entity<Environments>,
         cx: &mut Context<Self>,
     ) -> Self {
         let updater = Updater::global(cx);
@@ -46,12 +48,14 @@ impl TitleBarView {
         cx.observe(&app_menu, |_, _, cx| cx.notify()).detach();
         cx.observe(&workspace_palette, |_, _, cx| cx.notify()).detach();
         cx.observe(&env_palette, |_, _, cx| cx.notify()).detach();
+        cx.observe(&environments, |_, _, cx| cx.notify()).detach();
         Self {
             workspaces: Vec::new(),
             selected_workspace: None,
-            env_panel,
+            environments,
             workspace_palette,
             env_palette,
+            env_mode: EnvMode::Pick,
             workspace_palette_open: false,
             env_palette_open: false,
             app_menu,
@@ -173,17 +177,6 @@ impl TitleBarView {
         }
     }
 
-    pub fn create_env_from_picker(&mut self, cx: &mut Context<Self>) {
-        let name = self.env_palette.read(cx).query(cx).trim().to_string();
-        let taken = self.env_panel.read(cx).env_names(cx).contains(&name);
-        if name.is_empty() || taken || fs::env::is_all(&name) {
-            return;
-        }
-        save_report::saved(fs::env::add(&name), cx);
-        self.env_panel.update(cx, |panel, cx| panel.refresh(cx));
-        cx.notify();
-    }
-
     pub fn workspace(&self) -> Option<(String, String)> {
         self.workspaces.get(self.selected_workspace?).cloned()
     }
@@ -220,20 +213,12 @@ impl TitleBarView {
         self.workspaces.clone()
     }
 
-    pub fn env_panel(&self) -> Entity<EnvPanel> {
-        self.env_panel.clone()
-    }
-
     pub fn workspace_palette(&self) -> Entity<CommandState> {
         self.workspace_palette.clone()
     }
 
     pub fn app_menu(&self) -> Entity<AppMenu> {
         self.app_menu.clone()
-    }
-
-    pub fn env_palette(&self) -> Entity<CommandState> {
-        self.env_palette.clone()
     }
 
     pub fn workspace_picker_open(&self) -> bool {

@@ -63,6 +63,7 @@ pub struct Variables {
     rows: Vec<Row>,
     draft: Option<Draft>,
     parents: Option<PathBuf>,
+    at_workspace: bool,
     pub scroll: UniformListScrollHandle,
 }
 
@@ -72,8 +73,20 @@ impl Variables {
             rows: Vec::new(),
             draft: None,
             parents: None,
+            at_workspace: false,
             scroll: UniformListScrollHandle::new(),
         }
+    }
+
+    pub fn at_the_workspace() -> Self {
+        Self {
+            at_workspace: true,
+            ..Self::new()
+        }
+    }
+
+    pub fn at_workspace(&self) -> bool {
+        self.at_workspace
     }
 
     pub fn set_parents(&mut self, start: Option<PathBuf>) {

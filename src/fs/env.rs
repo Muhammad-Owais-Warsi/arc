@@ -116,6 +116,27 @@ pub fn set_variables(name: &str, variables: Vec<KeyValue>) -> io::Result<Option<
     update(|document| document.find_or_add(name).variables = variables)
 }
 
+pub fn set_workspace_variables(variables: &[Variable]) -> io::Result<Option<PathBuf>> {
+    update(|document| {
+        document.variables = rows_tagged(variables, "");
+        for env in document.environments.iter_mut() {
+            env.variables = rows_tagged(variables, &env.name);
+        }
+    })
+}
+
+fn rows_tagged(variables: &[Variable], environment: &str) -> Vec<KeyValue> {
+    variables
+        .iter()
+        .filter(|variable| variable.environment == environment)
+        .map(|variable| KeyValue {
+            key: variable.key.clone(),
+            value: variable.value.clone(),
+            active: variable.active,
+        })
+        .collect()
+}
+
 pub fn is_all(name: &str) -> bool {
     name.trim().eq_ignore_ascii_case(ALL_ENVIRONMENTS)
 }
@@ -194,11 +215,7 @@ pub fn delete(name: &str) -> io::Result<Option<PathBuf>> {
     update(|document| {
         document.environments.retain(|env| env.name != name);
         if document.active_environment == name {
-            document.active_environment = document
-                .environments
-                .first()
-                .map(|env| env.name.clone())
-                .unwrap_or_default();
+            document.active_environment.clear();
         }
     })
 }

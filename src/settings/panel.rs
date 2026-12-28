@@ -293,7 +293,6 @@ impl SettingsPanel {
 
     fn panels_settings(&self) -> SettingPage {
         let project_client = self.client.clone();
-        let env_client = self.client.clone();
         let agent_client = self.client.clone();
         let response_client = self.client.clone();
         SettingPage::new("Panels")
@@ -335,44 +334,6 @@ impl SettingsPanel {
                             },
                         )
                         .default_value("left"),
-                    )
-                    .description("Left or right side of the window."),
-                ),
-                SettingGroup::new().title("Environment Panel").item(
-                    SettingItem::new(
-                        "Dock Position",
-                        SettingField::<SharedString>::dropdown(
-                            vec![
-                                ("left".into(), "Dock Left".into()),
-                                ("right".into(), "Dock Right".into()),
-                            ],
-                            |cx: &App| {
-                                let dock = AppSettings::global(cx).panel.env_panel.sidebar_dock;
-                                SharedString::from(if dock == SidebarDock::Right {
-                                    "right"
-                                } else {
-                                    "left"
-                                })
-                            },
-                            move |val: SharedString, cx: &mut App| {
-                                let dock = if val == "right" {
-                                    SidebarDock::Right
-                                } else {
-                                    SidebarDock::Left
-                                };
-                                match env_client.clone().and_then(|c| c.upgrade()) {
-                                    Some(client) => client.update(cx, |c, cx| {
-                                        c.set_env_dock(dock, cx);
-                                    }),
-                                    None => {
-                                        AppSettings::global_mut(cx).panel.env_panel.sidebar_dock =
-                                            dock;
-                                        AppSettings::save(cx);
-                                    }
-                                }
-                            },
-                        )
-                        .default_value("right"),
                     )
                     .description("Left or right side of the window."),
                 ),

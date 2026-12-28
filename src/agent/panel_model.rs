@@ -35,7 +35,7 @@ use super::account::Account;
 use super::titles::Titles;
 use super::hidden::HiddenThreads;
 use super::wire::{ChoiceKind, Permission, Update};
-use crate::env::EnvPanel;
+use crate::env::Environments;
 use crate::file_panel::FilePanel;
 use crate::fs;
 use crate::http::HttpClient;
@@ -89,7 +89,7 @@ pub struct AgentPanel {
     pub(super) keeps_threads: bool,
     pub(super) tab_manager: Entity<TabManager>,
     pub(super) file_panel: Entity<FilePanel>,
-    env_panel: Entity<EnvPanel>,
+    environments: Entity<Environments>,
     pub(super) composer: Entity<TextareaState>,
     entry_list: EntryList,
     pub(super) link: Link,
@@ -150,7 +150,7 @@ impl AgentPanel {
     pub fn new(
         tab_manager: Entity<TabManager>,
         file_panel: Entity<FilePanel>,
-        env_panel: Entity<EnvPanel>,
+        environments: Entity<Environments>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -194,7 +194,7 @@ impl AgentPanel {
             keeps_threads: false,
             tab_manager,
             file_panel,
-            env_panel,
+            environments,
             composer,
             entry_list: following(EntryList::new(1, ListAlignment::Top, DRAWN_BEYOND_VIEW)),
             link: Link::Idle,
@@ -253,8 +253,8 @@ impl AgentPanel {
         &self.file_panel
     }
 
-    pub fn env_panel(&self) -> &Entity<EnvPanel> {
-        &self.env_panel
+    pub fn environments(&self) -> &Entity<Environments> {
+        &self.environments
     }
 
     pub fn composer(&self) -> &Entity<TextareaState> {

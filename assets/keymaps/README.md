@@ -31,7 +31,7 @@ A top-level array of sections:
   (`"cmd-k cmd-s"`, `"ctrl-shift-tab"`).
 - Contexts form a stack from the focused element up; deeper wins
   (`RequestPlayground` beats global). Available: `RequestPlayground`,
-  `FilePanel`, `EnvPanel`, `EnvPlayground`, `ResponsePanel`.
+  `FilePanel`, `ResponsePanel`.
 - Later files win over earlier ones: defaults, then your `keymap.json`.
 - A broken section never breaks the rest — it is skipped with an error
   on stderr.

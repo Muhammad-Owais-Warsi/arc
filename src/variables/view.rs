@@ -58,7 +58,7 @@ impl Variables {
                     .min_w_0()
                     .w(MENU_WIDTH)
                     .px_0()
-                    .child(self.row_menu(i, &row, cx)),
+                    .when(!self.at_workspace(), |cell| cell.child(self.row_menu(i, &row, cx))),
             )
             .child(remove_cell(
                 Button::new(format!("del-variable-{i}"))

@@ -158,7 +158,7 @@ async fn run(
             let targets = on_panel(panel, cx, |panel, _, _| {
                 Ok(crate::import::flow::Targets {
                     files: panel.file_panel().clone(),
-                    environments: panel.env_panel().clone(),
+                    environments: panel.environments().clone(),
                 })
             })?;
             targets.import_for_agent(&import.path, cx).await
@@ -921,7 +921,7 @@ impl AgentPanel {
         if !save_report::saved(fs::env::save_active(name), cx) {
             return Err("The environment could not be switched".into());
         }
-        self.env_panel()
+        self.environments()
             .clone()
             .update(cx, |panel, cx| panel.refresh(cx));
         window.refresh();
