@@ -30,17 +30,15 @@ impl ResponsePanel {
             300..=399 => ColorName::Yellow,
             _ => ColorName::Red,
         };
+        let label = match data.status_code {
+            0 => data.status_text.clone(),
+            code => format!("{code} {}", data.status_text).trim_end().to_string(),
+        };
 
-        h_flex().gap_2().items_center().child(
-            Tag::color(color)
-                .child(format!(
-                    "{} {}",
-                    data.status_code.to_string(),
-                    data.status_text.to_string()
-                ))
-                .outline()
-                .xsmall(),
-        )
+        h_flex()
+            .gap_2()
+            .items_center()
+            .child(Tag::color(color).child(label).outline().xsmall())
     }
 
     fn render_size(data: &Response, cx: &App) -> impl IntoElement {
@@ -104,10 +102,8 @@ impl ResponsePanel {
     }
 
     fn render_duration(data: &Response, cx: &App) -> impl IntoElement {
-        let ms = data.duration.as_secs_f64() * 1000.0;
-
         Button::new("time-duration")
-            .label(format!("{:.2} ms", ms))
+            .label(crate::http::failure::elapsed(data.duration))
             .ghost_on_panel(cx)
             .xsmall()
     }
@@ -562,7 +558,7 @@ impl Render for ResponsePanel {
                                 .items_center()
                                 .child(Self::render_status_tag(data))
                                 .child(Self::render_duration(data, cx))
-                                .child(Self::render_size(data, cx))
+                                .when(data.status_code != 0, |bar| bar.child(Self::render_size(data, cx)))
                                 .into_any_element()
                         },
                     ))),

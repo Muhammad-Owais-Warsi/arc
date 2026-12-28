@@ -4,7 +4,9 @@
   ],
   "better": [
     "Arc waits a minute after it starts before checking for updates, so the check never slows startup",
-    "A tab an agent is working on shows that agent's icon instead of a star"
+    "A tab an agent is working on shows that agent's icon instead of a star",
+    "A request that fails says why, such as Timed out or Couldn't connect, with how long it took, instead of 0 Error and 0 B",
+    "Response times read naturally, such as 142 ms or 1.50 s"
   ],
   "fixed": []
 }

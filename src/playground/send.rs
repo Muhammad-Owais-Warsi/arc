@@ -1,5 +1,6 @@
 use gpui_kit::*;
 
+use crate::http::failure::Failure;
 use crate::http::{
     HttpClient, HttpRequest, RequestStats, Response, ResponseBody, ResponseHeaders, StreamNews,
 };
@@ -16,6 +17,8 @@ impl RequestPlayground {
         cx.emit(RequestPlaygroundEvent::ResponsePanelOpened);
 
         let limit = self.take_stream_limit();
+        let timeout = request.settings.timeout();
+        let started = std::time::Instant::now();
         let pending = HttpClient::for_request(&request).send(&request, limit);
         self.set_pending(Sending {
             abort: pending.cancel_handle(),
@@ -50,12 +53,14 @@ impl RequestPlayground {
 
         let rp = response_panel;
         cx.spawn(async move |this, cx| {
-            let result = answer
-                .await
-                .map_err(|_| anyhow::anyhow!("Request cancelled"))
-                .and_then(|result| result);
+            let result = answer.await;
+            let took = started.elapsed();
             let _ = this.update_in(cx, |page, window, cx| {
-                let response = result.unwrap_or_else(failed);
+                let response = match result {
+                    Ok(Ok(response)) => response,
+                    Ok(Err(err)) => failed(Failure::of(&err), Some(&err), timeout, took),
+                    Err(_) => failed(Failure::Cancelled, None, timeout, took),
+                };
                 rp.update(cx, |panel, cx| panel.set_response(response, window, cx));
                 page.clear_pending();
                 page.settle();
@@ -66,16 +71,16 @@ impl RequestPlayground {
     }
 }
 
-fn failed(err: anyhow::Error) -> Response {
+fn failed(failure: Failure, err: Option<&anyhow::Error>, timeout: Option<std::time::Duration>, took: std::time::Duration) -> Response {
     Response {
         status_code: 0,
-        status_text: "Error".to_string(),
+        status_text: failure.label().to_string(),
         headers: ResponseHeaders {
             headers: vec![],
             response_size: 0,
         },
         body: ResponseBody {
-            body: format!("Error: {err}"),
+            body: failure.message(err, timeout),
             response_size: 0,
             content_type: "text/plain".to_string(),
             raw: None,
@@ -87,7 +92,7 @@ fn failed(err: anyhow::Error) -> Response {
             size: 0,
         },
         response_size: 0,
-        duration: std::time::Duration::ZERO,
+        duration: took,
     }
 }
 
