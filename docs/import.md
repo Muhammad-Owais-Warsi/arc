@@ -1,11 +1,11 @@
 # Importing
 
-Arc imports Postman and Bruno collections with their environments, and OpenAPI files.
+Arc imports Postman collections and environments, and OpenAPI files.
 
 ## How to Import
 
-- Open the Arc menu and select **Import From**, then **Postman**, **Bruno** or **OpenAPI**.
-- Or drop the files onto the file panel. A Bruno collection folder can be dropped as it is.
+- Open the Arc menu and select **Import From**, then **Postman** or **OpenAPI**.
+- Or drop the files onto the file panel.
 - Or ask your agent to import them.
 
 You can pick several files at once. Open a workspace first.
@@ -13,7 +13,7 @@ You can pick several files at once. Open a workspace first.
 ## What You Get
 
 - Each collection becomes a new folder named after it. If the name is taken, Arc adds `(2)`, so nothing is overwritten.
-- Collection variables become a new environment named after the collection, and each Bruno environment becomes an environment too. Pick one in the environment menu before sending.
+- Collection variables become a new environment named after the collection. Pick it in the environment menu before sending.
 - When it's done, Arc lists what it imported and anything it left out.
 
 ## Supported Apps
@@ -21,6 +21,5 @@ You can pick several files at once. Open a workspace first.
 | App | Status |
 |---|---|
 | Postman | Supported. See [Postman](https://muhammad-owais-warsi.github.io/arc/docs/postman.md). |
-| Bruno | Supported. See [Bruno](https://muhammad-owais-warsi.github.io/arc/docs/bruno.md). |
 | OpenAPI and Swagger | Supported. See [OpenAPI](https://muhammad-owais-warsi.github.io/arc/docs/openapi.md). |
-| Insomnia, Hoppscotch, Thunder Client | [Planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/87) |
+| Bruno, Insomnia, Hoppscotch, Thunder Client | [Planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/87) |
