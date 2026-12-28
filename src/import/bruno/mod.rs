@@ -150,7 +150,8 @@ fn folder_collection(root: &Path, style: Style) -> Imported {
             (name, top)
         }
     };
-    let children = walk(root, style, &top.headers, &name, &mut notes, true);
+    let mut children = walk(root, style, &top.headers, &name, &mut notes, true);
+    anchor_files(&mut children, root);
     let environments = folder_environments(&root.join(ENVIRONMENTS), style, &mut notes);
     Imported::Collection(collection(name, top, environments, children, notes))
 }
@@ -170,7 +171,7 @@ fn walk(folder: &Path, style: Style, headers: &[KeyValue], at: &str, notes: &mut
             continue;
         }
         if path.is_dir() {
-            if top && name == ENVIRONMENTS {
+            if (top && name == ENVIRONMENTS) || is_link(&path) {
                 continue;
             }
             let level = folder_level(&path, style, &format!("{at} / {name}"), notes);
@@ -184,12 +185,33 @@ fn walk(folder: &Path, style: Style, headers: &[KeyValue], at: &str, notes: &mut
             });
             continue;
         }
-        if let Some(mut request) = request_file(&path, style, at, notes) {
-            inherit_headers(headers, &mut request.headers);
+        if let Some(request) = request_file(&path, style, at, headers, notes) {
             nodes.push(Node::Request(request));
         }
     }
     nodes
+}
+
+fn anchor_files(nodes: &mut [Node], root: &Path) {
+    for node in nodes {
+        match node {
+            Node::Folder { children, .. } => anchor_files(children, root),
+            Node::Request(request) => {
+                let files = request.body.form.iter_mut().filter(|field| field.file);
+                for field in files.filter(|field| is_relative_path(&field.value)) {
+                    field.value = root.join(&field.value).to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+}
+
+fn is_relative_path(value: &str) -> bool {
+    !value.is_empty() && !value.starts_with("{{") && !Path::new(value).has_root()
+}
+
+fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 fn folder_level(folder: &Path, style: Style, at: &str, notes: &mut Vec<Note>) -> Level {
@@ -212,7 +234,13 @@ fn inherited(headers: &[KeyValue], level: &Level, at: &str, notes: &mut Vec<Note
     own
 }
 
-fn request_file(path: &Path, style: Style, at: &str, notes: &mut Vec<Note>) -> Option<RequestFileContent> {
+fn request_file(
+    path: &Path,
+    style: Style,
+    at: &str,
+    headers: &[KeyValue],
+    notes: &mut Vec<Note>,
+) -> Option<RequestFileContent> {
     let file_name = folder_name(path).to_lowercase();
     let extension = path.extension().map(|ext| ext.to_string_lossy().to_lowercase());
     let unreadable = |notes: &mut Vec<Note>| {
@@ -222,13 +250,13 @@ fn request_file(path: &Path, style: Style, at: &str, notes: &mut Vec<Note>) -> O
     match (style, extension.as_deref()) {
         (Style::Bru, Some("bru")) if file_name != "folder.bru" && file_name != "collection.bru" => {
             match std::fs::read_to_string(path) {
-                Ok(text) => bru::request(&text, &stem(path), at, notes),
+                Ok(text) => bru::request(&text, &stem(path), at, headers, notes),
                 Err(_) => unreadable(notes),
             }
         }
         (Style::Yaml, Some("yml" | "yaml")) if file_name != "folder.yml" && file_name != YAML_CONFIG => {
             match yaml(path) {
-                Ok(value) => open::request(&value, &stem(path), at, notes),
+                Ok(value) => open::request(&value, &stem(path), at, headers, notes),
                 Err(_) => unreadable(notes),
             }
         }
@@ -288,8 +316,7 @@ fn bundled_items(items: Option<&Value>, headers: &[KeyValue], at: &str, notes: &
                 auth: level.auth.unwrap_or(Credentials::Inherit),
                 name,
             });
-        } else if let Some(mut request) = open::request(item, "Untitled", at, notes) {
-            inherit_headers(headers, &mut request.headers);
+        } else if let Some(request) = open::request(item, "Untitled", at, headers, notes) {
             nodes.push(Node::Request(request));
         }
     }
@@ -326,8 +353,7 @@ fn exported_items(items: Option<&Value>, headers: &[KeyValue], at: &str, notes: 
                 auth: level.auth.unwrap_or(Credentials::Inherit),
                 name,
             });
-        } else if let Some(mut request) = export::request(item, at, notes) {
-            inherit_headers(headers, &mut request.headers);
+        } else if let Some(request) = export::request(item, at, headers, notes) {
             nodes.push(Node::Request(request));
         }
     }

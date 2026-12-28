@@ -1,6 +1,8 @@
 use serde_json::Value;
 
-use super::request::{Field, Level, Param, Payload, address, body, credentials, note, settings};
+use super::request::{
+    Field, Level, Param, Payload, address, body, content_type, credentials, note, request_headers, settings,
+};
 use crate::fs::request::{KeyValue, RequestFileContent};
 use crate::import::postman::{Environment, Note, Skipped, plural};
 
@@ -18,7 +20,13 @@ pub fn name(item: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-pub fn request(item: &Value, fallback: &str, parent: &str, notes: &mut Vec<Note>) -> Option<RequestFileContent> {
+pub fn request(
+    item: &Value,
+    fallback: &str,
+    parent: &str,
+    inherited: &[KeyValue],
+    notes: &mut Vec<Note>,
+) -> Option<RequestFileContent> {
     let name = name(item).unwrap_or_else(|| fallback.to_string());
     let at = format!("{parent} / {name}");
     let kind = kind(item);
@@ -39,11 +47,12 @@ pub fn request(item: &Value, fallback: &str, parent: &str, notes: &mut Vec<Note>
     let auth = auth(section.get("auth"), &at, notes).unwrap_or(crate::auth::Credentials::None);
     let payload = match kind {
         "graphql" => Payload::GraphQl {
-            query: text(section.pointer("/body/query")),
-            variables: text(section.pointer("/body/variables")),
+            query: raw_text(section.pointer("/body/query")),
+            variables: raw_text(section.pointer("/body/variables")),
         },
         _ => payload(section.get("body")),
     };
+    let headers = request_headers(key_values(section.get("headers")), inherited, content_type(&payload));
     let body = body(payload, &at, notes);
     note_runtime(item.get("runtime"), &at, notes);
     let examples = item.get("examples").and_then(Value::as_array).map_or(0, Vec::len);
@@ -60,7 +69,7 @@ pub fn request(item: &Value, fallback: &str, parent: &str, notes: &mut Vec<Note>
         url,
         method: method.to_uppercase(),
         params: query,
-        headers: key_values(section.get("headers")),
+        headers,
         auth,
         body,
         settings: settings(item.get("settings")),
@@ -125,7 +134,7 @@ fn payload(body: Option<&Value>) -> Payload {
     let kind = text(body.get("type"));
     match kind.as_str() {
         "json" | "text" | "xml" | "sparql" => Payload::Raw {
-            text: text(body.get("data")),
+            text: raw_text(body.get("data")),
             kind,
         },
         "form-urlencoded" => Payload::Form(fields(body.get("data"))),
@@ -187,7 +196,6 @@ fn variable_value(value: Option<&Value>) -> String {
     }
 }
 
-
 fn note_runtime(runtime: Option<&Value>, at: &str, notes: &mut Vec<Note>) {
     let Some(runtime) = runtime else {
         return;
@@ -217,6 +225,15 @@ fn script_name(script: &Value) -> &'static str {
 
 fn flag(entry: &Value, name: &str) -> bool {
     entry.get(name).and_then(Value::as_bool).unwrap_or(false)
+}
+
+fn raw_text(value: Option<&Value>) -> String {
+    match value {
+        Some(structured @ (Value::Object(_) | Value::Array(_))) => {
+            serde_json::to_string_pretty(structured).unwrap_or_default()
+        }
+        other => text(other),
+    }
 }
 
 pub fn text(value: Option<&Value>) -> String {

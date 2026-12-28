@@ -1,7 +1,9 @@
 use serde_json::Value;
 
 use super::open::text;
-use super::request::{Field, Level, Param, Payload, address, body, credentials, note, settings};
+use super::request::{
+    Field, Level, Param, Payload, address, body, content_type, credentials, note, request_headers, settings,
+};
 use crate::auth::Credentials;
 use crate::fs::request::{KeyValue, RequestFileContent};
 use crate::import::postman::{Environment, Note, Skipped, plural};
@@ -26,7 +28,7 @@ pub fn kind(item: &Value) -> &str {
     }
 }
 
-pub fn request(item: &Value, parent: &str, notes: &mut Vec<Note>) -> Option<RequestFileContent> {
+pub fn request(item: &Value, parent: &str, inherited: &[KeyValue], notes: &mut Vec<Note>) -> Option<RequestFileContent> {
     let name = text(item.get("name"));
     let name = if name.is_empty() { "Untitled".to_string() } else { name };
     let at = format!("{parent} / {name}");
@@ -45,7 +47,9 @@ pub fn request(item: &Value, parent: &str, notes: &mut Vec<Note>) -> Option<Requ
     let request = item.get("request").cloned().unwrap_or(Value::Null);
     let (url, query) = address(&text(request.get("url")), &params(request.get("params")));
     let auth = auth(request.get("auth"), &at, notes).unwrap_or(Credentials::None);
-    let body = body(payload(request.get("body")), &at, notes);
+    let payload = payload(request.get("body"));
+    let headers = request_headers(key_values(request.get("headers")), inherited, content_type(&payload));
+    let body = body(payload, &at, notes);
     note_extras(&request, &at, notes);
     let examples = item.get("examples").and_then(Value::as_array).map_or(0, Vec::len);
     if examples > 0 {
@@ -58,7 +62,7 @@ pub fn request(item: &Value, parent: &str, notes: &mut Vec<Note>) -> Option<Requ
         url,
         method: if method.is_empty() { "GET".into() } else { method.to_uppercase() },
         params: query,
-        headers: key_values(request.get("headers")),
+        headers,
         auth,
         body,
         settings: settings(item.get("settings")),
@@ -177,7 +181,6 @@ fn key_values(list: Option<&Value>) -> Vec<KeyValue> {
         })
         .collect()
 }
-
 
 fn note_extras(request: &Value, at: &str, notes: &mut Vec<Note>) {
     for (key, what) in [("req", "a pre-request script"), ("res", "a post-response script")] {

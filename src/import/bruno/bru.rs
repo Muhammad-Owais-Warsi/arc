@@ -1,5 +1,8 @@
 use super::lang::{Bru, Pair};
-use super::request::{Field, Level, Param, Payload, address, body, credentials, file_value, note, without_content_type};
+use super::request::{
+    Field, Level, Param, Payload, address, body, content_type, credentials, file_value, note, request_headers,
+    without_content_type,
+};
 use crate::fs::request::{KeyValue, RequestFileContent, RequestSettings};
 use crate::import::postman::{Environment, Note, Skipped};
 
@@ -10,7 +13,13 @@ const SCRIPTS: [(&str, &str); 3] = [
     ("tests", "a test script"),
 ];
 
-pub fn request(text: &str, fallback: &str, parent: &str, notes: &mut Vec<Note>) -> Option<RequestFileContent> {
+pub fn request(
+    text: &str,
+    fallback: &str,
+    parent: &str,
+    inherited: &[KeyValue],
+    notes: &mut Vec<Note>,
+) -> Option<RequestFileContent> {
     let bru = Bru::parse(text);
     let name = bru.value("meta", "name").filter(|name| !name.is_empty()).unwrap_or(fallback).to_string();
     let at = format!("{parent} / {name}");
@@ -37,6 +46,7 @@ pub fn request(text: &str, fallback: &str, parent: &str, notes: &mut Vec<Note>) 
     let auth_block = format!("auth:{auth_mode}");
     let auth = credentials(auth_mode, |field| bru.value(&auth_block, field).unwrap_or_default().to_string(), &at, notes);
     let payload = payload(&bru, bru.value(block, "body").unwrap_or("none"));
+    let headers = request_headers(key_values(bru.pairs("headers")), inherited, content_type(&payload));
     let body = body(payload, &at, notes);
     note_extras(&bru, &at, notes);
     let examples = bru.count("example");
@@ -49,7 +59,7 @@ pub fn request(text: &str, fallback: &str, parent: &str, notes: &mut Vec<Note>) 
         url,
         method,
         params: query,
-        headers: key_values(bru.pairs("headers")),
+        headers,
         auth,
         body,
         settings: settings(&bru),
@@ -162,6 +172,9 @@ fn settings(bru: &Bru) -> RequestSettings {
     }
     if let Some(limit) = bru.value("settings", "maxRedirects").and_then(|limit| limit.parse::<u32>().ok()) {
         settings.max_redirects = limit;
+    }
+    if let Some(timeout) = bru.value("settings", "timeout").and_then(|timeout| timeout.parse::<u64>().ok()) {
+        settings.timeout_ms = timeout;
     }
     settings
 }

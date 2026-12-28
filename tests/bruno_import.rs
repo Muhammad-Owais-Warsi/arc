@@ -208,6 +208,7 @@ body:graphql:vars {
 settings {
   followRedirects: false
   maxRedirects: 3
+  timeout: 2500
 }
 "#;
 
@@ -326,6 +327,7 @@ fn bru_bodies_and_settings_carry_over() {
     assert_eq!(search.auth, Credentials::None);
     assert!(!search.settings.follow_redirects);
     assert_eq!(search.settings.max_redirects, 3);
+    assert_eq!(search.settings.timeout_ms, 2500);
 }
 
 #[test]
@@ -476,7 +478,14 @@ fn json_export_is_read() {
     let create = request(people, "Create user");
     assert_eq!(create.url, "{{baseUrl}}/users/7");
     assert_eq!(create.method, "POST");
-    assert_eq!(create.headers, vec![pair("X-Client", "arc", true), pair("Accept", "application/json", false)]);
+    assert_eq!(
+        create.headers,
+        vec![
+            pair("X-Client", "arc", true),
+            pair("Accept", "application/json", false),
+            pair("Content-Type", "application/json", true),
+        ]
+    );
     assert_eq!(create.body.body, "{\"name\": \"Ada\"}");
     assert_eq!(request(&shop.children, "Graph").body.body_type, "GraphQL");
     assert_eq!(
@@ -500,4 +509,102 @@ fn environment_export_is_read() {
         }
         Imported::Collection(_) => panic!("expected an environment"),
     }
+}
+
+#[test]
+fn raw_bodies_get_the_content_type_bruno_sends() {
+    let root = temp("content-type");
+    put(&root, "bruno.json", r#"{ "version": "1", "name": "Types", "type": "collection" }"#);
+    put(&root, "collection.bru", "headers {\n  X-Team: core\n}\n");
+    let raw = |name: &str, mode: &str, headers: &str| {
+        format!("meta {{\n  name: {name}\n}}\n\npost {{\n  url: https://api.test\n  body: {mode}\n  auth: none\n}}\n{headers}\nbody:{mode} {{\n  hello\n}}\n")
+    };
+    put(&root, "json.bru", &raw("Json", "json", ""));
+    put(&root, "text.bru", &raw("Text", "text", ""));
+    put(&root, "xml.bru", &raw("Xml", "xml", ""));
+    put(&root, "sparql.bru", &raw("Sparql", "sparql", ""));
+    put(&root, "own.bru", &raw("Own", "json", "\nheaders {\n  content-type: application/vnd.api+json\n}\n"));
+    put(&root, "off.bru", &raw("Off", "xml", "\nheaders {\n  ~Content-Type: text/xml\n}\n"));
+    put(&root, "none.bru", "meta {\n  name: None\n}\n\nget {\n  url: https://api.test\n  body: none\n  auth: none\n}\n");
+    let types = collection(&root);
+    let content_type = |name: &str| {
+        request(&types.children, name)
+            .headers
+            .iter()
+            .filter(|header| header.active && header.key.eq_ignore_ascii_case("content-type"))
+            .map(|header| header.value.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(content_type("Json"), vec!["application/json"]);
+    assert_eq!(content_type("Text"), vec!["text/plain"]);
+    assert_eq!(content_type("Xml"), vec!["application/xml"]);
+    assert_eq!(content_type("Sparql"), vec!["application/sparql-query"]);
+    assert_eq!(content_type("Own"), vec!["application/vnd.api+json"]);
+    assert_eq!(content_type("Off"), vec!["application/xml"]);
+    assert!(content_type("None").is_empty());
+    assert_eq!(request(&types.children, "Json").headers[0], pair("X-Team", "core", true));
+}
+
+#[test]
+fn collection_content_type_wins_over_the_default() {
+    let root = temp("collection-content-type");
+    put(&root, "bruno.json", r#"{ "version": "1", "name": "Api", "type": "collection" }"#);
+    put(&root, "collection.bru", "headers {\n  Content-Type: application/json; charset=utf-8\n}\n");
+    put(&root, "send.bru", "meta {\n  name: Send\n}\n\npost {\n  url: https://api.test\n  body: json\n  auth: none\n}\n\nbody:json {\n  {}\n}\n");
+    let api = collection(&root);
+    assert_eq!(
+        request(&api.children, "Send").headers,
+        vec![pair("Content-Type", "application/json; charset=utf-8", true)]
+    );
+}
+
+#[test]
+fn a_disabled_request_header_does_not_hide_the_collection_one() {
+    let root = temp("disabled-header");
+    put(&root, "bruno.json", r#"{ "version": "1", "name": "Api", "type": "collection" }"#);
+    put(&root, "collection.bru", "headers {\n  X-Tenant: shop\n}\n");
+    put(&root, "get.bru", "meta {\n  name: Get\n}\n\nget {\n  url: https://api.test\n  body: none\n  auth: none\n}\n\nheaders {\n  ~X-Tenant: other\n}\n");
+    let api = collection(&root);
+    assert_eq!(
+        request(&api.children, "Get").headers,
+        vec![pair("X-Tenant", "shop", true), pair("X-Tenant", "other", false)]
+    );
+}
+
+#[test]
+fn yaml_bodies_written_as_mappings_keep_their_content() {
+    let root = temp("yaml-mapping");
+    put(&root, "opencollection.yml", "opencollection: 1.0.0\ninfo:\n  name: Api\n");
+    put(
+        &root,
+        "create.yml",
+        "info:\n  name: Create\n  type: http\nhttp:\n  method: post\n  url: https://api.test\n  body:\n    type: json\n    data:\n      name: Ada\n",
+    );
+    put(
+        &root,
+        "graph.yml",
+        "info:\n  name: Graph\n  type: graphql\ngraphql:\n  url: https://api.test/gql\n  body:\n    query: \"query ($id: ID) { user(id: $id) { name } }\"\n    variables:\n      id: 7\n",
+    );
+    let api = collection(&root);
+    let create = request(&api.children, "Create");
+    let parsed: serde_json::Value = serde_json::from_str(&create.body.body).unwrap();
+    assert_eq!(parsed, serde_json::json!({ "name": "Ada" }));
+    let graph: serde_json::Value = serde_json::from_str(&request(&api.children, "Graph").body.body).unwrap();
+    assert_eq!(graph["variables"], serde_json::json!({ "id": 7 }));
+}
+
+#[test]
+fn multipart_file_paths_point_into_the_collection() {
+    let root = temp("file-paths");
+    put(&root, "bruno.json", r#"{ "version": "1", "name": "Files", "type": "collection" }"#);
+    put(
+        &root,
+        "upload.bru",
+        "meta {\n  name: Upload\n}\n\npost {\n  url: https://api.test\n  body: multipartForm\n  auth: none\n}\n\nbody:multipart-form {\n  photo: @file(files/cat.png)\n  ready: @file({{photo}})\n  note: hi\n}\n",
+    );
+    let files = collection(&root);
+    let form = &request(&files.children, "Upload").body.form;
+    assert_eq!(PathBuf::from(&form[0].value), root.join("files/cat.png"));
+    assert_eq!(form[1].value, "{{photo}}");
+    assert_eq!(form[2].value, "hi");
 }

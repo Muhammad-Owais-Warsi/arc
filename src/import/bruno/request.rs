@@ -4,6 +4,8 @@ use serde_json::Value;
 use crate::fs::request::{Body, FormField, KeyValue, RequestSettings};
 use crate::import::postman::{Note, Skipped, split_query};
 
+const CONTENT_TYPE: &str = "Content-Type";
+
 #[derive(Default)]
 pub struct Level {
     pub name: Option<String>,
@@ -197,13 +199,51 @@ pub fn settings(settings: Option<&Value>) -> RequestSettings {
     if let Some(limit) = settings.get("maxRedirects").and_then(Value::as_u64) {
         parsed.max_redirects = limit.min(u64::from(u32::MAX)) as u32;
     }
+    if let Some(timeout) = settings.get("timeout").and_then(Value::as_u64) {
+        parsed.timeout_ms = timeout;
+    }
     parsed
 }
 
 pub fn inherit_headers(inherited: &[KeyValue], headers: &mut Vec<KeyValue>) {
-    let own = |key: &str| headers.iter().any(|header| header.key.eq_ignore_ascii_case(key));
-    let missing: Vec<KeyValue> = inherited.iter().filter(|header| !own(&header.key)).cloned().collect();
+    let missing: Vec<KeyValue> = inherited
+        .iter()
+        .filter(|header| !has_active(headers, &header.key))
+        .cloned()
+        .collect();
     headers.splice(0..0, missing);
+}
+
+pub fn content_type(payload: &Payload) -> Option<&'static str> {
+    match payload {
+        Payload::Raw { kind, .. } => match kind.as_str() {
+            "json" => Some("application/json"),
+            "text" => Some("text/plain"),
+            "xml" => Some("application/xml"),
+            "sparql" => Some("application/sparql-query"),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub fn request_headers(own: Vec<KeyValue>, inherited: &[KeyValue], content_type: Option<&str>) -> Vec<KeyValue> {
+    let mut headers = own;
+    inherit_headers(inherited, &mut headers);
+    if let Some(value) = content_type.filter(|_| !has_active(&headers, CONTENT_TYPE)) {
+        headers.push(KeyValue {
+            key: CONTENT_TYPE.into(),
+            value: value.into(),
+            active: true,
+        });
+    }
+    headers
+}
+
+fn has_active(headers: &[KeyValue], key: &str) -> bool {
+    headers
+        .iter()
+        .any(|header| header.active && header.key.eq_ignore_ascii_case(key))
 }
 
 pub fn note(notes: &mut Vec<Note>, at: &str, what: &str, kind: Skipped) {
