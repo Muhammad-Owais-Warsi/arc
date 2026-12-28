@@ -74,6 +74,43 @@ fn run(line: &str, window: &mut Window, cx: &mut App) -> String {
             pointer(window, cx, at(0), at(1), 2);
             "ok".to_string()
         }
+        "hold" => {
+            let from = point(px(at(0)), px(at(1)));
+            window.dispatch_event(
+                PlatformInput::MouseDown(MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: from,
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            "ok".to_string()
+        }
+        "drag" => {
+            window.dispatch_event(
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position: point(px(at(0)), px(at(1))),
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers: Modifiers::default(),
+                }),
+                cx,
+            );
+            "ok".to_string()
+        }
+        "release" => {
+            window.dispatch_event(
+                PlatformInput::MouseUp(MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: point(px(at(0)), px(at(1))),
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                }),
+                cx,
+            );
+            "ok".to_string()
+        }
         "rclick" => {
             press(window, cx, point(px(at(0)), px(at(1))), MouseButton::Right, 1);
             "ok".to_string()

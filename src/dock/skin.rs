@@ -280,23 +280,23 @@ struct TabDragPreview {
 impl Render for TabDragPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let TabChrome { prefix, label, .. } = self.registry.chrome(&self.panel, window, cx);
-        let mut tab = Tab::new()
-            .min_h(metrics::tab::height())
-            .px_1()
-            .label(label)
-            .selected(true);
-        if let Some(prefix) = prefix {
-            tab = tab.prefix(div().mr_1().child(prefix));
-        }
+        let theme = cx.theme();
         h_flex()
+            .flex_none()
+            .whitespace_nowrap()
             .h(metrics::tab::height())
+            .px_2()
+            .gap_1()
             .items_center()
-            .bg(cx.theme().tab_active)
+            .bg(theme.tab_active)
             .border_1()
-            .border_color(cx.theme().border)
+            .border_color(theme.border)
             .rounded(px(metrics::radius::SM))
             .shadow_md()
-            .child(tab)
+            .text_sm()
+            .text_color(theme.tab_active_foreground)
+            .children(prefix)
+            .child(label)
     }
 }
 
