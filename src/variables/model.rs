@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui_kit::component::combobox::{ComboboxEvent, ComboboxState};
@@ -63,6 +64,7 @@ pub struct Variables {
     rows: Vec<Row>,
     draft: Option<Draft>,
     parents: Option<PathBuf>,
+    above: Option<(u64, HashMap<String, String>)>,
     at_workspace: bool,
     pub scroll: UniformListScrollHandle,
 }
@@ -73,6 +75,7 @@ impl Variables {
             rows: Vec::new(),
             draft: None,
             parents: None,
+            above: None,
             at_workspace: false,
             scroll: UniformListScrollHandle::new(),
         }
@@ -90,7 +93,19 @@ impl Variables {
     }
 
     pub fn set_parents(&mut self, start: Option<PathBuf>) {
+        if self.parents != start {
+            self.above = None;
+        }
         self.parents = start;
+    }
+
+    pub(super) fn overrides(&mut self, name: &str) -> Option<String> {
+        let start = self.parents.as_deref()?;
+        let generation = fs::variable::generation();
+        if self.above.as_ref().is_none_or(|(made, _)| *made != generation) {
+            self.above = Some((generation, fs::variables::defined_above(start)));
+        }
+        self.above.as_ref().and_then(|(_, above)| above.get(name).cloned())
     }
 
     pub fn destinations(&self) -> Vec<(String, Target)> {

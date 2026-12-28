@@ -332,6 +332,20 @@ pub fn destinations(start: &Path) -> Vec<(String, Target)> {
     found
 }
 
+pub fn defined_above(start: &Path) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    for (label, target) in destinations(start) {
+        let variables = match &target {
+            Target::Folder(folder) => super::folder::read(folder).variables,
+            Target::Workspace => super::env::workspace_variables(),
+        };
+        for variable in variables.into_iter().filter(|variable| variable.active) {
+            found.entry(variable.key).or_insert_with(|| label.clone());
+        }
+    }
+    found
+}
+
 pub fn copy_into(target: &Target, variable: &Variable) -> io::Result<()> {
     match target {
         Target::Folder(folder) => {

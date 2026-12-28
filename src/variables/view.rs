@@ -31,6 +31,8 @@ impl Variables {
             return self.render_draft(i, window, cx);
         };
         let table = cx.entity().downgrade();
+        let name = row.key.read(cx).value().trim().to_string();
+        let overridden = self.overrides(&name);
         TableRow::new()
             .child(check_cell(crate::ui::tick_box::tick_box(
                 format!("variable-check-{i}"),
@@ -43,7 +45,13 @@ impl Variables {
                 },
                 cx,
             )))
-            .child(edit_cell().child(Input::new(&row.key).form_control()))
+            .child(
+                edit_cell().child(
+                    Input::new(&row.key)
+                        .form_control()
+                        .when_some(overridden, |input, place| input.suffix(overrides_label(place, cx))),
+                ),
+            )
             .child(edit_cell().child(self.value_cell(i, &row, cx)))
             .child(
                 edit_cell()
@@ -228,6 +236,14 @@ impl Render for Variables {
             cx,
         )
     }
+}
+
+fn overrides_label(place: String, cx: &App) -> impl IntoElement {
+    div()
+        .flex_none()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(format!("Overrides {place}"))
 }
 
 fn value_heading() -> String {
