@@ -23,6 +23,7 @@ use crate::response::ResponsePanel;
 use crate::settings::AppSettings;
 use crate::toast::{ToastRoot, ToastVariant};
 use crate::ui::method_tag;
+use crate::variables::{Variables, VariablesEvent};
 
 const AUTH_TAB: usize = 1;
 const AGENT_STREAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -43,6 +44,7 @@ pub struct RequestPlayground {
     query_params: Entity<QueryParams>,
     headers: Entity<Headers>,
     body: Entity<Body>,
+    variables: Entity<Variables>,
     selected_config: usize,
     pending: Option<Sending>,
     agent_sending: bool,
@@ -153,6 +155,13 @@ impl RequestPlayground {
         let settings = cx.new(|cx| RequestSettingsPane::new(window, cx));
         let settings_for_sub = settings.clone();
         let body = cx.new(|cx| Body::new(window, cx));
+        let variables = cx.new(|_| Variables::new());
+        cx.subscribe_in(&variables, window, |this: &mut Self, _, event, _, cx| {
+            if matches!(event, VariablesEvent::Changed) {
+                this.evaluate_dirty(cx);
+            }
+        })
+        .detach();
 
         let qp_for_sub = query_params.clone();
         let headers_for_sub = headers.clone();
@@ -167,6 +176,7 @@ impl RequestPlayground {
             query_params,
             headers,
             body,
+            variables,
             selected_config: 0,
             pending: None,
             agent_sending: false,
@@ -370,6 +380,41 @@ impl RequestPlayground {
         self.body.clone()
     }
 
+    pub fn variables_view(&self) -> Entity<Variables> {
+        self.variables.clone()
+    }
+
+    pub fn publish_scope(&self, window: &Window, cx: &App) {
+        let path = self.path.as_deref().map(std::path::Path::new);
+        let own = self.variables.read(cx).variables(cx);
+        match self.focus.contains_focused(window, cx) {
+            true => crate::fs::variables::set_current(path, &own),
+            false => crate::fs::variables::offer_current(path, &own),
+        }
+    }
+
+    pub fn reload_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.path.clone().filter(|_| !self.dirty) else {
+            return;
+        };
+        let saved = fs::request::load(std::path::Path::new(&path)).variables;
+        if saved == self.snapshot.variables {
+            return;
+        }
+        self.snapshot.variables = saved.clone();
+        self.variables
+            .update(cx, |table, cx| table.load(&saved, window, cx));
+    }
+
+    fn sync_parents(&mut self, cx: &mut Context<Self>) {
+        let parent = self
+            .path
+            .as_deref()
+            .and_then(|path| std::path::Path::new(path).parent())
+            .map(std::path::Path::to_path_buf);
+        self.variables.update(cx, |table, _| table.set_parents(parent));
+    }
+
     pub fn response_panel(&self) -> Entity<ResponsePanel> {
         self.response_panel.clone()
     }
@@ -428,6 +473,7 @@ impl RequestPlayground {
             && self.settings.read(cx).matches(&saved.settings, cx)
             && self.query_params.read(cx).matches(&saved.params, cx)
             && self.headers.read(cx).matches(&saved.headers, cx)
+            && self.variables.read(cx).matches(&saved.variables, cx)
     }
 
     pub fn current_content(&self, cx: &App) -> RequestFileContent {
@@ -456,6 +502,7 @@ impl RequestPlayground {
                 form: self.body.read(cx).form_fields(cx),
             },
             settings: self.settings.read(cx).settings(cx),
+            variables: self.variables.read(cx).variables(cx),
         }
     }
 
@@ -474,6 +521,7 @@ impl RequestPlayground {
         self.tab_name = clean_name.clone();
         self.snapshot.name = clean_name;
         self.path = Some(path);
+        self.sync_parents(cx);
         cx.notify();
     }
 
@@ -542,7 +590,11 @@ impl RequestPlayground {
             fields
                 .entry("settings")
                 .or_insert_with(|| serde_json::json!(crate::fs::request::RequestSettings::default()));
+            fields
+                .entry("variables")
+                .or_insert_with(|| serde_json::json!([]));
         }
+        self.sync_parents(cx);
         self.fill(window, cx, &content);
         self.snapshot = self.current_content(cx);
         self.dirty = false;
@@ -590,6 +642,12 @@ impl RequestPlayground {
             .update(cx, |s, cx| s.load_from_json(content, window, cx));
         self.body
             .update(cx, |b, cx| b.load_from_json(content, window, cx));
+        if let Some(rows) = content.get("variables") {
+            let rows: Vec<crate::fs::variable::Variable> =
+                serde_json::from_value(rows.clone()).unwrap_or_default();
+            self.variables
+                .update(cx, |table, cx| table.load(&rows, window, cx));
+        }
     }
 
     pub fn saved_url(&self) -> &str {

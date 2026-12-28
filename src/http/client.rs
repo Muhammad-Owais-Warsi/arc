@@ -9,7 +9,7 @@ use super::sse::{SseEvent, SseParser};
 
 use super::request::HttpRequest;
 use super::response::{RequestStats, Response, ResponseBody, ResponseHeaders};
-use crate::fs::env::interpolate;
+use crate::fs::scope::Scope;
 use crate::fs::request::{HttpVersion, RequestSettings};
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -120,11 +120,12 @@ impl HttpClient {
 
     async fn multipart_form(
         fields: &[crate::fs::request::FormField],
+        scope: &Scope,
     ) -> anyhow::Result<reqwest::multipart::Form> {
         let mut form = reqwest::multipart::Form::new();
         for field in fields {
-            let key = interpolate(&field.key);
-            let value = interpolate(&field.value);
+            let key = scope.interpolate(&field.key);
+            let value = scope.interpolate(&field.value);
             if field.file {
                 let path = std::path::PathBuf::from(&value);
                 let bytes = tokio::fs::read(&path).await.map_err(|err| {
@@ -148,6 +149,8 @@ impl HttpClient {
     pub async fn build_request(&self, request: &HttpRequest) -> anyhow::Result<reqwest::Request> {
         let http_method = reqwest::Method::from_bytes(request.method.as_bytes())?;
         let request = &request.with_api_key_applied();
+        let scope = request.scope.clone();
+        let interpolate = |text: &str| scope.interpolate(text);
         let url = interpolate(&request.url);
         let mut req = self.client.request(http_method, &url);
         match request.body_type.as_str() {
@@ -160,7 +163,7 @@ impl HttpClient {
                 req = req.form(&fields);
             }
             "Multipart" => {
-                req = req.multipart(Self::multipart_form(&request.form).await?);
+                req = req.multipart(Self::multipart_form(&request.form, &scope).await?);
             }
             _ => {
                 if !request.body.is_empty() {
@@ -169,7 +172,7 @@ impl HttpClient {
             }
         }
         let mut headers = HeaderMap::new();
-        let auth = request.auth.resolved(interpolate).header();
+        let auth = request.auth.resolved(&interpolate).header();
         let auth = auth.iter().map(|(key, value)| (key.as_str(), value.clone()));
         let rows = request.headers.iter().map(|(key, value)| (key.as_str(), interpolate(value)));
         for (key, value) in auth.chain(rows) {

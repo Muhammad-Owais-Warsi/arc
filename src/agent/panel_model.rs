@@ -1083,7 +1083,7 @@ impl AgentPanel {
         self.thread.introduced |= introduce;
         self.awaiting_reply = true;
         self.list_current_thread(cx);
-        let masks = report::variable_masks();
+        let masks = report::variable_masks(&crate::fs::variables::current());
         let blocks =
             cx.background_spawn(async move { message.blocks(|text| mask(text, &masks)) });
         let turn = self.turn;

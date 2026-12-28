@@ -1,3 +1,3 @@
 use gpui_kit::actions;
 
-actions!(env, [CopyEnv, DeleteEnv]);
+actions!(env, [CopyEnv, CloneEnv, DeleteEnv]);

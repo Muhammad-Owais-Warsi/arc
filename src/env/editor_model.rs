@@ -2,7 +2,6 @@ use crate::dock::tabs::Playground;
 use crate::fs;
 use crate::fs::request::KeyValue;
 
-use super::environment::Environment;
 use super::save_report;
 use crate::ui::method_tag;
 use gpui_kit::base::dock::{Panel, PanelEvent};
@@ -151,9 +150,17 @@ impl EnvPlayground {
     }
 
     pub fn commit_name(&mut self, cx: &mut Context<Self>) {
-        let new_name = self.name.read(cx).value().to_string();
+        let new_name = self.name.read(cx).value().trim().to_string();
+        if self.is_shared() || fs::env::is_all(&new_name) || new_name.is_empty() {
+            crate::toast::ToastRoot::show(
+                cx,
+                crate::toast::ToastVariant::Error,
+                "Pick another name. “All” means every environment.".into(),
+            );
+            return;
+        }
         if new_name != self.initial_name {
-            let result = fs::env::rename(&self.initial_name, &new_name);
+            let result = fs::variables::rename(&self.initial_name, &new_name);
             if !save_report::saved(result, cx) {
                 return;
             }
@@ -168,12 +175,11 @@ impl EnvPlayground {
     }
 
     fn read_env_from_disk(name: &str) -> Vec<KeyValue> {
-        let content = fs::env::read_environments();
-        let envs: Vec<Environment> = serde_json::from_str(&content).unwrap_or_default();
-        envs.into_iter()
-            .find(|e| e.name == name)
-            .map(|e| e.variables)
-            .unwrap_or_default()
+        fs::env::read_rows(name)
+    }
+
+    pub fn is_shared(&self) -> bool {
+        fs::env::is_all(&self.initial_name)
     }
 
     fn watch_all_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -299,6 +305,9 @@ impl Focusable for EnvPlayground {
 
 impl Playground for EnvPlayground {
     fn tab_label(&self, cx: &App) -> SharedString {
+        if self.is_shared() {
+            return "All Environments".into();
+        }
         self.name(cx).into()
     }
 

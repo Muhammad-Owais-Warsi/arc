@@ -20,7 +20,6 @@ use super::sample::{Outcome, Sample};
 use crate::dock::tabs::Playground;
 use crate::fs;
 use crate::fs::request::RequestFileContent;
-use crate::http::HttpRequest;
 use crate::playground::RequestPlayground;
 use crate::ui::method_tag;
 
@@ -274,6 +273,10 @@ impl StressTesting {
         page(&self.samples, pick, offset)
     }
 
+    pub fn file(&self) -> Option<&Path> {
+        Some(Path::new(&self.path)).filter(|path| !self.path.is_empty() && path.is_file())
+    }
+
     pub fn request(&self, cx: &App) -> RequestFileContent {
         match self.source.as_ref().and_then(WeakEntity::upgrade) {
             Some(source) => source.read(cx).sent_content(cx),
@@ -325,7 +328,7 @@ impl StressTesting {
             return None;
         }
         let content = self.request(cx);
-        let hide = crate::agent::secret_hider(&content);
+        let hide = crate::agent::secret_hider(&content, self.file());
         let samples: Vec<Sample> = self
             .samples
             .iter()
@@ -339,7 +342,7 @@ impl StressTesting {
         for group in &mut report.outcomes {
             group.example = hide(&group.example);
         }
-        let url = hide(&fs::env::interpolate(&content.url));
+        let url = hide(&fs::variables::scope_for(self.file(), &content.variables).interpolate(&content.url));
         let exported_at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
         let run = export::Run {
             method: &content.method,
@@ -417,7 +420,7 @@ impl StressTesting {
 
     pub fn start(&mut self, cx: &mut Context<Self>) {
         self.plan = self.planned(cx);
-        let mut request = HttpRequest::from_file_content(&self.request(cx));
+        let mut request = fs::variables::request_for(&self.request(cx), self.file());
         request.cookies = crate::fs::workspace::cookie_jar();
         let Run { stop, mut events } = engine::start(request, self.plan);
         self.stop = Some(stop);

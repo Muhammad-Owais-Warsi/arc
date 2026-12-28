@@ -50,6 +50,7 @@ pub fn parse(spec: &Value) -> Result<Collection, String> {
         .map(|(name, children)| Node::Folder {
             name,
             auth: Credentials::Inherit,
+            variables: Vec::new(),
             children,
         })
         .collect();
@@ -57,7 +58,11 @@ pub fn parse(spec: &Value) -> Result<Collection, String> {
     Ok(Collection {
         name,
         auth,
-        variables: reader.variables,
+        variables: reader
+            .variables
+            .into_iter()
+            .map(|row| crate::fs::variable::Variable::new(row.key, row.value))
+            .collect(),
         environments: Vec::new(),
         children,
         notes: reader.notes,
@@ -133,6 +138,7 @@ impl<'a> Reader<'a> {
             auth,
             body,
             settings: RequestSettings::default(),
+            variables: Vec::new(),
         }
     }
 

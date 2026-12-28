@@ -58,7 +58,7 @@ pub fn with_jar_cookies(mut request: crate::http::HttpRequest) -> crate::http::H
     if typed || !request.settings.send_cookies {
         return request;
     }
-    let url = crate::fs::env::interpolate(&request.url);
+    let url = request.scope.interpolate(&request.url);
     let header = url::Url::parse(&url)
         .ok()
         .zip(cookie_jar())

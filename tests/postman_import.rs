@@ -14,6 +14,12 @@ mod env {
 
 #[path = "."]
 mod fs {
+    #[path = "../src/fs/variable.rs"]
+    pub mod variable;
+    #[path = "../src/fs/scope.rs"]
+    pub mod scope;
+    #[path = "../src/fs/secrets.rs"]
+    pub mod secrets;
     #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
     #[path = "../src/fs/format.rs"]
@@ -136,7 +142,7 @@ fn collection_keeps_its_name_auth_and_variables() {
 #[test]
 fn folders_keep_their_own_auth() {
     let shop = shop();
-    let Node::Folder { name, auth, children } = &shop.children[0] else {
+    let Node::Folder { name, auth, children, .. } = &shop.children[0] else {
         panic!("first item should be a folder");
     };
     assert_eq!(name, "Users");
@@ -278,4 +284,81 @@ fn left_out_items_are_grouped_by_kind() {
             "OAuth 2.0 auth (1 request)".to_string(),
         ]
     );
+}
+
+const SCOPED: &str = r#"{
+  "info": { "name": "Scoped", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "variable": [ { "key": "token", "value": "t0", "type": "secret" }, { "key": "host", "value": "x.test" } ],
+  "item": [
+    { "name": "Users", "variable": [ { "key": "userId", "value": "42" } ], "item": [ { "name": "Me", "request": "https://x.test/me" } ] }
+  ]
+}"#;
+
+#[test]
+fn folder_variables_and_secret_values_come_over() {
+    let Imported::Collection(scoped) = parse(SCOPED).unwrap() else {
+        panic!("expected a collection");
+    };
+    assert_eq!(
+        scoped.variables,
+        vec![fs::variable::Variable::new("token", "t0").hidden(), fs::variable::Variable::new("host", "x.test")]
+    );
+    let Node::Folder { variables, .. } = &scoped.children[0] else {
+        panic!("expected a folder");
+    };
+    assert_eq!(variables, &vec![fs::variable::Variable::new("userId", "42")]);
+    assert!(!left_out(&scoped.notes).iter().any(|line| line.contains("variables")));
+}
+
+#[test]
+fn globals_become_variables_for_every_environment() {
+    let globals = r#"{ "name": "My Workspace Globals", "_postman_variable_scope": "globals", "values": [ { "key": "region", "value": "eu", "enabled": true } ] }"#;
+    let Imported::Environment(environment) = parse(globals).unwrap() else {
+        panic!("expected variables");
+    };
+    assert_eq!(environment.name, fs::variable::ALL_ENVIRONMENTS);
+    assert_eq!(environment.variables, vec![fs::variable::Variable::new("region", "eu")]);
+}
+
+#[test]
+fn a_written_collection_keeps_its_values_tagged_by_environment() {
+    let into = std::env::temp_dir().join(format!("arc-scoped-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&into);
+    std::fs::create_dir_all(&into).unwrap();
+    let collection = Collection {
+        name: "Shop".into(),
+        auth: Credentials::Inherit,
+        variables: vec![fs::variable::Variable::new("apiVersion", "v2")],
+        environments: vec![
+            import::postman::Environment {
+                name: "Local".into(),
+                variables: vec![fs::variable::Variable::new("userId", "1")],
+            },
+            import::postman::Environment {
+                name: "Prod".into(),
+                variables: vec![fs::variable::Variable::new("userId", "500")],
+            },
+        ],
+        children: vec![Node::Folder {
+            name: "Users".into(),
+            auth: Credentials::Inherit,
+            variables: vec![fs::variable::Variable::new("userId", "42")],
+            children: vec![],
+        }],
+        notes: vec![],
+    };
+    let written = write_collection(&collection, &into).unwrap();
+    assert_eq!(
+        fs::folder::read(&written.folder).variables,
+        vec![
+            fs::variable::Variable::new("apiVersion", "v2"),
+            fs::variable::Variable::new("userId", "1").tagged("Local"),
+            fs::variable::Variable::new("userId", "500").tagged("Prod"),
+        ]
+    );
+    assert_eq!(
+        fs::folder::read(&written.folder.join("Users")).variables,
+        vec![fs::variable::Variable::new("userId", "42")]
+    );
+    let _ = std::fs::remove_dir_all(&into);
 }

@@ -14,6 +14,12 @@ mod env {
 
 #[path = "."]
 mod fs {
+    #[path = "../src/fs/variable.rs"]
+    pub mod variable;
+    #[path = "../src/fs/scope.rs"]
+    pub mod scope;
+    #[path = "../src/fs/secrets.rs"]
+    pub mod secrets;
     #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
     #[path = "../src/fs/format.rs"]
@@ -69,6 +75,7 @@ fn generated(body: Body) -> (String, String, String, String, String) {
         auth: auth::Credentials::None,
         body,
         settings: Default::default(),
+        variables: vec![],
     };
     let out = CodeScreen::generate_all(&HttpRequest::from_file_content(&content));
     (

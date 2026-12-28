@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -9,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::atomic;
 use super::format;
 use super::request::KeyValue;
+use super::variable::{ALL_ENVIRONMENTS, Variable};
 use crate::env::Environment;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -17,6 +17,8 @@ struct Document {
     active_environment: String,
     #[serde(default)]
     environments: Vec<Environment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    variables: Vec<KeyValue>,
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -26,6 +28,7 @@ impl Document {
         Self {
             active_environment: "local".into(),
             environments: ["local", "production"].map(Environment::named).into(),
+            variables: Vec::new(),
             extra: Default::default(),
         }
     }
@@ -107,7 +110,67 @@ pub fn add(name: &str) -> io::Result<Option<PathBuf>> {
 }
 
 pub fn set_variables(name: &str, variables: Vec<KeyValue>) -> io::Result<Option<PathBuf>> {
+    if is_all(name) {
+        return update(|document| document.variables = variables);
+    }
     update(|document| document.find_or_add(name).variables = variables)
+}
+
+pub fn is_all(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case(ALL_ENVIRONMENTS)
+}
+
+pub fn read_shared() -> Vec<KeyValue> {
+    read_document().variables
+}
+
+pub fn read_rows(name: &str) -> Vec<KeyValue> {
+    if is_all(name) {
+        return read_shared();
+    }
+    read_document()
+        .environments
+        .into_iter()
+        .find(|env| env.name == name)
+        .map(|env| env.variables)
+        .unwrap_or_default()
+}
+
+pub fn names() -> Vec<String> {
+    read_document().environments.into_iter().map(|env| env.name).collect()
+}
+
+pub fn workspace_variables() -> Vec<Variable> {
+    let document = read_document();
+    let shared = document.variables.into_iter().map(|row| row_of(row, ""));
+    let tagged = document
+        .environments
+        .into_iter()
+        .flat_map(|env| {
+            let name = env.name;
+            env.variables.into_iter().map(move |row| row_of(row, &name))
+        });
+    shared.chain(tagged).collect()
+}
+
+fn row_of(row: KeyValue, environment: &str) -> Variable {
+    Variable {
+        key: row.key,
+        value: row.value,
+        active: row.active,
+        environment: environment.to_string(),
+        secret: false,
+    }
+}
+
+pub fn clone(from: &str, to: &str) -> io::Result<Option<PathBuf>> {
+    let source = read_document()
+        .environments
+        .into_iter()
+        .find(|env| env.name == from)
+        .map(|env| env.variables)
+        .unwrap_or_default();
+    update(|document| document.find_or_add(to).variables = source)
 }
 
 pub fn read_active() -> String {
@@ -167,133 +230,20 @@ pub fn init_workspace(path: &str) -> io::Result<()> {
     Ok(())
 }
 
-static VARS_CACHE: OnceLock<RwLock<Option<HashMap<String, String>>>> = OnceLock::new();
 static ACTIVE_CACHE: OnceLock<RwLock<Option<String>>> = OnceLock::new();
 
 fn active_cache() -> &'static RwLock<Option<String>> {
     ACTIVE_CACHE.get_or_init(|| RwLock::new(None))
 }
 
-fn vars_cache() -> &'static RwLock<Option<HashMap<String, String>>> {
-    VARS_CACHE.get_or_init(|| RwLock::new(None))
-}
-
 pub fn invalidate() {
-    if let Ok(mut guard) = vars_cache().write() {
-        *guard = None;
-    }
     if let Ok(mut guard) = active_cache().write() {
         *guard = None;
     }
+    super::variable::changed();
 }
 
-fn load_active_vars() -> HashMap<String, String> {
-    let document = read_document();
-    document
-        .environments
-        .into_iter()
-        .find(|env| env.name == document.active_environment)
-        .map(|env| {
-            env.variables
-                .into_iter()
-                .filter(|variable| variable.active)
-                .map(|variable| (variable.key, variable.value))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn with_active_vars<R>(f: impl FnOnce(&HashMap<String, String>) -> R) -> R {
-    if let Ok(guard) = vars_cache().read() {
-        if let Some(vars) = guard.as_ref() {
-            return f(vars);
-        }
-    }
-    let loaded = load_active_vars();
-    let result = f(&loaded);
-    if let Ok(mut guard) = vars_cache().write() {
-        *guard = Some(loaded);
-    }
-    result
-}
-
-pub fn active_var_names() -> Vec<String> {
-    with_active_vars(|vars| vars.keys().cloned().collect())
-}
-
-pub fn lookup(name: &str) -> Option<String> {
-    with_active_vars(|vars| vars.get(name).cloned())
-}
-
-pub fn active_vars() -> HashMap<String, String> {
-    with_active_vars(|vars| vars.clone())
-}
 
 pub fn all_variable_spans(text: &str) -> Vec<(usize, usize, String)> {
-    scan_spans(text)
-}
-
-pub fn is_defined(name: &str) -> bool {
-    with_active_vars(|vars| vars.contains_key(name))
-}
-
-fn scan_spans(text: &str) -> Vec<(usize, usize, String)> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 1 < bytes.len() {
-        if bytes[i] == b'{' && bytes[i + 1] == b'{' {
-            let start = i;
-            let mut j = i + 2;
-            let mut found = None;
-            while j + 1 < bytes.len() {
-                if bytes[j] == b'}' && bytes[j + 1] == b'}' {
-                    found = Some(j + 2);
-                    break;
-                }
-                // Variables are single-line; stop at newline/control.
-                if bytes[j] == b'\n' || bytes[j] == b'\r' {
-                    break;
-                }
-                j += 1;
-            }
-            if let Some(end) = found {
-                let name = text[start + 2..end - 2].trim().to_string();
-                if !name.is_empty() && !name.chars().any(|c| c.is_control()) {
-                    out.push((start, end, name));
-                }
-                i = end;
-                continue;
-            }
-            i += 2;
-            continue;
-        }
-        // Advance by one UTF-8 char to keep byte indices valid.
-        let ch_len = text[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
-        i += ch_len;
-    }
-    out
-}
-
-pub fn interpolate(input: &str) -> String {
-    with_active_vars(|vars| {
-        if vars.is_empty() {
-            return input.to_string();
-        }
-        let spans = scan_spans(input);
-        if spans.is_empty() {
-            return input.to_string();
-        }
-        let mut out = String::with_capacity(input.len());
-        let mut last = 0;
-        for (start, end, name) in spans {
-            if let Some(value) = vars.get(&name) {
-                out.push_str(&input[last..start]);
-                out.push_str(value);
-                last = end;
-            }
-        }
-        out.push_str(&input[last..]);
-        out
-    })
+    super::scope::spans(text)
 }

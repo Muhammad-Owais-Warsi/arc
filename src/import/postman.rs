@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 
 use crate::auth::{Credentials, Placement};
 use crate::fs::request::{Body, FormField, KeyValue, RequestFileContent, RequestSettings};
+use crate::fs::variable::Variable;
 
 pub enum Imported {
     Collection(Collection),
@@ -11,7 +12,7 @@ pub enum Imported {
 pub struct Collection {
     pub name: String,
     pub auth: Credentials,
-    pub variables: Vec<KeyValue>,
+    pub variables: Vec<Variable>,
     pub environments: Vec<Environment>,
     pub children: Vec<Node>,
     pub notes: Vec<Note>,
@@ -21,6 +22,7 @@ pub enum Node {
     Folder {
         name: String,
         auth: Credentials,
+        variables: Vec<Variable>,
         children: Vec<Node>,
     },
     Request(RequestFileContent),
@@ -29,7 +31,7 @@ pub enum Node {
 #[derive(Debug, PartialEq)]
 pub struct Environment {
     pub name: String,
-    pub variables: Vec<KeyValue>,
+    pub variables: Vec<Variable>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +85,7 @@ fn collection(value: &Value) -> Collection {
     note_scripts(value, &name, &mut notes);
     let children = items(value.get("item"), &name, &mut notes);
     Collection {
-        variables: pairs(value.get("variable"), "disabled"),
+        variables: variables(value.get("variable"), "disabled"),
         environments: Vec::new(),
         name,
         auth,
@@ -94,14 +96,13 @@ fn collection(value: &Value) -> Collection {
 
 fn environment(value: &Value) -> Environment {
     let scope = text(value.get("_postman_variable_scope"));
-    let fallback = if scope.as_deref() == Some("globals") {
-        "Postman Globals"
-    } else {
-        "Postman Environment"
+    let name = match scope.as_deref() {
+        Some("globals") => crate::fs::variable::ALL_ENVIRONMENTS.to_string(),
+        _ => text(value.get("name")).unwrap_or_else(|| "Postman Environment".into()),
     };
     Environment {
-        name: text(value.get("name")).unwrap_or_else(|| fallback.into()),
-        variables: pairs(value.get("values"), "enabled"),
+        name,
+        variables: variables(value.get("values"), "enabled"),
     }
 }
 
@@ -120,6 +121,7 @@ fn node(item: &Value, parent: &str, notes: &mut Vec<Note>) -> Node {
     if item.get("item").is_some() {
         return Node::Folder {
             auth: auth(item.get("auth"), &at, notes).unwrap_or(Credentials::Inherit),
+            variables: variables(item.get("variable"), "disabled"),
             children: items(item.get("item"), &at, notes),
             name,
         };
@@ -153,6 +155,7 @@ fn request(name: String, request: Option<&Value>, at: &str, notes: &mut Vec<Note
         auth: auth(request.get("auth"), at, notes).unwrap_or(Credentials::Inherit),
         body: body(request.get("body"), at, notes),
         settings: RequestSettings::default(),
+        variables: Vec::new(),
     }
 }
 
@@ -417,6 +420,24 @@ fn pairs(list: Option<&Value>, switch: &str) -> Vec<KeyValue> {
         .collect()
 }
 
+fn variables(list: Option<&Value>, switch: &str) -> Vec<Variable> {
+    let entries = list.and_then(Value::as_array).cloned().unwrap_or_default();
+    pairs(list, switch)
+        .into_iter()
+        .map(|row| {
+            let secret = entries.iter().any(|entry| {
+                text(entry.get("key")).as_deref() == Some(row.key.as_str())
+                    && text(entry.get("type")).as_deref() == Some("secret")
+            });
+            Variable {
+                active: row.active,
+                secret,
+                ..Variable::new(row.key, row.value)
+            }
+        })
+        .collect()
+}
+
 fn flag(entry: &Value, name: &str) -> bool {
     entry.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
@@ -482,7 +503,7 @@ pub fn left_out(notes: &[Note]) -> Vec<String> {
     }
     let variables = count(Skipped::Variables);
     if variables > 0 {
-        lines.push(plural(variables, "set of folder or request variables", "sets of folder or request variables"));
+        lines.push(plural(variables, "set of variables taken from a response", "sets of variables taken from a response"));
     }
     let secrets = count(Skipped::Secret);
     if secrets > 0 {

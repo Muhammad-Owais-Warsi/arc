@@ -821,8 +821,13 @@ impl TabManager {
         cx.subscribe_in(
             &playground,
             window,
-            move |_this: &mut Self, _, event, _window, cx| match event {
-                EnvPlaygroundEvent::Renamed { .. } | EnvPlaygroundEvent::Saved => {
+            move |this: &mut Self, _, event, window, cx| match event {
+                EnvPlaygroundEvent::Renamed { .. } => {
+                    env_panel.update(cx, |panel, cx| panel.refresh(cx));
+                    this.reload_variables(window, cx);
+                    cx.notify();
+                }
+                EnvPlaygroundEvent::Saved => {
                     env_panel.update(cx, |panel, cx| panel.refresh(cx));
                     cx.notify();
                 }
@@ -884,6 +889,17 @@ impl TabManager {
             page.update(cx, |page, cx| page.reload(window, cx));
         }
         self.refresh_inherited(cx);
+    }
+
+    pub fn reload_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let requests: Vec<_> = self.request_tabs.values().map(|meta| meta.view.clone()).collect();
+        for request in requests {
+            request.update(cx, |request, cx| request.reload_variables(window, cx));
+        }
+        let folders: Vec<_> = self.folder_tabs.iter().map(|meta| meta.view.clone()).collect();
+        for folder in folders {
+            folder.update(cx, |page, cx| page.reload(window, cx));
+        }
     }
 
     fn refresh_inherited(&mut self, cx: &mut Context<Self>) {
@@ -1486,7 +1502,7 @@ impl TabManager {
                         Some(Path::new(path)),
                     );
                     let snippet = crate::code_gen::CodeScreen::to_curl(
-                        &fs::workspace::with_jar_cookies(HttpRequest::from_file_content(&content)),
+                        &fs::workspace::with_jar_cookies(fs::variables::request_for(&content, Some(Path::new(path)))),
                     );
                     cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(snippet));
                     crate::toast::root::ToastRoot::show(
@@ -1500,7 +1516,7 @@ impl TabManager {
                         fs::request::load(Path::new(path)),
                         Some(Path::new(path)),
                     );
-                    let req = fs::workspace::with_jar_cookies(HttpRequest::from_file_content(&content));
+                    let req = fs::workspace::with_jar_cookies(fs::variables::request_for(&content, Some(Path::new(path))));
                     this.open_code_tab_with_request(*node_id, req, window, cx);
                 }
                 crate::file_panel::FilePanelEvent::Import(_) => {}
@@ -1514,10 +1530,12 @@ impl TabManager {
             window,
             |this: &mut Self, _, event, window, cx| match event {
                 crate::env::EnvPanelEvent::EnvActivated { name } => {
+                    this.reload_variables(window, cx);
                     this.open_env_tab(name.clone(), window, cx);
                 }
                 crate::env::EnvPanelEvent::EnvDeleted { name } => {
                     this.close_env_tab_by_name(name, window, cx);
+                    this.reload_variables(window, cx);
                 }
             },
         )

@@ -8,6 +8,7 @@ use std::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::variable::Variable;
 use super::{atomic, format};
 use crate::auth::Credentials;
 
@@ -115,6 +116,8 @@ pub struct RequestFileContent {
     pub body: Body,
     #[serde(default, skip_serializing_if = "RequestSettings::is_default")]
     pub settings: RequestSettings,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<Variable>,
 }
 
 pub fn load(path: &Path) -> RequestFileContent {
@@ -130,7 +133,32 @@ pub fn read(path: &Path) -> io::Result<serde_json::Value> {
         return Ok(serde_json::json!({}));
     }
     let value = serde_json::from_str(&content)?;
-    Ok(format::upgrade(value, format::UPGRADES))
+    let mut value = format::upgrade(value, format::UPGRADES);
+    fill_secrets(path, &mut value);
+    Ok(value)
+}
+
+fn fill_secrets(path: &Path, value: &mut serde_json::Value) {
+    let Some(rows) = value.get_mut("variables") else {
+        return;
+    };
+    let Ok(mut variables) = serde_json::from_value::<Vec<Variable>>(rows.clone()) else {
+        return;
+    };
+    if variables.iter().any(|variable| variable.secret) {
+        super::secrets::fill(path, &mut variables);
+        if let Ok(filled) = serde_json::to_value(variables) {
+            *rows = filled;
+        }
+    }
+}
+
+fn kept(path: &Path, content: &RequestFileContent) -> RequestFileContent {
+    super::variable::changed();
+    RequestFileContent {
+        variables: super::secrets::keep(path, &content.variables),
+        ..content.clone()
+    }
 }
 
 #[derive(Deserialize)]
@@ -150,7 +178,7 @@ pub fn read_method(path: &Path) -> String {
 
 pub fn write(path: &Path, content: &RequestFileContent) -> io::Result<()> {
     format::guard(path, "request")?;
-    atomic::write(path, encode(content)?)
+    atomic::write(path, encode(&kept(path, content))?)
 }
 
 pub fn create(path: &Path, content: &RequestFileContent) -> io::Result<()> {
@@ -158,7 +186,7 @@ pub fn create(path: &Path, content: &RequestFileContent) -> io::Result<()> {
         .write(true)
         .create_new(true)
         .open(path)?
-        .write_all(&encode(content)?)
+        .write_all(&encode(&kept(path, content))?)
 }
 
 fn encode(content: &RequestFileContent) -> io::Result<Vec<u8>> {
@@ -181,6 +209,8 @@ pub fn trash(path: &Path) -> io::Result<()> {
 
 pub fn rename(old_path: &str, new_path: &str) -> io::Result<String> {
     std::fs::rename(old_path, new_path)?;
+    super::secrets::moved(Path::new(old_path), Path::new(new_path));
+    super::variable::changed();
     Ok(new_path.to_string())
 }
 
@@ -223,6 +253,7 @@ pub fn file(name: &str, parent_dir: &str) -> io::Result<String> {
             form: vec![],
         },
         settings: RequestSettings::default(),
+        variables: vec![],
     };
 
     file.write_all(&encode(&content)?)?;

@@ -2,6 +2,7 @@ use crate::auth::{Credentials, Placement};
 use serde_json::Value;
 
 use crate::fs::request::{Body, FormField, KeyValue, RequestSettings};
+use crate::fs::variable::Variable;
 use crate::import::postman::{Note, Skipped, split_query};
 
 const CONTENT_TYPE: &str = "Content-Type";
@@ -252,4 +253,20 @@ pub fn note(notes: &mut Vec<Note>, at: &str, what: &str, kind: Skipped) {
         what: what.into(),
         kind,
     });
+}
+
+pub fn as_variables(rows: &[KeyValue]) -> Vec<Variable> {
+    rows.iter()
+        .map(|row| Variable {
+            active: row.active,
+            ..Variable::new(row.key.clone(), row.value.clone())
+        })
+        .collect()
+}
+
+pub fn secret_variable(key: String, active: bool) -> Variable {
+    Variable {
+        active,
+        ..Variable::new(key, "").hidden()
+    }
 }

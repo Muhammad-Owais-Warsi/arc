@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use gpui_kit::component::tree::{TreeItem, TreeState};
 use gpui_kit::*;
 
-use super::actions::{CopyEnv, DeleteEnv};
+use super::actions::{CloneEnv, CopyEnv, DeleteEnv};
 use super::environment::Environment;
 use crate::fs;
 use crate::fs::request::KeyValue;
@@ -18,6 +18,7 @@ impl EventEmitter<EnvPanelEvent> for EnvPanel {}
 pub struct EnvPanel {
     envs: Vec<String>,
     counts: HashMap<String, usize>,
+    shared: usize,
     active: String,
     context_target: Option<String>,
     focus_handle: FocusHandle,
@@ -36,6 +37,7 @@ impl EnvPanel {
         Self {
             envs,
             counts: Self::read_variable_counts(),
+            shared: fs::env::read_shared().len(),
             active: fs::env::read_active(),
             context_target: None,
             focus_handle: cx.focus_handle(),
@@ -55,6 +57,16 @@ impl EnvPanel {
         envs.into_iter()
             .map(|env| (env.name, env.variables.len()))
             .collect()
+    }
+
+    pub fn shared_count(&self) -> usize {
+        self.shared
+    }
+
+    pub fn open_shared(&mut self, cx: &mut Context<Self>) {
+        cx.emit(EnvPanelEvent::EnvActivated {
+            name: crate::fs::variable::ALL_ENVIRONMENTS.to_string(),
+        });
     }
 
     pub fn variable_count(&self, name: &str) -> usize {
@@ -90,6 +102,7 @@ impl EnvPanel {
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.envs = Self::read_env_names();
         self.counts = Self::read_variable_counts();
+        self.shared = fs::env::read_shared().len();
         self.active = fs::env::read_active();
         let items: Vec<TreeItem> = self
             .envs
@@ -119,9 +132,23 @@ impl EnvPanel {
         }
     }
 
+    pub fn handle_clone_env(&mut self, _: &CloneEnv, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.context_target.take() else {
+            return;
+        };
+        let taken = fs::env::names();
+        let copy = crate::import::write::unique_name(&format!("{name} copy"), |candidate| {
+            taken.iter().any(|kept| kept == candidate)
+        });
+        if super::save_report::saved(fs::variables::clone(&name, &copy), cx) {
+            self.refresh(cx);
+            cx.emit(EnvPanelEvent::EnvActivated { name: copy });
+        }
+    }
+
     pub fn handle_delete_env(&mut self, _: &DeleteEnv, _window: &mut Window, cx: &mut Context<Self>) {
         if let Some(name) = self.context_target.take() {
-            if super::save_report::saved(fs::env::delete(&name), cx) {
+            if super::save_report::saved(fs::variables::delete(&name), cx) {
                 cx.emit(EnvPanelEvent::EnvDeleted { name: name.clone() });
             }
             self.refresh(cx);

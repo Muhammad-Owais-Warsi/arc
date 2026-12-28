@@ -8,7 +8,6 @@ use super::redact::mask;
 use super::tools::{CodeLanguage, GetCode, ReportFormat, SaveResponse, SaveStressReport};
 use crate::code_gen::CodeScreen;
 use crate::fs;
-use crate::http::HttpRequest;
 use crate::stress::Format;
 
 const RELATIVE_FILE: &str = "Pass a full path, such as C:\\Users\\me\\Desktop\\report.html, or leave file out so the user can pick a place";
@@ -101,11 +100,11 @@ pub(super) fn get_code(
         CodeLanguage::Python => 3,
         CodeLanguage::Rust => 4,
     };
-    let code = CodeScreen::generate_all(&HttpRequest::from_file_content(&content))
+    let code = CodeScreen::generate_all(&fs::variables::request_for(&content, file.as_deref().map(Path::new)))
         .into_iter()
         .nth(index)
         .unwrap_or_default();
-    Ok(mask(&code, &masks_for(&content)))
+    Ok(mask(&code, &masks_for(&content, file.as_deref().map(Path::new))))
 }
 
 async fn write_file(

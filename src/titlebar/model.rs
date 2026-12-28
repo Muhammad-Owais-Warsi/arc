@@ -176,7 +176,7 @@ impl TitleBarView {
     pub fn create_env_from_picker(&mut self, cx: &mut Context<Self>) {
         let name = self.env_palette.read(cx).query(cx).trim().to_string();
         let taken = self.env_panel.read(cx).env_names(cx).contains(&name);
-        if name.is_empty() || taken {
+        if name.is_empty() || taken || fs::env::is_all(&name) {
             return;
         }
         save_report::saved(fs::env::add(&name), cx);

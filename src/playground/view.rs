@@ -138,7 +138,7 @@ impl RequestPlayground {
         let page = cx.entity().downgrade();
         crate::ui::tab_strip(
             "request-tabs",
-            ["Params", "Authorization", "Headers", "Body", "Settings"],
+            ["Params", "Authorization", "Headers", "Body", "Variables", "Settings"],
             self.selected_tab(),
             move |ix, _, cx| {
                 let _ = page.update(cx, |page, cx| page.select_tab(ix, cx));
@@ -174,6 +174,12 @@ impl RequestPlayground {
                     headers.update(cx, |headers, cx| headers.add_row(window, cx));
                 }))
             }
+            4 => {
+                let variables = self.variables_view();
+                Some(button("Add Variable").on_click(move |_, window, cx| {
+                    variables.update(cx, |table, cx| table.add_row(window, cx));
+                }))
+            }
             _ => None,
         }
     }
@@ -184,6 +190,7 @@ impl RequestPlayground {
             1 => self.auth_view().into(),
             2 => self.headers_view().into(),
             3 => self.body_view().into(),
+            4 => self.variables_view().into(),
             _ => self.settings_view().into(),
         };
         div().w_full().h_full().min_h(px(0.)).child(content).into_any_element()
@@ -192,8 +199,7 @@ impl RequestPlayground {
 
 impl Render for RequestPlayground {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The response lives in the shell's bottom aux slot now; center tabs
-        // render the editor only.
+        self.publish_scope(window, cx);
         div()
             .key_context("RequestPlayground")
             .on_action((cx.listener(Self::handle_copy_url)))

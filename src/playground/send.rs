@@ -2,14 +2,15 @@ use gpui_kit::*;
 
 use crate::http::failure::Failure;
 use crate::http::{
-    HttpClient, HttpRequest, RequestStats, Response, ResponseBody, ResponseHeaders, StreamNews,
+    HttpClient, RequestStats, Response, ResponseBody, ResponseHeaders, StreamNews,
 };
 
 use super::model::{RequestPlayground, RequestPlaygroundEvent, Sending};
 
 impl RequestPlayground {
     pub fn send_request(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let mut request = HttpRequest::from_file_content(&self.sent_content(cx));
+        let path = self.path().map(std::path::PathBuf::from);
+        let mut request = crate::fs::variables::request_for(&self.sent_content(cx), path.as_deref());
         request.cookies = crate::fs::workspace::cookie_jar();
         let response_panel = self.response_panel();
 

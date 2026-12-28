@@ -37,8 +37,9 @@ pub fn environments() -> Vec<String> {
         .collect()
 }
 
-pub fn variable_masks() -> Vec<Mask> {
-    fs::env::active_vars()
+pub fn variable_masks(scope: &fs::scope::Scope) -> Vec<Mask> {
+    scope
+        .values()
         .iter()
         .filter_map(|(name, value)| Mask::variable(name, value))
         .collect()

@@ -1,5 +1,6 @@
 use super::lang::{Bru, Pair};
 use super::request::{
+    as_variables, secret_variable,
     Field, Level, Param, Payload, address, body, content_type, credentials, file_value, note, request_headers,
     without_content_type,
 };
@@ -63,6 +64,7 @@ pub fn request(
         auth,
         body,
         settings: settings(&bru),
+        variables: as_variables(&key_values(bru.pairs("vars:pre-request"))),
     })
 }
 
@@ -87,18 +89,14 @@ pub fn level(text: &str, at: &str, notes: &mut Vec<Note>) -> Level {
 
 pub fn environment(text: &str, name: &str, notes: &mut Vec<Note>) -> Environment {
     let bru = Bru::parse(text);
-    let mut variables = key_values(bru.pairs("vars"));
+    let mut variables = as_variables(&key_values(bru.pairs("vars")));
     let secrets = bru.list("vars:secret");
     for secret in secrets {
         let (active, key) = match secret.strip_prefix('~') {
             Some(key) => (false, key),
             None => (true, secret.as_str()),
         };
-        variables.push(KeyValue {
-            key: key.to_string(),
-            value: String::new(),
-            active,
-        });
+        variables.push(secret_variable(key.to_string(), active));
     }
     for _ in secrets {
         note(notes, &format!("environment {name}"), "a secret value", Skipped::Secret);
@@ -188,7 +186,7 @@ fn note_extras(bru: &Bru, at: &str, notes: &mut Vec<Note>) {
     if !bru.pairs("assert").is_empty() {
         note(notes, at, "assertions", Skipped::Assertions);
     }
-    if !bru.pairs("vars:pre-request").is_empty() || !bru.pairs("vars:post-response").is_empty() {
-        note(notes, at, "request variables", Skipped::Variables);
+    if !bru.pairs("vars:post-response").is_empty() {
+        note(notes, at, "variables set from the response", Skipped::Variables);
     }
 }

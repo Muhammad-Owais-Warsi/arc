@@ -70,7 +70,7 @@ pub(super) fn folder_auth(
         return Ok(described(&node.name, &current).to_string());
     };
     let auth = credentials(edit, &current);
-    fs::folder::write(&folder, &FolderFile { auth: auth.clone() })
+    fs::folder::write(&folder, &FolderFile { auth: auth.clone(), ..fs::folder::read(&folder) })
         .map_err(|err| format!("Arc couldn't save the folder settings: {err}"))?;
     let focused = window.focused(cx);
     panel.tab_manager().clone().update(cx, |tabs, cx| {

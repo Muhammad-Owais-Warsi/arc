@@ -19,7 +19,7 @@ pub enum ToolKind {
 fn kind_of(name: &str) -> ToolKind {
     match name {
         "list_requests" | "read_response" | "read_stress_test" | "list_agents" | "list_cookies" | "list_keybindings"
-        | "get_code" | "list_environments" | "list_workspaces" | "list_tabs" | "git_status" | "git_diff" => {
+        | "get_code" | "list_environments" | "list_variables" | "list_workspaces" | "list_tabs" | "git_status" | "git_diff" => {
             ToolKind::Look
         }
         "git_stage" | "git_unstage" | "git_commit" => ToolKind::Save,
@@ -68,6 +68,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "cancel_request" => "Cancel".to_string(),
         "get_code" => "Read code for".to_string(),
         "list_environments" => "Look through environments".to_string(),
+        "list_variables" => "Look through variables".to_string(),
         "create_environment" => "Create environment".to_string(),
         "rename_environment" => "Rename environment".to_string(),
         "delete_environment" => "Delete environment".to_string(),

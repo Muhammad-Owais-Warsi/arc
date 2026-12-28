@@ -83,12 +83,16 @@ pub struct Variable {
     pub value: String,
     #[schemars(description = "Defaults to true for a new variable and to the current state for an existing one")]
     pub enabled: Option<bool>,
+    #[schemars(description = "Folders only: keep the value only on this computer, never in the folder file")]
+    pub secret: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetVariables {
-    #[schemars(description = "Environment name. Defaults to the active environment")]
+    #[schemars(description = "Folder path from list_requests. Leave it out for the workspace")]
+    pub folder: Option<String>,
+    #[schemars(description = "Environment name, or All for every environment. Defaults to the active environment for the workspace, and to All for a folder")]
     pub environment: Option<String>,
     #[schemars(description = "Variables to add or change. Others are kept")]
     #[serde(default)]

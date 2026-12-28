@@ -7,7 +7,6 @@ use lsp_types::{
     Range as LspRange, TextEdit,
 };
 
-use crate::fs::env;
 use crate::fs::var_suggest::{self, Suggestion};
 
 const VALUE_PREVIEW_CHARS: usize = 24;
@@ -27,14 +26,14 @@ fn suggest_at(text: &Rope, offset: usize) -> Option<(Suggestion, String)> {
     let caret = offset - line_start;
     let open = var_suggest::open_span(&line, caret)?;
     let typed = line[open.start + 2..caret].to_lowercase();
-    let mut suggestion = var_suggest::suggest(&line, caret, &env::active_var_names())?;
+    let mut suggestion = var_suggest::suggest(&line, caret, &crate::fs::variables::names())?;
     suggestion.span.start += line_start;
     suggestion.span.end += line_start;
     Some((suggestion, typed))
 }
 
 fn value_preview(name: &str) -> Option<String> {
-    let value = env::lookup(name)?;
+    let value = crate::fs::variables::lookup(name)?;
     let mut preview: String = value.chars().take(VALUE_PREVIEW_CHARS).collect();
     if preview.len() < value.len() {
         preview.push('…');

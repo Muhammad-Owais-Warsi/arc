@@ -1,6 +1,8 @@
 use serde_json::Value;
 
+use crate::fs::variable::Variable;
 use super::request::{
+    as_variables, secret_variable,
     Field, Level, Param, Payload, address, body, content_type, credentials, note, request_headers, settings,
 };
 use crate::fs::request::{KeyValue, RequestFileContent};
@@ -73,6 +75,7 @@ pub fn request(
         auth,
         body,
         settings: settings(item.get("settings")),
+        variables: as_variables(&key_values(item.pointer("/runtime/variables"))),
     })
 }
 
@@ -106,10 +109,13 @@ pub fn environment(value: &Value, fallback: &str, notes: &mut Vec<Note>) -> Envi
             if secret {
                 note(notes, &format!("environment {name}"), "a secret value", Skipped::Secret);
             }
-            KeyValue {
-                key: text(entry.get("name")),
-                value: if secret { String::new() } else { variable_value(entry.get("value")) },
-                active: !flag(entry, "disabled"),
+            let key = text(entry.get("name"));
+            match secret {
+                true => secret_variable(key, !flag(entry, "disabled")),
+                false => Variable {
+                    active: !flag(entry, "disabled"),
+                    ..Variable::new(key, variable_value(entry.get("value")))
+                },
             }
         })
         .collect();
@@ -209,8 +215,8 @@ fn note_runtime(runtime: Option<&Value>, at: &str, notes: &mut Vec<Note>) {
     if listed("assertions") {
         note(notes, at, "assertions", Skipped::Assertions);
     }
-    if listed("variables") || listed("actions") {
-        note(notes, at, "request variables", Skipped::Variables);
+    if listed("actions") {
+        note(notes, at, "variables set from the response", Skipped::Variables);
     }
 }
 

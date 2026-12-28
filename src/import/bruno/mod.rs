@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use request::{Level, inherit_headers, note};
+use request::{Level, as_variables, inherit_headers, note};
 use crate::auth::Credentials;
 use crate::fs::request::{KeyValue, RequestFileContent};
 use crate::import::postman::{Collection, Environment, Imported, Node, Note, Skipped};
@@ -177,9 +177,10 @@ fn walk(folder: &Path, style: Style, headers: &[KeyValue], at: &str, notes: &mut
             let level = folder_level(&path, style, &format!("{at} / {name}"), notes);
             let name = level.name.clone().unwrap_or(name);
             let at = format!("{at} / {name}");
-            let inherited = inherited(headers, &level, &at, notes);
+            let inherited = inherited(headers, &level);
             nodes.push(Node::Folder {
                 children: walk(&path, style, &inherited, &at, notes, false),
+                variables: as_variables(&level.variables),
                 auth: level.auth.unwrap_or(Credentials::Inherit),
                 name,
             });
@@ -225,10 +226,7 @@ fn folder_level(folder: &Path, style: Style, at: &str, notes: &mut Vec<Note>) ->
     }
 }
 
-fn inherited(headers: &[KeyValue], level: &Level, at: &str, notes: &mut Vec<Note>) -> Vec<KeyValue> {
-    if !level.variables.is_empty() {
-        note(notes, at, "folder variables", Skipped::Variables);
-    }
+fn inherited(headers: &[KeyValue], level: &Level) -> Vec<KeyValue> {
     let mut own = level.headers.clone();
     inherit_headers(headers, &mut own);
     own
@@ -310,9 +308,10 @@ fn bundled_items(items: Option<&Value>, headers: &[KeyValue], at: &str, notes: &
             let name = open::name(item).unwrap_or_else(|| "Untitled".into());
             let at = format!("{at} / {name}");
             let level = open::level(item, &at, notes);
-            let inherited = inherited(headers, &level, &at, notes);
+            let inherited = inherited(headers, &level);
             nodes.push(Node::Folder {
                 children: bundled_items(item.get("items"), &inherited, &at, notes),
+                variables: as_variables(&level.variables),
                 auth: level.auth.unwrap_or(Credentials::Inherit),
                 name,
             });
@@ -347,9 +346,10 @@ fn exported_items(items: Option<&Value>, headers: &[KeyValue], at: &str, notes: 
             let name = if name.is_empty() { "Untitled".to_string() } else { name };
             let at = format!("{at} / {name}");
             let level = export::level(item, &at, notes);
-            let inherited = inherited(headers, &level, &at, notes);
+            let inherited = inherited(headers, &level);
             nodes.push(Node::Folder {
                 children: exported_items(item.get("items"), &inherited, &at, notes),
+                variables: as_variables(&level.variables),
                 auth: level.auth.unwrap_or(Credentials::Inherit),
                 name,
             });
@@ -364,7 +364,7 @@ fn collection(name: String, top: Level, environments: Vec<Environment>, children
     Collection {
         name,
         auth: top.auth.unwrap_or(Credentials::Inherit),
-        variables: top.variables,
+        variables: as_variables(&top.variables),
         environments,
         children,
         notes,

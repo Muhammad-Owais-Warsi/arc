@@ -7,6 +7,14 @@ mod auth {
 
 #[path = "."]
 mod fs {
+    #[path = "../src/fs/variable.rs"]
+    pub mod variable;
+    #[path = "../src/fs/scope.rs"]
+    pub mod scope;
+    #[path = "../src/fs/secrets.rs"]
+    pub mod secrets;
+    #[path = "../src/fs/folders.rs"]
+    pub mod folders;
     #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
     #[path = "../src/fs/format.rs"]
@@ -65,7 +73,28 @@ fn folder<'a>(nodes: &'a [Node], name: &str) -> (&'a Credentials, &'a [Node]) {
     nodes
         .iter()
         .find_map(|node| match node {
-            Node::Folder { name: found, auth, children } if found == name => Some((auth, children.as_slice())),
+            Node::Folder { name: found, auth, children, .. } if found == name => Some((auth, children.as_slice())),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no folder named {name}"))
+}
+
+fn var(key: &str, value: &str, active: bool) -> fs::variable::Variable {
+    fs::variable::Variable {
+        active,
+        ..fs::variable::Variable::new(key, value)
+    }
+}
+
+fn secret(key: &str) -> fs::variable::Variable {
+    fs::variable::Variable::new(key, "").hidden()
+}
+
+fn folder_variables<'a>(nodes: &'a [Node], name: &str) -> &'a [fs::variable::Variable] {
+    nodes
+        .iter()
+        .find_map(|node| match node {
+            Node::Folder { name: found, variables, .. } if found == name => Some(variables.as_slice()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no folder named {name}"))
@@ -257,19 +286,21 @@ fn bru_collection_becomes_folders_requests_and_environments() {
     let shop = collection(&root);
     assert_eq!(shop.name, "Shop");
     assert_eq!(shop.auth, Credentials::Bearer { token: "{{token}}".into() });
-    assert_eq!(shop.variables, vec![pair("baseUrl", "https://shop.test", true), pair("retries", "3", true)]);
+    assert_eq!(shop.variables, vec![var("baseUrl", "https://shop.test", true), var("retries", "3", true)]);
     assert_eq!(shop.environments.len(), 1);
     assert_eq!(shop.environments[0].name, "Local");
     assert_eq!(
         shop.environments[0].variables,
         vec![
-            pair("baseUrl", "http://localhost:3000", true),
-            pair("old", "x", false),
-            pair("token", "", true),
-            pair("apiKey", "", true),
+            var("baseUrl", "http://localhost:3000", true),
+            var("old", "x", false),
+            secret("token"),
+            secret("apiKey"),
         ]
     );
+    assert_eq!(folder_variables(&shop.children, "People"), [var("scoped", "1", true)]);
     let (auth, people) = folder(&shop.children, "People");
+    assert_eq!(request(people, "Create user").variables, vec![var("local", "1", true)]);
     assert_eq!(auth, &Credentials::Basic { username: "ada".into(), password: "secret".into() });
     assert_eq!(people.len(), 2);
     assert!(!shop.children.iter().any(|node| matches!(node, Node::Folder { name, .. } if name == "environments" || name == "node_modules")));
@@ -342,7 +373,6 @@ fn bru_left_out_items_are_reported() {
             "1 saved example response".to_string(),
             "OAuth 2.0 auth (1 request)".to_string(),
             "1 set of assertions".to_string(),
-            "2 sets of folder or request variables".to_string(),
             "2 secret values".to_string(),
             "1 gRPC request".to_string(),
         ]
@@ -388,9 +418,9 @@ fn yaml_collection_is_read() {
     let shop = collection(&root);
     assert_eq!(shop.name, "Shop");
     assert_eq!(shop.auth, Credentials::Bearer { token: "{{token}}".into() });
-    assert_eq!(shop.variables, vec![pair("baseUrl", "https://shop.test", true), pair("retries", "3", true)]);
+    assert_eq!(shop.variables, vec![var("baseUrl", "https://shop.test", true), var("retries", "3", true)]);
     assert_eq!(shop.environments[0].name, "Production");
-    assert_eq!(shop.environments[0].variables[1], pair("token", "", true));
+    assert_eq!(shop.environments[0].variables[1], secret("token"));
     let (auth, people) = folder(&shop.children, "People");
     assert_eq!(auth, &Credentials::Inherit);
     let list = request(people, "List users");
@@ -471,8 +501,8 @@ fn json_export_is_read() {
     let shop = collection(&file);
     assert_eq!(shop.name, "Shop");
     assert_eq!(shop.auth, Credentials::Bearer { token: "{{token}}".into() });
-    assert_eq!(shop.variables, vec![pair("baseUrl", "https://shop.test", true)]);
-    assert_eq!(shop.environments[0].variables, vec![pair("token", "", true)]);
+    assert_eq!(shop.variables, vec![var("baseUrl", "https://shop.test", true)]);
+    assert_eq!(shop.environments[0].variables, vec![secret("token")]);
     let (auth, people) = folder(&shop.children, "People");
     assert_eq!(auth, &Credentials::Basic { username: "ada".into(), password: "pw".into() });
     let create = request(people, "Create user");
@@ -505,7 +535,7 @@ fn environment_export_is_read() {
     match import::bruno::read(&file).unwrap().unwrap() {
         Imported::Environment(environment) => {
             assert_eq!(environment.name, "local");
-            assert_eq!(environment.variables, vec![pair("host", "http://localhost", true)]);
+            assert_eq!(environment.variables, vec![var("host", "http://localhost", true)]);
         }
         Imported::Collection(_) => panic!("expected an environment"),
     }

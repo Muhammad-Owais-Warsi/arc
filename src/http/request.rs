@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::auth::Credentials;
+use crate::fs::scope::Scope;
 use super::cookies::CookieJar;
 use crate::fs::request::{FormField, KeyValue, RequestFileContent, RequestSettings};
 
@@ -18,6 +19,7 @@ pub struct HttpRequest {
     pub auth: Credentials,
     pub settings: RequestSettings,
     pub cookies: Option<Arc<CookieJar>>,
+    pub scope: Arc<Scope>,
 }
 
 impl HttpRequest {
@@ -33,7 +35,13 @@ impl HttpRequest {
             auth: Credentials::None,
             settings: RequestSettings::default(),
             cookies: None,
+            scope: Arc::default(),
         }
+    }
+
+    pub fn within(mut self, scope: Scope) -> Self {
+        self.scope = Arc::new(scope);
+        self
     }
 
     pub fn with_api_key_applied(&self) -> Self {
@@ -63,6 +71,7 @@ impl HttpRequest {
             auth: content.auth.clone(),
             settings: content.settings,
             cookies: None,
+            scope: Arc::default(),
         }
     }
 }

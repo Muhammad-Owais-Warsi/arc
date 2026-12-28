@@ -95,7 +95,7 @@ fn describe(
         "test": digest,
         "listed": listed,
     });
-    Ok(mask(&report.to_string(), &masks_for(&request)))
+    Ok(mask(&report.to_string(), &masks_for(&request, test.file())))
 }
 
 impl AgentPanel {

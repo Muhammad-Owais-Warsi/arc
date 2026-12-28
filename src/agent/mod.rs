@@ -57,8 +57,11 @@ mod wire;
 
 pub use history::{PastThread, Period};
 
-pub fn secret_hider(content: &crate::fs::request::RequestFileContent) -> impl Fn(&str) -> String + use<> {
-    let masks = bridge::masks_for(content);
+pub fn secret_hider(
+    content: &crate::fs::request::RequestFileContent,
+    path: Option<&std::path::Path>,
+) -> impl Fn(&str) -> String + use<> {
+    let masks = bridge::masks_for(content, path);
     move |text| redact::mask(text, &masks)
 }
 pub use panel_model::{AgentPanel, AgentPanelEvent};

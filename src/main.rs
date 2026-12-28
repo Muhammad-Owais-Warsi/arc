@@ -44,6 +44,7 @@ mod threads;
 mod titlebar;
 mod toast;
 mod ui;
+mod variables;
 mod update;
 mod welcome;
 mod workspace_flow;

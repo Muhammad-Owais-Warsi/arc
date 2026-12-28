@@ -32,7 +32,8 @@ const PARAMS_TAB: usize = 0;
 const AUTH_TAB: usize = 1;
 const HEADERS_TAB: usize = 2;
 const BODY_TAB: usize = 3;
-const SETTINGS_TAB: usize = 4;
+const VARIABLES_TAB: usize = 4;
+const SETTINGS_TAB: usize = 5;
 
 pub(super) type Reply = Result<String, String>;
 
@@ -174,6 +175,9 @@ async fn run(
             super::output_tools::get_code(panel, get, window, cx)
         }),
         ToolRequest::ListEnvironments => super::env_tools::list_environments(),
+        ToolRequest::ListVariables(target) => on_panel(panel, cx, |panel, _, cx| {
+            super::env_tools::list_variables(panel, target.path.as_deref(), cx)
+        }),
         ToolRequest::CreateEnvironment(create) => on_panel(panel, cx, |panel, window, cx| {
             super::env_tools::create_environment(panel, create, window, cx)
         }),
@@ -350,6 +354,12 @@ fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<C
             content: json!({"headers": rows(headers, &current.headers)}),
         });
     }
+    if let Some(variables) = edit.variables {
+        changes.push(Change {
+            tab: Some(VARIABLES_TAB),
+            content: json!({"variables": scoped_rows(variables, &current.variables)}),
+        });
+    }
     if let Some(BodyEdit { format, text, variables }) = edit.body {
         let format = format.map_or("JSON", |format| format.as_str());
         let text = match format {
@@ -365,6 +375,29 @@ fn changes_from(edit: EditRequest, current: &RequestFileContent) -> Result<Vec<C
         });
     }
     Ok(changes)
+}
+
+fn scoped_rows(
+    edited: Vec<super::tools::ScopedVariable>,
+    current: &[crate::fs::variable::Variable],
+) -> Vec<crate::fs::variable::Variable> {
+    edited
+        .into_iter()
+        .map(|mut row| {
+            let environment = crate::fs::variable::tag(row.environment.as_deref().unwrap_or_default());
+            let kept = current
+                .iter()
+                .find(|kept| kept.key == row.key && kept.environment == environment);
+            restore(&mut row.value, kept.map(|kept| kept.value.as_str()));
+            crate::fs::variable::Variable {
+                key: row.key,
+                value: row.value,
+                active: row.active,
+                environment,
+                secret: row.secret,
+            }
+        })
+        .collect()
 }
 
 fn rows(edited: Vec<Field>, current: &[KeyValue]) -> Vec<KeyValue> {
@@ -571,18 +604,21 @@ pub(super) fn departure(playground: &Entity<RequestPlayground>, cx: &App) -> Res
     if content.url.trim().is_empty() {
         return Err("The request has no URL yet".into());
     }
-    let address = fs::env::interpolate(&content.url);
-    let saved = fs::env::interpolate(request.saved_url());
+    let path = request.path().map(std::path::PathBuf::from);
+    let scope = fs::variables::scope_for(path.as_deref(), &content.variables);
+    let lookup = |name: &str| scope.value(name).map(str::to_string);
+    let address = scope.interpolate(&content.url);
+    let saved = scope.interpolate(request.saved_url());
     let known_hosts = [
         host_of(&saved),
-        host_from_variable(&content.url, fs::env::lookup),
+        host_from_variable(&content.url, lookup),
     ]
     .into_iter()
     .flatten()
     .collect();
     let host = host_of(&address)
         .ok_or("The URL needs to start with http:// or https:// and name a host")?;
-    let facts = facts(&content, &fs::env::read_active(), fs::env::lookup);
+    let facts = facts(&content, &fs::env::read_active(), lookup);
     Ok(Departure {
         facts,
         playground: playground.clone(),
@@ -608,7 +644,8 @@ fn describe(playground: &Entity<RequestPlayground>, cx: &App) -> String {
 
 fn read_response(playground: &Entity<RequestPlayground>, offset: usize, cx: &App) -> Reply {
     let request = playground.read(cx);
-    let masks = masks_for(&request.current_content(cx));
+    let path = request.path().map(std::path::PathBuf::from);
+    let masks = masks_for(&request.current_content(cx), path.as_deref());
     request
         .response_panel()
         .read(cx)
@@ -617,9 +654,10 @@ fn read_response(playground: &Entity<RequestPlayground>, offset: usize, cx: &App
         .ok_or_else(|| "This request has no response yet".into())
 }
 
-pub(super) fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
-    let auth = content.auth.resolved(fs::env::interpolate);
-    let mut masks = report::variable_masks();
+pub(super) fn masks_for(content: &RequestFileContent, path: Option<&std::path::Path>) -> Vec<Mask> {
+    let scope = fs::variables::scope_for(path, &content.variables);
+    let auth = content.auth.resolved(|text| scope.interpolate(text));
+    let mut masks = report::variable_masks(&scope);
     masks.extend(Mask::literal(auth.secret()));
     if let Credentials::Basic { username, password } = &auth {
         masks.extend(Mask::basic(username, password));
@@ -630,7 +668,7 @@ pub(super) fn masks_for(content: &RequestFileContent) -> Vec<Mask> {
             .iter()
             .chain(&content.params)
             .filter(|row| super::redact::is_secret_name(&row.key))
-            .filter_map(|row| Mask::literal(&fs::env::interpolate(&row.value))),
+            .filter_map(|row| Mask::literal(&scope.interpolate(&row.value))),
     );
     masks
 }
@@ -681,7 +719,7 @@ impl AgentPanel {
             "folders": folders,
             "environments": report::environments(),
             "active_environment": fs::env::read_active(),
-            "variables": fs::env::active_var_names(),
+            "variables": fs::variables::names(),
         })
         .to_string()
     }
@@ -889,7 +927,7 @@ impl AgentPanel {
         window.refresh();
         let switched = json!({
             "active_environment": name,
-            "variables": fs::env::active_var_names(),
+            "variables": fs::variables::names(),
         });
         Ok(switched.to_string())
     }

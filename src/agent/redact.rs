@@ -67,6 +67,15 @@ pub fn request_for_agent(mut content: Value) -> Value {
             row["value"] = json!(shown(text_at(row, "key"), text_at(row, "value")));
         }
     }
+    let variables = content.pointer_mut("/variables").and_then(Value::as_array_mut);
+    for row in variables.into_iter().flatten() {
+        let secret = row.get("secret").and_then(Value::as_bool).unwrap_or(false);
+        let value = match secret {
+            true => HIDDEN.to_string(),
+            false => shown(text_at(row, "key"), text_at(row, "value")),
+        };
+        row["value"] = json!(value);
+    }
     for field in ["password", "token"] {
         if let Some(value) = content.pointer_mut(&format!("/auth/{field}")) {
             *value = json!(shown("password", value.as_str().unwrap_or_default()));

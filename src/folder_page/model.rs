@@ -9,6 +9,7 @@ use crate::dock::tabs::Playground;
 use crate::fs;
 use crate::fs::folder::FolderFile;
 use crate::toast::{ToastRoot, ToastVariant};
+use crate::variables::{Variables, VariablesEvent};
 
 pub enum FolderPageEvent {
     Saved,
@@ -21,6 +22,8 @@ pub struct FolderPage {
     pub(super) path: PathBuf,
     pub(super) name: SharedString,
     pub(super) auth: Entity<Auth>,
+    pub(super) variables: Entity<Variables>,
+    pub(super) tab: usize,
     focus: FocusHandle,
 }
 
@@ -31,6 +34,15 @@ impl FolderPage {
         auth.update(cx, |auth, cx| {
             auth.load_from_json(&json!({ "auth": saved.auth }), window, cx)
         });
+        let variables = cx.new(|_| Variables::new());
+        variables.update(cx, |table, cx| {
+            table.set_parents(path.parent().map(std::path::Path::to_path_buf));
+            table.load(&saved.variables, window, cx);
+        });
+        cx.subscribe_in(&variables, window, |page: &mut Self, _, event, _, cx| match event {
+            VariablesEvent::Changed => page.save(cx),
+        })
+        .detach();
         cx.subscribe_in(&auth, window, |page: &mut Self, _, event, _, cx| match event {
             AuthEvent::Changed => page.save(cx),
             AuthEvent::OpenFolder { path, name } => {
@@ -42,6 +54,8 @@ impl FolderPage {
             path,
             name: name.into(),
             auth,
+            variables,
+            tab: 0,
             focus: cx.focus_handle(),
         };
         page.refresh_inherited(cx);
@@ -52,11 +66,20 @@ impl FolderPage {
         &self.path
     }
 
+    pub fn select_tab(&mut self, tab: usize, cx: &mut Context<Self>) {
+        self.tab = tab;
+        cx.notify();
+    }
+
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = fs::folder::read(&self.path);
         self.auth.update(cx, |auth, cx| {
             auth.load_from_json(&json!({ "auth": saved.auth }), window, cx)
         });
+        if !self.variables.read(cx).matches(&saved.variables, cx) {
+            self.variables
+                .update(cx, |table, cx| table.load(&saved.variables, window, cx));
+        }
         self.refresh_inherited(cx);
     }
 
@@ -65,6 +88,8 @@ impl FolderPage {
             return;
         };
         self.path = to.join(rest);
+        let parent = self.path.parent().map(Path::to_path_buf);
+        self.variables.update(cx, |table, _| table.set_parents(parent));
         if let Some(name) = self.path.file_name() {
             self.name = name.to_string_lossy().into_owned().into();
         }
@@ -75,6 +100,7 @@ impl FolderPage {
     fn save(&mut self, cx: &mut Context<Self>) {
         let file = FolderFile {
             auth: self.auth.read(cx).credentials(cx),
+            variables: self.variables.read(cx).variables(cx),
         };
         match fs::folder::write(&self.path, &file) {
             Ok(()) => cx.emit(FolderPageEvent::Saved),

@@ -329,7 +329,7 @@ impl Body {
         let decorations = crate::fs::env::all_variable_spans(&text)
             .into_iter()
             .map(|(start, end, name)| {
-                let color = if crate::fs::env::is_defined(&name) {
+                let color = if crate::fs::variables::is_defined(&name) {
                     known
                 } else {
                     unknown

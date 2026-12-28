@@ -78,15 +78,25 @@ impl Render for EnvPlayground {
                 h_flex()
                     .items_center()
                     .gap_1()
-                    .child(
-                        div().w(rems(9.)).child(
-                            Input::new(&self.name_input())
-                                .form_control()
-                                .w_full()
-                                .readonly(!self.editing()),
-                        ),
-                    )
-                    .when(!self.editing(), |this| {
+                    .when(self.is_shared(), |this| {
+                        this.child(div().text_sm().px_1().child("All Environments")).child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Used by every environment unless one sets its own value"),
+                        )
+                    })
+                    .when(!self.is_shared(), |this| {
+                        this.child(
+                            div().w(rems(9.)).child(
+                                Input::new(&self.name_input())
+                                    .form_control()
+                                    .w_full()
+                                    .readonly(!self.editing()),
+                            ),
+                        )
+                    })
+                    .when(!self.editing() && !self.is_shared(), |this| {
                         this.child(
                             Button::new("edit")
                                 .icon(IconName::SquarePen)

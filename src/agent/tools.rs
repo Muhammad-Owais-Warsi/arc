@@ -20,6 +20,21 @@ fn enabled() -> bool {
     true
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScopedVariable {
+    pub key: String,
+    #[schemars(description = "Send <hidden by Arc> back unchanged to keep a secret value")]
+    pub value: String,
+    #[schemars(description = "The environment this value is for, or All. Defaults to All")]
+    pub environment: Option<String>,
+    #[schemars(description = "Keep the value only on this computer, never in the request file")]
+    #[serde(default)]
+    pub secret: bool,
+    #[serde(default = "enabled")]
+    pub active: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 pub enum HttpMethod {
     GET,
@@ -108,6 +123,8 @@ pub struct EditRequest {
     pub auth: Option<AuthEdit>,
     pub body: Option<BodyEdit>,
     pub settings: Option<SettingsEdit>,
+    #[schemars(description = "Replaces every variable on this request. A request's own variables win over its folders and the workspace")]
+    pub variables: Option<Vec<ScopedVariable>>,
     #[schemars(description = "A curl command to turn into this request, as if the user pasted it. Applied before the other fields")]
     pub curl: Option<String>,
 }
@@ -401,6 +418,7 @@ pub enum ToolRequest {
     StopStressTest(Target),
     SaveResponse(SaveResponse),
     CancelRequest(Target),
+    ListVariables(Target),
     GetCode(GetCode),
     ListEnvironments,
     CreateEnvironment(CreateEnvironment),
@@ -466,6 +484,7 @@ const NAMES: &[&str] = &[
     "cancel_request",
     "get_code",
     "list_environments",
+    "list_variables",
     "create_environment",
     "rename_environment",
     "delete_environment",
@@ -558,10 +577,11 @@ pub fn definitions() -> Value {
         tool::<Target>("cancel_request", "Stop waiting for a request that is being sent, or stop a live stream", false),
         tool::<GetCode>("get_code", "Read a request as a curl command or as code in another language. Secret values are hidden", true),
         tool::<Nothing>("list_environments", "List the environments, which one is active, and their variables. Secret values are hidden", true),
-        tool::<CreateEnvironment>("create_environment", "Create an environment, empty or as a copy of another", false),
+        tool::<Target>("list_variables", "List every variable a request can use with its value, where it is set (the request, a folder or the workspace) and which environment it is for. Secret values are hidden", true),
+        tool::<CreateEnvironment>("create_environment", "Create an environment, empty or as a copy of another. A copy also copies that environment's values in folders and requests", false),
         tool::<RenameEnvironment>("rename_environment", "Rename an environment", false),
         tool::<EnvironmentName>("delete_environment", "Delete an environment and its variables. Only when the user asked for it; Arc asks them to confirm", false),
-        tool::<SetVariables>("set_variables", "Add, change, turn on or off, or remove variables of an environment. Saved right away", false),
+        tool::<SetVariables>("set_variables", "Add, change, turn on or off, or remove variables of the workspace or a folder, for one environment or All. Saved right away", false),
         tool::<Nothing>("list_workspaces", "List the workspaces and which one is open", true),
         tool::<WorkspaceName>("switch_workspace", "Open another workspace. Arc asks the user about unsaved changes first", false),
         tool::<WorkspaceName>("create_workspace", "Create a workspace and open it. Arc asks the user about unsaved changes first", false),
@@ -629,6 +649,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "stop_stress_test" => read(arguments).map(ToolRequest::StopStressTest),
         "save_response" => read(arguments).map(ToolRequest::SaveResponse),
         "cancel_request" => read(arguments).map(ToolRequest::CancelRequest),
+        "list_variables" => read(arguments).map(ToolRequest::ListVariables),
         "get_code" => read(arguments).map(ToolRequest::GetCode),
         "list_environments" => read::<Nothing>(arguments).map(|_| ToolRequest::ListEnvironments),
         "create_environment" => read(arguments).map(ToolRequest::CreateEnvironment),

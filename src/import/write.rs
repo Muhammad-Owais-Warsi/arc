@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use super::postman::{Collection, Node, Note};
 use crate::fs::folder::{self, FolderFile};
 use crate::fs::request;
+use crate::fs::variable::Variable;
 
 const FORBIDDEN: &str = "<>:\"/\\|?*";
 const LONGEST: usize = 100;
@@ -26,6 +27,9 @@ pub fn write_collection(collection: &Collection, into: &Path) -> io::Result<Writ
         ..Written::default()
     };
     let result = stage(collection, &staging, &mut written).and_then(|()| std::fs::rename(&staging, &folder));
+    if result.is_ok() {
+        crate::fs::secrets::moved(&staging, &folder);
+    }
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&staging);
     }
@@ -38,9 +42,22 @@ fn stage(collection: &Collection, staging: &Path, written: &mut Written) -> io::
         staging,
         &FolderFile {
             auth: collection.auth.clone(),
+            variables: collection_variables(collection),
         },
     )?;
     write_nodes(&collection.children, staging, written)
+}
+
+fn collection_variables(collection: &Collection) -> Vec<Variable> {
+    let shared = collection.variables.iter().cloned().map(|variable| variable.tagged(""));
+    let tagged = collection.environments.iter().flat_map(|environment| {
+        environment
+            .variables
+            .iter()
+            .cloned()
+            .map(|variable| variable.tagged(&environment.name))
+    });
+    shared.chain(tagged).collect()
 }
 
 fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result<()> {
@@ -49,11 +66,18 @@ fn write_nodes(nodes: &[Node], into: &Path, written: &mut Written) -> io::Result
             Node::Folder {
                 name,
                 auth,
+                variables,
                 children,
             } => {
                 let folder = unused(into, &safe_name(name), "")?;
                 std::fs::create_dir(&folder)?;
-                folder::create(&folder, &FolderFile { auth: auth.clone() })?;
+                folder::create(
+                    &folder,
+                    &FolderFile {
+                        auth: auth.clone(),
+                        variables: variables.clone(),
+                    },
+                )?;
                 written.folders += 1;
                 write_nodes(children, &folder, written)?;
             }

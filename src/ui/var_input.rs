@@ -29,7 +29,7 @@ pub fn refresh(input: &Entity<InputState>, window: &Window, cx: &mut App) {
     let text = state.value();
     let caret = state.cursor();
     let suggestion = var_suggest::open_span(&text, caret).and_then(|_| {
-        let names = crate::fs::env::active_var_names();
+        let names = crate::fs::variables::names();
         var_suggest::suggest(&text, caret, &names)
     });
     let target = suggestion.as_ref().map(|_| input.entity_id());
@@ -156,7 +156,7 @@ fn popup(
             .p_1()
             .shadow_md()
             .children(matches.into_iter().enumerate().map(|(index, name)| {
-                let value = crate::fs::env::lookup(&name).unwrap_or_default();
+                let value = crate::fs::variables::lookup(&name).unwrap_or_default();
                 let input = input.clone();
                 h_flex()
                     .id(("var-suggestion", index))

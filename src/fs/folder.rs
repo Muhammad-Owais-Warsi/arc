@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::atomic;
 use super::request::RequestFileContent;
+use super::variable::Variable;
 use crate::auth::Credentials;
 
 pub const FOLDER_FILE: &str = ".folder.json";
@@ -13,12 +14,15 @@ pub const FOLDER_FILE: &str = ".folder.json";
 #[serde(default)]
 pub struct FolderFile {
     pub auth: Credentials,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<Variable>,
 }
 
 impl Default for FolderFile {
     fn default() -> Self {
         Self {
             auth: Credentials::Inherit,
+            variables: Vec::new(),
         }
     }
 }
@@ -29,13 +33,20 @@ pub struct Found<T> {
 }
 
 pub fn read(folder: &Path) -> FolderFile {
-    std::fs::read_to_string(folder.join(FOLDER_FILE))
+    let mut file: FolderFile = std::fs::read_to_string(folder.join(FOLDER_FILE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    super::secrets::fill(folder, &mut file.variables);
+    file
 }
 
 pub fn write(folder: &Path, file: &FolderFile) -> io::Result<()> {
+    let file = &FolderFile {
+        auth: file.auth.clone(),
+        variables: super::secrets::keep(folder, &file.variables),
+    };
+    super::variable::changed();
     let path = folder.join(FOLDER_FILE);
     if *file == FolderFile::default() {
         return match std::fs::remove_file(&path) {
@@ -48,6 +59,10 @@ pub fn write(folder: &Path, file: &FolderFile) -> io::Result<()> {
 }
 
 pub fn create(folder: &Path, file: &FolderFile) -> io::Result<()> {
+    let file = &FolderFile {
+        auth: file.auth.clone(),
+        variables: super::secrets::keep(folder, &file.variables),
+    };
     if *file == FolderFile::default() {
         return Ok(());
     }

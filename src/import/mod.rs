@@ -51,16 +51,23 @@ pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
             let written = write_collection(&collection, workspace)
                 .map_err(|err| format!("Arc couldn't write the requests: {err}"))?;
             let mut environments = Vec::new();
-            if !collection.variables.is_empty() {
-                environments.push(add_environment(&collection.name, collection.variables)?);
-            }
             for environment in collection.environments {
-                environments.push(add_environment(&environment.name, environment.variables)?);
+                fs::env::add(&environment.name)
+                    .map_err(|err| format!("Arc couldn't save the environment: {err}"))?;
+                environments.push(environment.name);
             }
             Ok(Outcome::Collection {
                 format,
                 written,
                 environments,
+            })
+        }
+        Imported::Environment(environment) if fs::env::is_all(&environment.name) => {
+            let variables = environment.variables.len();
+            add_shared(environment.variables)?;
+            Ok(Outcome::Environment {
+                name: environment.name,
+                variables,
             })
         }
         Imported::Environment(environment) => {
@@ -98,10 +105,36 @@ fn parse(file: &Path) -> Result<(Imported, Format), String> {
     }
 }
 
-fn add_environment(name: &str, variables: Vec<fs::request::KeyValue>) -> Result<String, String> {
+fn add_shared(variables: Vec<fs::variable::Variable>) -> Result<(), String> {
+    let mut rows = fs::env::read_shared();
+    for variable in variables {
+        let row = fs::request::KeyValue {
+            key: variable.key,
+            value: variable.value,
+            active: variable.active,
+        };
+        match rows.iter_mut().find(|kept| kept.key == row.key) {
+            Some(kept) => *kept = row,
+            None => rows.push(row),
+        }
+    }
+    fs::env::set_variables(fs::variable::ALL_ENVIRONMENTS, rows)
+        .map(|_| ())
+        .map_err(|err| format!("Arc couldn't save the workspace variables: {err}"))
+}
+
+fn add_environment(name: &str, variables: Vec<fs::variable::Variable>) -> Result<String, String> {
     let existing: Vec<Environment> =
         serde_json::from_str(&fs::env::read_environments()).unwrap_or_default();
     let name = unique_name(name, |candidate| existing.iter().any(|env| env.name == candidate));
+    let variables = variables
+        .into_iter()
+        .map(|variable| fs::request::KeyValue {
+            key: variable.key,
+            value: variable.value,
+            active: variable.active,
+        })
+        .collect();
     fs::env::set_variables(&name, variables)
         .map_err(|err| format!("Arc couldn't save the environment: {err}"))?;
     Ok(name)
@@ -111,6 +144,7 @@ impl Outcome {
     pub fn title(&self) -> String {
         match self {
             Outcome::Collection { written, .. } => format!("Imported “{}”", folder_name(written)),
+            Outcome::Environment { name, .. } if fs::env::is_all(name) => "Imported the workspace variables".to_string(),
             Outcome::Environment { name, .. } => format!("Imported the environment “{name}”"),
         }
     }

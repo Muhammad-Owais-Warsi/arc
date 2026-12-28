@@ -1,0 +1,76 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::{Deserialize, Serialize};
+
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub fn changed() {
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Relaxed)
+}
+
+pub const ALL_ENVIRONMENTS: &str = "All";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Variable {
+    pub key: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default = "enabled")]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub environment: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub secret: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+impl Variable {
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            value: value.into(),
+            active: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn tagged(mut self, environment: &str) -> Self {
+        self.environment = tag(environment);
+        self
+    }
+
+    pub fn hidden(mut self) -> Self {
+        self.secret = true;
+        self
+    }
+
+    pub fn for_every_environment(&self) -> bool {
+        self.environment.is_empty()
+    }
+
+    pub fn environment_label(&self) -> &str {
+        if self.for_every_environment() {
+            ALL_ENVIRONMENTS
+        } else {
+            &self.environment
+        }
+    }
+}
+
+pub fn tag(environment: &str) -> String {
+    match environment.trim() {
+        ALL_ENVIRONMENTS => String::new(),
+        name => name.to_string(),
+    }
+}

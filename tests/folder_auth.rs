@@ -14,6 +14,12 @@ mod env {
 
 #[path = "."]
 mod fs {
+    #[path = "../src/fs/variable.rs"]
+    pub mod variable;
+    #[path = "../src/fs/scope.rs"]
+    pub mod scope;
+    #[path = "../src/fs/secrets.rs"]
+    pub mod secrets;
     #[path = "../src/fs/atomic.rs"]
     pub mod atomic;
     #[path = "../src/fs/format.rs"]
@@ -47,7 +53,7 @@ fn bearer(token: &str) -> Credentials {
 }
 
 fn set_auth(folder: &Path, auth: Credentials) {
-    folder::write(folder, &FolderFile { auth }).unwrap();
+    folder::write(folder, &FolderFile { auth, ..Default::default() }).unwrap();
 }
 
 #[test]
