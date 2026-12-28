@@ -12,6 +12,7 @@ pub struct Collection {
     pub name: String,
     pub auth: Credentials,
     pub variables: Vec<KeyValue>,
+    pub environments: Vec<Environment>,
     pub children: Vec<Node>,
     pub notes: Vec<Note>,
 }
@@ -44,6 +45,11 @@ pub enum Skipped {
     Examples(usize),
     Auth(String),
     BinaryBody,
+    Assertions,
+    Variables,
+    Secret,
+    Request(String),
+    Unreadable,
 }
 
 pub fn parse(text: &str) -> Result<Imported, String> {
@@ -78,6 +84,7 @@ fn collection(value: &Value) -> Collection {
     let children = items(value.get("item"), &name, &mut notes);
     Collection {
         variables: pairs(value.get("variable"), "disabled"),
+        environments: Vec::new(),
         name,
         auth,
         children,
@@ -190,7 +197,7 @@ fn joined(url: &Value) -> String {
     format!("{protocol}{}{port}{path}", part("host", "."))
 }
 
-fn split_query(raw: &str, listed: Option<Vec<KeyValue>>) -> (String, Vec<KeyValue>) {
+pub fn split_query(raw: &str, listed: Option<Vec<KeyValue>>) -> (String, Vec<KeyValue>) {
     let (base, query) = match raw.split_once('?') {
         Some((base, query)) => (base, Some(query.split('#').next().unwrap_or_default())),
         None => (raw.split('#').next().unwrap_or_default(), None),
@@ -423,7 +430,7 @@ fn text(value: Option<&Value>) -> Option<String> {
     }
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
+pub fn plural(count: usize, one: &str, many: &str) -> String {
     if count == 1 {
         format!("1 {one}")
     } else {
@@ -467,6 +474,37 @@ pub fn left_out(notes: &[Note]) -> Vec<String> {
     }
     if binaries > 0 {
         lines.push(plural(binaries, "binary file body", "binary file bodies"));
+    }
+    let count = |kind: Skipped| notes.iter().filter(|note| note.kind == kind).count();
+    let assertions = count(Skipped::Assertions);
+    if assertions > 0 {
+        lines.push(plural(assertions, "set of assertions", "sets of assertions"));
+    }
+    let variables = count(Skipped::Variables);
+    if variables > 0 {
+        lines.push(plural(variables, "set of folder or request variables", "sets of folder or request variables"));
+    }
+    let secrets = count(Skipped::Secret);
+    if secrets > 0 {
+        lines.push(plural(secrets, "secret value", "secret values"));
+    }
+    let mut kinds: Vec<&str> = notes
+        .iter()
+        .filter_map(|note| match &note.kind {
+            Skipped::Request(kind) => Some(kind.as_str()),
+            _ => None,
+        })
+        .collect();
+    let requests = kinds.len();
+    kinds.sort_unstable();
+    kinds.dedup();
+    if requests > 0 {
+        let kinds = joined_names(&kinds);
+        lines.push(plural(requests, &format!("{kinds} request"), &format!("{kinds} requests")));
+    }
+    let unreadable = count(Skipped::Unreadable);
+    if unreadable > 0 {
+        lines.push(plural(unreadable, "file Arc couldn't read", "files Arc couldn't read"));
     }
     lines
 }

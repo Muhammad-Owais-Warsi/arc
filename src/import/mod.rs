@@ -1,3 +1,4 @@
+pub mod bruno;
 pub mod flow;
 pub mod openapi;
 pub mod postman;
@@ -12,11 +13,13 @@ use crate::env::Environment;
 use crate::fs;
 
 const NOT_OPENAPI_YAML: &str = "This YAML file isn't an OpenAPI or Swagger file.";
+const NOT_A_COLLECTION: &str = "This folder isn't a Bruno collection. Arc looks for a bruno.json or opencollection.yml file in it.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Postman,
     OpenApi,
+    Bruno,
 }
 
 impl Format {
@@ -24,6 +27,7 @@ impl Format {
         match self {
             Format::Postman => "https://muhammad-owais-warsi.github.io/arc/docs/postman.html#not-supported-yet",
             Format::OpenApi => "https://muhammad-owais-warsi.github.io/arc/docs/openapi.html#not-supported-yet",
+            Format::Bruno => "https://muhammad-owais-warsi.github.io/arc/docs/bruno.html#not-supported-yet",
         }
     }
 }
@@ -32,7 +36,7 @@ pub enum Outcome {
     Collection {
         format: Format,
         written: Written,
-        environment: Option<String>,
+        environments: Vec<String>,
     },
     Environment {
         name: String,
@@ -41,6 +45,39 @@ pub enum Outcome {
 }
 
 pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
+    let (imported, format) = parse(file)?;
+    match imported {
+        Imported::Collection(collection) => {
+            let written = write_collection(&collection, workspace)
+                .map_err(|err| format!("Arc couldn't write the requests: {err}"))?;
+            let mut environments = Vec::new();
+            if !collection.variables.is_empty() {
+                environments.push(add_environment(&collection.name, collection.variables)?);
+            }
+            for environment in collection.environments {
+                environments.push(add_environment(&environment.name, environment.variables)?);
+            }
+            Ok(Outcome::Collection {
+                format,
+                written,
+                environments,
+            })
+        }
+        Imported::Environment(environment) => {
+            let variables = environment.variables.len();
+            let name = add_environment(&environment.name, environment.variables)?;
+            Ok(Outcome::Environment { name, variables })
+        }
+    }
+}
+
+fn parse(file: &Path) -> Result<(Imported, Format), String> {
+    if let Some(bruno) = bruno::read(file) {
+        return bruno.map(|imported| (imported, Format::Bruno));
+    }
+    if file.is_dir() {
+        return Err(NOT_A_COLLECTION.into());
+    }
     let text = std::fs::read_to_string(file)
         .map_err(|err| format!("Arc couldn't read {}: {err}", file.display()))?;
     let yaml = file
@@ -55,30 +92,9 @@ pub fn import_file(file: &Path, workspace: &Path) -> Result<Outcome, String> {
     if yaml && !parsed.as_ref().is_ok_and(openapi::is_openapi) {
         return Err(parsed.err().unwrap_or_else(|| NOT_OPENAPI_YAML.into()));
     }
-    let (imported, format) = match parsed {
-        Ok(spec) if openapi::is_openapi(&spec) => {
-            (Imported::Collection(openapi::parse(&spec)?), Format::OpenApi)
-        }
-        _ => (postman::parse(text)?, Format::Postman),
-    };
-    match imported {
-        Imported::Collection(collection) => {
-            let written = write_collection(&collection, workspace)
-                .map_err(|err| format!("Arc couldn't write the requests: {err}"))?;
-            let environment = (!collection.variables.is_empty())
-                .then(|| add_environment(&collection.name, collection.variables))
-                .transpose()?;
-            Ok(Outcome::Collection {
-                format,
-                written,
-                environment,
-            })
-        }
-        Imported::Environment(environment) => {
-            let variables = environment.variables.len();
-            let name = add_environment(&environment.name, environment.variables)?;
-            Ok(Outcome::Environment { name, variables })
-        }
+    match parsed {
+        Ok(spec) if openapi::is_openapi(&spec) => Ok((Imported::Collection(openapi::parse(&spec)?), Format::OpenApi)),
+        _ => Ok((postman::parse(text)?, Format::Postman)),
     }
 }
 
@@ -103,12 +119,18 @@ impl Outcome {
         match self {
             Outcome::Collection {
                 written,
-                environment,
+                environments,
                 ..
             } => {
                 let mut summary = counts(written);
-                if let Some(environment) = environment {
-                    summary.push_str(&format!(" Variables are in the “{environment}” environment."));
+                match environments.as_slice() {
+                    [] => {}
+                    [only] => summary.push_str(&format!(" Variables are in the “{only}” environment.")),
+                    many => {
+                        let quoted: Vec<String> = many.iter().map(|name| format!("“{name}”")).collect();
+                        let quoted: Vec<&str> = quoted.iter().map(String::as_str).collect();
+                        summary.push_str(&format!(" Added the {} environments.", joined_names(&quoted)));
+                    }
                 }
                 let skipped = left_out(&written.notes);
                 if skipped.is_empty() {
@@ -133,13 +155,13 @@ impl Outcome {
         match self {
             Outcome::Collection {
                 written,
-                environment,
+                environments,
                 ..
             } => {
                 report["folder"] = folder_name(written).into();
                 report["requests"] = written.requests.into();
                 report["folders"] = written.folders.into();
-                report["environment"] = environment.clone().into();
+                report["environments"] = environments.clone().into();
                 report["left_out"] = written
                     .notes
                     .iter()

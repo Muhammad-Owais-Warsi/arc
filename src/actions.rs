@@ -24,6 +24,7 @@ pub mod arc {
             DockResponseBottom,
             DockResponseRight,
             FinishSetup,
+            ImportBruno,
             ImportOpenApi,
             ImportPostman,
             IncreaseBufferFontSize,

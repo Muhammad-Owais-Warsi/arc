@@ -15,6 +15,7 @@ const NO_WORKSPACE: &str = "Open a workspace first, then import into it.";
 pub enum Source {
     Postman,
     OpenApi,
+    Bruno,
 }
 
 impl Source {
@@ -22,6 +23,7 @@ impl Source {
         match self {
             Source::Postman => "Import from Postman",
             Source::OpenApi => "Import from OpenAPI",
+            Source::Bruno => "Import from Bruno",
         }
     }
 
@@ -29,6 +31,7 @@ impl Source {
         match self {
             Source::Postman => &["json"],
             Source::OpenApi => &["json", "yaml", "yml"],
+            Source::Bruno => &["json", "yml", "yaml", "bru"],
         }
     }
 
@@ -36,6 +39,7 @@ impl Source {
         match self {
             Source::Postman => "Postman collection or environment",
             Source::OpenApi => "OpenAPI or Swagger file",
+            Source::Bruno => "Bruno collection: bruno.json, opencollection.yml or an export",
         }
     }
 }

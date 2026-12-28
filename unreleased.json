@@ -1,5 +1,7 @@
 {
-  "new": [],
+  "new": [
+    "Import Bruno collections, both .bru and YAML, with their folders, auth and environments"
+  ],
   "better": [
     "Arc waits a minute after it starts before checking for updates, so the check never slows startup",
     "A tab an agent is working on shows that agent's icon instead of a star"

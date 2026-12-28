@@ -329,7 +329,7 @@ pub struct NewTab {}
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportPostman {
-    #[schemars(description = "Full path of the file on this computer: a Postman collection (v2.0 or v2.1), a Postman environment, or an OpenAPI 3 or Swagger 2.0 file in JSON or YAML")]
+    #[schemars(description = "Full path of the file on this computer: a Postman collection (v2.0 or v2.1), a Postman environment, an OpenAPI 3 or Swagger 2.0 file in JSON or YAML, or a Bruno collection folder, bruno.json, opencollection.yml or Bruno export")]
     pub path: String,
 }
 
@@ -459,6 +459,7 @@ const NAMES: &[&str] = &[
     "install_agent",
     "import_postman",
     "import_openapi",
+    "import_bruno",
     "save_stress_report",
     "stop_stress_test",
     "save_response",
@@ -491,7 +492,7 @@ pub const INSTRUCTIONS: &str = "You are working inside Arc, a desktop API client
 watching its window. Use the arc tools for everything: they act on the real tabs the user sees. \
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
-file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman; for an OpenAPI or Swagger file, import_openapi. Never a script. Environments and their variables are changed with list_environments, \
+file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman; for an OpenAPI or Swagger file, import_openapi; for a Bruno collection, import_bruno. Never a script. Environments and their variables are changed with list_environments, \
 set_variables and the other environment tools; folder and workspace auth with folder_auth. Save stress test \
 reports and response bodies with save_stress_report and save_response: pass file only when the user named a \
 place, otherwise Arc asks them. Use get_code for a curl command or code, and edit_request with curl to turn a \
@@ -550,6 +551,7 @@ pub fn definitions() -> Value {
         tool::<ListAgents>("list_agents", "List the coding agents Arc can install and which ones are installed", true),
         tool::<ImportPostman>("import_postman", "Import a Postman collection into the workspace as a folder of requests, or a Postman environment as an environment. Reports what could not be imported, such as scripts", false),
         tool::<ImportPostman>("import_openapi", "Import an OpenAPI 3 or Swagger 2.0 file (JSON or YAML) into the workspace as a folder of requests, one folder per tag, with the server address in a baseUrl variable", false),
+        tool::<ImportPostman>("import_bruno", "Import a Bruno collection into the workspace as a folder of requests, with its environments. The path can be the collection folder, its bruno.json or opencollection.yml, or a Bruno export file. Reports what could not be imported, such as scripts", false),
         tool::<SaveStressReport>("save_stress_report", "Save the results of a finished stress test as an HTML report, JSON or CSV, or read a short summary. Without a file Arc asks the user where to save it", false),
         tool::<Target>("stop_stress_test", "Stop a stress test that is running. The results so far are kept", false),
         tool::<SaveResponse>("save_response", "Save the latest response body of a request to a file. Without a file Arc asks the user where to save it", false),
@@ -622,7 +624,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "delete_cookies" => read(arguments).map(ToolRequest::DeleteCookies),
         "list_agents" => read::<ListAgents>(arguments).map(|_| ToolRequest::ListAgents),
         "install_agent" => read(arguments).map(ToolRequest::InstallAgent),
-        "import_postman" | "import_openapi" => read(arguments).map(ToolRequest::ImportPostman),
+        "import_postman" | "import_openapi" | "import_bruno" => read(arguments).map(ToolRequest::ImportPostman),
         "save_stress_report" => read(arguments).map(ToolRequest::SaveStressReport),
         "stop_stress_test" => read(arguments).map(ToolRequest::StopStressTest),
         "save_response" => read(arguments).map(ToolRequest::SaveResponse),

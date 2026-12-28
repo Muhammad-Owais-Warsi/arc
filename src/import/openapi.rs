@@ -58,6 +58,7 @@ pub fn parse(spec: &Value) -> Result<Collection, String> {
         name,
         auth,
         variables: reader.variables,
+        environments: Vec::new(),
         children,
         notes: reader.notes,
     })

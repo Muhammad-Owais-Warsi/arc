@@ -635,6 +635,15 @@ impl ApiClient {
         self.import_targets().pick(crate::import::flow::Source::Postman, window, cx);
     }
 
+    fn handle_import_bruno(
+        &mut self,
+        _: &crate::actions::arc::ImportBruno,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.import_targets().pick(crate::import::flow::Source::Bruno, window, cx);
+    }
+
     fn handle_import_openapi(
         &mut self,
         _: &crate::actions::arc::ImportOpenApi,
@@ -1194,6 +1203,7 @@ impl ApiClient {
         global!(crate::actions::arc::OpenCookies, handle_open_cookies);
         global!(crate::actions::arc::ImportPostman, handle_import_postman);
         global!(crate::actions::arc::ImportOpenApi, handle_import_openapi);
+        global!(crate::actions::arc::ImportBruno, handle_import_bruno);
         global!(ShowWelcome, handle_show_welcome);
         global!(crate::playground::actions::SendRequest, handle_send_request);
         global!(crate::playground::actions::StressTest, handle_stress_test);

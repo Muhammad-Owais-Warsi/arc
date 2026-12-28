@@ -231,6 +231,7 @@ fn announce_import(source: &str, window: &mut Window, cx: &mut App) {
     match source {
         "Postman" => return window.dispatch_action(Box::new(crate::actions::arc::ImportPostman), cx),
         "OpenAPI" => return window.dispatch_action(Box::new(crate::actions::arc::ImportOpenApi), cx),
+        "Bruno" => return window.dispatch_action(Box::new(crate::actions::arc::ImportBruno), cx),
         _ => {}
     }
     let message = format!("Importing from {source} isn't ready yet");
