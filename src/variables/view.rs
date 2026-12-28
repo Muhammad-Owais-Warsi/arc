@@ -11,7 +11,8 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use crate::fs;
 use crate::table_paste::{self, Cell};
 use crate::ui::draft_row;
-use crate::ui::tinted::{TINT, TINT_HOVER};
+use crate::ui::tinted::TINT_HOVER;
+use crate::ui::var_token::{TOKEN_EDGE, TOKEN_FILL, TOKEN_RADIUS};
 use crate::ui::tokens::alpha;
 use crate::ui::{
     FormControl, GhostButton, IconName, MenuButton, MenuItem, check_cell, edit_cell, edit_head, edit_table,
@@ -258,10 +259,12 @@ fn chip(
         .group(group.clone())
         .flex_none()
         .h(CHIP_HEIGHT)
-        .px_2()
+        .px_1()
         .gap_0p5()
-        .rounded_full()
-        .bg(alpha(tone, TINT))
+        .rounded(px(TOKEN_RADIUS))
+        .border_1()
+        .border_color(alpha(tone, TOKEN_EDGE))
+        .bg(alpha(tone, TOKEN_FILL))
         .hover(|this| this.bg(alpha(tone, TINT_HOVER)))
         .text_xs()
         .text_color(tone)

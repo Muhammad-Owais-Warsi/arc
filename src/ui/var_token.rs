@@ -11,6 +11,10 @@ use crate::ui::IconName;
 const CARD_WIDTH: Rems = rems(18.);
 const SECRET_DOTS: &str = "••••••••";
 
+pub(crate) const TOKEN_RADIUS: f32 = 3.;
+pub(crate) const TOKEN_EDGE: f32 = 0.28;
+pub(crate) const TOKEN_FILL: f32 = 0.12;
+
 pub fn render(token: &InlineTokenContext, cx: &App) -> AnyElement {
     let name = token.token().label().clone();
     let found = crate::fs::variables::current().get(&name).cloned();
@@ -32,9 +36,9 @@ pub fn render(token: &InlineTokenContext, cx: &App) -> AnyElement {
             InputToken::new(token)
                 .px_1()
                 .gap(px(3.))
-                .rounded(px(3.))
-                .border_color(accent.alpha(0.28))
-                .bg(accent.alpha(0.12))
+                .rounded(px(TOKEN_RADIUS))
+                .border_color(accent.alpha(TOKEN_EDGE))
+                .bg(accent.alpha(TOKEN_FILL))
                 .text_color(accent),
         )
         .into_any_element()
