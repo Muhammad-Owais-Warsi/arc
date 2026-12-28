@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
+use gpui_kit::component::combobox::{ComboboxEvent, ComboboxState};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::*;
 
 use crate::fs;
@@ -21,10 +23,13 @@ pub(super) struct Value {
     pub input: Entity<InputState>,
 }
 
+pub(super) type EnvironmentSelect = ComboboxState<SearchableVec<String>>;
+
 #[derive(Clone)]
 pub(super) struct Row {
     pub key: Entity<InputState>,
     pub values: Vec<Value>,
+    pub select: Entity<EnvironmentSelect>,
     pub active: bool,
     pub secret: bool,
 }
@@ -132,19 +137,40 @@ impl Variables {
         }
     }
 
-    pub fn toggle_environment(&mut self, ix: usize, environment: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_environments(&mut self, ix: usize, shown: &[String], window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.rows.get(ix) else {
             return;
         };
-        let environment = fs::variable::tag(environment);
-        if row.value_for(&environment).is_some() {
-            if row.values.len() > 1 {
-                self.rows[ix].values.retain(|value| value.environment != environment);
-                self.changed(cx);
-            }
-            return;
+        let mut wanted: Vec<String> = shown.iter().map(|name| fs::variable::tag(name)).collect();
+        if wanted.is_empty() {
+            wanted.push(row.values.first().map(|value| value.environment.clone()).unwrap_or_default());
         }
-        self.add_environment(ix, &environment, window, cx);
+        let missing: Vec<String> = wanted
+            .iter()
+            .filter(|name| row.value_for(name).is_none())
+            .cloned()
+            .collect();
+        for name in missing {
+            self.add_environment(ix, &name, window, cx);
+        }
+        self.rows[ix].values.retain(|value| wanted.contains(&value.environment));
+        let labels: Vec<String> = self.rows[ix].environments().iter().map(|name| label_of(name)).collect();
+        let select = self.rows[ix].select.clone();
+        select.update(cx, |select, cx| select.set_selected_values(&labels, window, cx));
+        self.changed(cx);
+    }
+
+    pub fn drop_environment(&mut self, ix: usize, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(ix) else {
+            return;
+        };
+        let kept: Vec<String> = row
+            .environments()
+            .into_iter()
+            .filter(|kept| *kept != fs::variable::tag(name))
+            .map(|kept| label_of(&kept))
+            .collect();
+        self.set_environments(ix, &kept, window, cx);
     }
 
     pub fn add_environment(&mut self, ix: usize, environment: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -162,6 +188,9 @@ impl Variables {
             environment: fs::variable::tag(environment),
             input,
         });
+        let labels: Vec<String> = self.rows[ix].environments().iter().map(|name| label_of(name)).collect();
+        let select = self.rows[ix].select.clone();
+        select.update(cx, |select, cx| select.set_selected_values(&labels, window, cx));
         self.changed(cx);
     }
 
@@ -209,13 +238,38 @@ impl Variables {
                 environment: variable.environment.clone(),
                 input: self.value_input(&variable.value, first.secret, window, cx),
             })
-            .collect();
+            .collect::<Vec<Value>>();
+        let shown: Vec<String> = group.iter().map(|variable| variable.environment.clone()).collect();
+        let select = self.environment_select(&shown, window, cx);
         Row {
             key,
             values,
+            select,
             active: first.active,
             secret: first.secret,
         }
+    }
+
+    fn environment_select(&mut self, chosen: &[String], window: &mut Window, cx: &mut Context<Self>) -> Entity<EnvironmentSelect> {
+        let mut choices: Vec<String> = std::iter::once(String::new()).chain(fs::env::names()).collect();
+        choices.extend(chosen.iter().filter(|name| !choices.contains(name)).cloned().collect::<Vec<_>>());
+        let picked: Vec<gpui_kit::component::IndexPath> = choices
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| chosen.contains(name))
+            .map(|(ix, _)| gpui_kit::component::IndexPath::new(ix))
+            .collect();
+        let labels: Vec<String> = choices.iter().map(|name| label_of(name)).collect();
+        let select = cx.new(|cx| ComboboxState::new(SearchableVec::new(labels), picked, window, cx).multiple(true));
+        cx.subscribe_in(&select, window, |this, select, event: &ComboboxEvent<SearchableVec<String>>, window, cx| {
+            if let ComboboxEvent::Change(shown) = event {
+                if let Some(ix) = this.rows.iter().position(|row| row.select == *select) {
+                    this.set_environments(ix, shown, window, cx);
+                }
+            }
+        })
+        .detach();
+        select
     }
 
     fn value_input(&mut self, text: &str, secret: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -245,8 +299,10 @@ impl DraftTable for Variables {
     fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         self.watch(&key, window, cx);
         self.watch(&value, window, cx);
+        let select = self.environment_select(&[String::new()], window, cx);
         self.rows.push(Row {
             key,
+            select,
             values: vec![Value {
                 environment: String::new(),
                 input: value,
@@ -295,5 +351,12 @@ impl crate::table_paste::FillRows for Variables {
         let replaced = usize::from(at < self.rows.len());
         self.rows.splice(at..at + replaced, made);
         self.changed(cx);
+    }
+}
+
+pub(super) fn label_of(environment: &str) -> String {
+    match environment {
+        "" => fs::variable::ALL_ENVIRONMENTS.to_string(),
+        name => name.to_string(),
     }
 }

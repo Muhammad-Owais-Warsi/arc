@@ -1,14 +1,14 @@
-use gpui_kit::component::button::Button;
+﻿use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::popover::Popover;
+use gpui_kit::component::combobox::Combobox;
 use gpui_kit::component::table::TableRow;
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::model::{Row, Variables};
+use super::model::{Row, Variables, label_of};
+use gpui_kit::component::searchable_list::SearchableVec;
 use crate::fs;
-use crate::fs::variable::ALL_ENVIRONMENTS;
 use crate::table_paste::{self, Cell};
 use crate::ui::draft_row;
 use crate::ui::{
@@ -16,9 +16,8 @@ use crate::ui::{
     edit_table_header, remove_cell, var_input,
 };
 
-const ENVIRONMENT_WIDTH: Rems = rems(10.);
-const CHOOSER_WIDTH: Rems = rems(22.);
-const CHOOSER_NAME_WIDTH: Rems = rems(6.);
+const ENVIRONMENT_WIDTH: Rems = rems(13.);
+const SHOWN_CHIPS: usize = 2;
 const MENU_WIDTH: Rems = rems(2.25);
 
 impl Variables {
@@ -106,72 +105,46 @@ impl Variables {
             .into_any_element()
     }
 
-    fn environment_chooser(&self, i: usize, row: &Row, cx: &mut Context<Self>) -> Popover {
+    fn environment_chooser(&self, i: usize, row: &Row, cx: &mut Context<Self>) -> Combobox<SearchableVec<String>> {
         let table = cx.entity().downgrade();
-        let names = row.environments();
         let known = fs::env::names();
-        let missing = names.iter().any(|name| !name.is_empty() && !known.contains(name));
-        let label = match names.len() {
-            count if count > 2 => format!("{count} environments"),
-            _ => names
-                .iter()
-                .map(|name| if name.is_empty() { ALL_ENVIRONMENTS } else { name.as_str() })
-                .collect::<Vec<_>>()
-                .join(", "),
-        };
-        let only_all = names.len() == 1 && names[0].is_empty();
-        let trigger = Button::new(format!("variable-env-{i}"))
-            .ghost_on_panel(cx)
-            .small()
-            .label(label)
-            .icon(IconName::ChevronDown)
-            .when(only_all, |this| this.text_color(cx.theme().muted_foreground))
-            .when(missing, |this| this.text_color(cx.theme().danger))
-            .when(missing, |this| this.tooltip("Uses an environment that doesn't exist anymore"));
-        Popover::new(("variable-env-chooser", i))
-            .anchor(Anchor::TopLeft)
-            .trigger(trigger)
-            .content(move |_, _, cx| {
-                let Some(row) = table.upgrade().and_then(|table| table.read(cx).row(i)) else {
-                    return div().into_any_element();
+        let values: Vec<(String, String, bool)> = row
+            .environments()
+            .into_iter()
+            .map(|name| {
+                let value = match row.secret {
+                    true => "â€¢â€¢â€¢â€¢".to_string(),
+                    false => row.value_for(&name).map(|value| value.input.read(cx).value().to_string()).unwrap_or_default(),
                 };
-                let table = table.clone();
-                let muted = cx.theme().muted_foreground;
-                let choices = std::iter::once(String::new()).chain(fs::env::names()).map(|name| {
-                    let value = row.value_for(&name).cloned();
-                    let shown = if name.is_empty() { ALL_ENVIRONMENTS.to_string() } else { name.clone() };
-                    let table = table.clone();
-                    let toggled = name.clone();
-                    h_flex()
-                        .gap_2()
-                        .h(rems(2.))
-                        .child(crate::ui::tick_box::tick_box(
-                            format!("variable-env-{i}-{shown}"),
-                            value.is_some(),
-                            move |_, window, cx| {
-                                let _ = table.update(cx, |this, cx| this.toggle_environment(i, &toggled, window, cx));
-                            },
-                            cx,
-                        ))
-                        .child(div().flex_none().w(CHOOSER_NAME_WIDTH).truncate().child(shown))
-                        .child(div().flex_1().min_w_0().map(|cell| match value {
-                            Some(value) => cell.child(var_input::wrap(&value.input, Input::new(&value.input).form_control(), cx)),
-                            None => cell.text_color(muted).child("Not used"),
-                        }))
-                });
-                v_flex()
-                    .w(CHOOSER_WIDTH)
+                let missing = !name.is_empty() && !known.contains(&name);
+                (label_of(&name), value, missing)
+            })
+            .collect();
+        Combobox::new(&row.select)
+            .small()
+            .w_full()
+            .menu_width(rems(12.))
+            .render_trigger(move |_, _, cx| {
+                let removable = values.len() > 1;
+                let hidden = values.len().saturating_sub(SHOWN_CHIPS);
+                h_flex()
+                    .w_full()
+                    .min_w_0()
                     .gap_1()
-                    .child(div().text_xs().text_color(muted).child("Use in"))
-                    .children(choices)
-                    .child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("An environment's own value wins over All."),
-                    )
-                    .into_any_element()
+                    .overflow_hidden()
+                    .children(values.iter().take(SHOWN_CHIPS).map(|(label, value, missing)| {
+                        chip(i, label, value, *missing, removable.then(|| table.clone()), cx)
+                    }))
+                    .when(hidden > 0, |this| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .px_1()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(format!("+{hidden}")),
+                        )
+                    })
             })
     }
 
@@ -242,4 +215,51 @@ fn value_heading() -> String {
         active if active.is_empty() => "Value".to_string(),
         active => format!("Value in {active}"),
     }
+}
+
+fn chip(
+    i: usize,
+    label: &str,
+    value: &str,
+    missing: bool,
+    table: Option<WeakEntity<Variables>>,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let name = label.to_string();
+    let tip = match (missing, value.is_empty()) {
+        (true, _) => format!("{label} doesn't exist anymore"),
+        (false, true) => format!("Empty in {label}"),
+        (false, false) => format!("{value} in {label}"),
+    };
+    h_flex()
+        .id(SharedString::from(format!("variable-env-chip-{i}-{label}")))
+        .flex_none()
+        .gap_0p5()
+        .pl_1p5()
+        .map(|this| match table.is_some() {
+            true => this.pr_0p5(),
+            false => this.pr_1p5(),
+        })
+        .rounded_sm()
+        .bg(theme.border)
+        .text_xs()
+        .text_color(if missing { theme.danger } else { theme.secondary_foreground })
+        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .child(label.to_string())
+        .when_some(table, |this, table| {
+            this.child(
+                div()
+                    .id(SharedString::from(format!("variable-env-chip-x-{i}-{name}")))
+                    .rounded_sm()
+                    .px_0p5()
+                    .text_color(theme.muted_foreground)
+                    .hover(|this| this.text_color(theme.foreground))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        let _ = table.update(cx, |this, cx| this.drop_environment(i, &name, window, cx));
+                    })
+                    .child(gpui_kit::component::Icon::new(IconName::Close).xsmall()),
+            )
+        })
 }
