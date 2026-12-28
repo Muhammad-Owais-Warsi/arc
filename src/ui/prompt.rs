@@ -82,6 +82,10 @@ fn show(
     detail: Option<SharedString>,
     choices: Vec<Choice>,
 ) {
+    if crate::background_window::in_background() {
+        eprintln!("[prompt] {message}\n{}", detail.as_deref().unwrap_or_default());
+        return;
+    }
     let buttons: Vec<PromptButton> = choices.iter().map(Choice::button).collect();
     let answer = window.prompt(level, &message, detail.as_deref(), &buttons, cx);
     window
