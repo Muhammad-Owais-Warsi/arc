@@ -1,11 +1,11 @@
 use gpui_kit::component::tree::tree;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::actions::{CloneEnv, CopyEnv, DeleteEnv};
 use super::panel_model::{EnvPanel, EnvPanelEvent};
-use crate::ui::{IconName, MenuItem, RightClickMenu, panel_title, tree_row};
+use crate::ui::{MenuItem, RightClickMenu, panel_title, tree_row};
 
 impl Render for EnvPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -127,13 +127,7 @@ impl EnvPanel {
                 h_flex()
                     .w_full()
                     .gap_1p5()
-                    .child(
-                        h_flex()
-                            .flex_none()
-                            .size_3p5()
-                            .justify_center()
-                            .child(Icon::new(IconName::Variable).xsmall().text_color(muted)),
-                    )
+                    .child(div().flex_none().size_3p5())
                     .child(div().flex_1().min_w_0().truncate().text_color(muted).child("All Environments"))
                     .child(div().flex_none().text_xs().text_color(muted).child(self.shared_count().to_string())),
             )

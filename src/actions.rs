@@ -7,6 +7,7 @@ pub mod arc {
         arc,
         [
             CheckForUpdates,
+            MakeVariable,
             CopyAsCode,
             CopyAsCurl,
             CopySystemSpecsIntoClipboard,

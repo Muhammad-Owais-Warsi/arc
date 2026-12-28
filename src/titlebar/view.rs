@@ -170,7 +170,6 @@ impl Render for TitleBarView {
                                         .map(|name| {
                                             CommandItem::new()
                                                 .label(name.clone())
-                                                .icon(IconName::Variable)
                                                 .checked(name == &active)
                                         })
                                         .chain(create_row(&query, &query, &existing, |name| format!("Create \"{name}\"")))

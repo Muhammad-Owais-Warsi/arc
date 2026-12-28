@@ -74,3 +74,23 @@ pub fn tag(environment: &str) -> String {
         name => name.to_string(),
     }
 }
+
+pub fn grouped(variables: &[Variable]) -> Vec<Vec<Variable>> {
+    let mut groups: Vec<Vec<Variable>> = Vec::new();
+    for variable in variables {
+        let home = groups.iter_mut().find(|group| {
+            !variable.key.is_empty()
+                && group[0].key == variable.key
+                && group.iter().all(|kept| kept.environment != variable.environment)
+        });
+        match home {
+            Some(group) => group.push(variable.clone()),
+            None => groups.push(vec![variable.clone()]),
+        }
+    }
+    groups
+}
+
+pub fn flattened(variables: &[Variable]) -> Vec<Variable> {
+    grouped(variables).into_iter().flatten().collect()
+}

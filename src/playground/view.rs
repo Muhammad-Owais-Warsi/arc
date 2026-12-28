@@ -200,6 +200,7 @@ impl RequestPlayground {
 impl Render for RequestPlayground {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.publish_scope(window, cx);
+        self.offer_home(window, cx);
         div()
             .key_context("RequestPlayground")
             .on_action((cx.listener(Self::handle_copy_url)))

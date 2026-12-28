@@ -120,7 +120,30 @@ pub fn wrap(input: &Entity<InputState>, element: Input, cx: &App) -> AnyElement 
                 cx.stop_propagation();
             }
         })
-        .child(element.token(|token, _, cx| crate::ui::var_token::render(token, cx)))
+        .on_action({
+            let input = input.clone();
+            move |_: &crate::actions::arc::MakeVariable, window: &mut Window, cx: &mut App| {
+                crate::variables::make::open(&input, window, cx);
+            }
+        })
+        .child(
+            element
+                .token(|token, _, cx| crate::ui::var_token::render(token, cx))
+                .context_menu({
+                    let input = input.clone();
+                    move |menu, _, cx| {
+                        let state = input.read(cx);
+                        let capabilities = state.context_menu_capabilities();
+                        let menu = match crate::variables::make::can_make(&input, cx) {
+                            true => menu
+                                .menu("Make Variable…", Box::new(crate::actions::arc::MakeVariable))
+                                .separator(),
+                            false => menu,
+                        };
+                        gpui_kit::component::input::default_context_menu(menu, capabilities)
+                    }
+                }),
+        )
         .children(list)
         .into_any_element()
 }

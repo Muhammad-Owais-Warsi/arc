@@ -1,3 +1,4 @@
+pub mod make;
 pub mod model;
 mod view;
 

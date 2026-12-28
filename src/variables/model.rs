@@ -16,12 +16,42 @@ pub enum VariablesEvent {
 impl EventEmitter<VariablesEvent> for Variables {}
 
 #[derive(Clone)]
+pub(super) struct Value {
+    pub environment: String,
+    pub input: Entity<InputState>,
+}
+
+#[derive(Clone)]
 pub(super) struct Row {
     pub key: Entity<InputState>,
-    pub value: Entity<InputState>,
+    pub values: Vec<Value>,
     pub active: bool,
-    pub environment: String,
     pub secret: bool,
+}
+
+impl Row {
+    pub fn value_for(&self, environment: &str) -> Option<&Value> {
+        self.values.iter().find(|value| value.environment == environment)
+    }
+
+    pub fn shown(&self, environment: &str) -> Option<&Value> {
+        self.value_for(environment).or_else(|| self.value_for(""))
+    }
+
+    pub fn environments(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::iter::once(String::new())
+            .chain(fs::env::names())
+            .filter(|name| self.value_for(name).is_some())
+            .collect();
+        let unknown: Vec<String> = self
+            .values
+            .iter()
+            .map(|value| value.environment.clone())
+            .filter(|name| !names.contains(name))
+            .collect();
+        names.extend(unknown);
+        names
+    }
 }
 
 pub struct Variables {
@@ -53,24 +83,19 @@ impl Variables {
     }
 
     pub fn load(&mut self, variables: &[Variable], window: &mut Window, cx: &mut Context<Self>) {
-        self.rows = variables
+        self.rows = fs::variable::grouped(variables)
             .iter()
-            .map(|variable| self.made_row(variable, window, cx))
+            .map(|group| self.made_row(group, window, cx))
             .collect();
         cx.notify();
     }
 
     pub fn variables(&self, cx: &App) -> Vec<Variable> {
-        self.rows.iter().map(|row| variable_of(row, cx)).collect()
+        self.rows.iter().flat_map(|row| variables_of(row, cx)).collect()
     }
 
     pub fn matches(&self, saved: &[Variable], cx: &App) -> bool {
-        self.rows.len() == saved.len()
-            && self
-                .rows
-                .iter()
-                .zip(saved)
-                .all(|(row, kept)| variable_of(row, cx) == *kept)
+        self.variables(cx) == fs::variable::flattened(saved)
     }
 
     pub fn row_count(&self) -> usize {
@@ -87,6 +112,12 @@ impl Variables {
         self.adopt(key, value, window, cx);
     }
 
+    pub fn add_variable(&mut self, variable: Variable, window: &mut Window, cx: &mut Context<Self>) {
+        let made = self.made_row(&[variable], window, cx);
+        self.rows.push(made);
+        self.changed(cx);
+    }
+
     pub fn remove_row(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.rows.len() {
             self.rows.remove(ix);
@@ -101,23 +132,36 @@ impl Variables {
         }
     }
 
-    pub fn set_environment(&mut self, ix: usize, environment: &str, cx: &mut Context<Self>) {
-        if let Some(row) = self.rows.get_mut(ix) {
-            row.environment = fs::variable::tag(environment);
-            self.changed(cx);
-        }
-    }
-
-    pub fn copy_to_environment(&mut self, ix: usize, environment: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn toggle_environment(&mut self, ix: usize, environment: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.rows.get(ix) else {
             return;
         };
-        let copy = Variable {
-            environment: fs::variable::tag(environment),
-            ..variable_of(row, cx)
+        let environment = fs::variable::tag(environment);
+        if row.value_for(&environment).is_some() {
+            if row.values.len() > 1 {
+                self.rows[ix].values.retain(|value| value.environment != environment);
+                self.changed(cx);
+            }
+            return;
+        }
+        self.add_environment(ix, &environment, window, cx);
+    }
+
+    pub fn add_environment(&mut self, ix: usize, environment: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(ix) else {
+            return;
         };
-        let made = self.made_row(&copy, window, cx);
-        self.rows.insert(ix + 1, made);
+        let start = row
+            .shown(&fs::env::read_active())
+            .or_else(|| row.values.first())
+            .map(|value| value.input.read(cx).value().to_string())
+            .unwrap_or_default();
+        let secret = row.secret;
+        let input = self.value_input(&start, secret, window, cx);
+        self.rows[ix].values.push(Value {
+            environment: fs::variable::tag(environment),
+            input,
+        });
         self.changed(cx);
     }
 
@@ -126,8 +170,10 @@ impl Variables {
             return;
         };
         row.secret = secret;
-        let value = row.value.clone();
-        value.update(cx, |state, cx| state.set_masked(secret, window, cx));
+        let inputs: Vec<_> = row.values.iter().map(|value| value.input.clone()).collect();
+        for input in inputs {
+            input.update(cx, |state, cx| state.set_masked(secret, window, cx));
+        }
         self.changed(cx);
     }
 
@@ -135,17 +181,14 @@ impl Variables {
         let Some(row) = self.rows.get(ix) else {
             return;
         };
-        let variable = variable_of(row, cx);
-        match fs::variables::copy_into(target, &variable) {
-            Ok(()) => ToastRoot::show(
-                cx,
-                ToastVariant::Success,
-                format!("Copied {} to {name}", variable.key).into(),
-            ),
+        let variables = variables_of(row, cx);
+        let key = variables.first().map(|variable| variable.key.clone()).unwrap_or_default();
+        match variables.iter().try_for_each(|variable| fs::variables::copy_into(target, variable)) {
+            Ok(()) => ToastRoot::show(cx, ToastVariant::Success, format!("Copied {key} to {name}").into()),
             Err(err) => ToastRoot::show_detail(
                 cx,
                 ToastVariant::Error,
-                format!("Could not copy {}", variable.key).into(),
+                format!("Could not copy {key}").into(),
                 err.to_string().into(),
             ),
         }
@@ -156,35 +199,41 @@ impl Variables {
         cx.notify();
     }
 
-    fn made_row(&mut self, variable: &Variable, window: &mut Window, cx: &mut Context<Self>) -> Row {
-        let key = cx.new(|cx| InputState::new(window, cx).default_value(variable.key.clone()));
-        let secret = variable.secret;
-        let value = cx.new(|cx| {
-            InputState::new(window, cx)
-                .masked(secret)
-                .default_value(variable.value.clone())
-        });
-        fs::env_tokens::sync_tokens(&value, window, cx);
-        self.watch(&key, &value, window, cx);
+    fn made_row(&mut self, group: &[Variable], window: &mut Window, cx: &mut Context<Self>) -> Row {
+        let first = group.first().cloned().unwrap_or_else(|| Variable::new("", ""));
+        let key = cx.new(|cx| InputState::new(window, cx).default_value(first.key.clone()));
+        self.watch(&key, window, cx);
+        let values = group
+            .iter()
+            .map(|variable| Value {
+                environment: variable.environment.clone(),
+                input: self.value_input(&variable.value, first.secret, window, cx),
+            })
+            .collect();
         Row {
             key,
-            value,
-            active: variable.active,
-            environment: variable.environment.clone(),
-            secret,
+            values,
+            active: first.active,
+            secret: first.secret,
         }
     }
 
-    fn watch(&mut self, key: &Entity<InputState>, value: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
-        for input in [key, value] {
-            cx.subscribe_in(input, window, |_, state, event, window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    fs::env_tokens::sync_tokens(state, window, cx);
-                    cx.emit(VariablesEvent::Changed);
-                }
-            })
-            .detach();
-        }
+    fn value_input(&mut self, text: &str, secret: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        let text = text.to_string();
+        let input = cx.new(|cx| InputState::new(window, cx).masked(secret).default_value(text));
+        fs::env_tokens::sync_tokens(&input, window, cx);
+        self.watch(&input, window, cx);
+        input
+    }
+
+    fn watch(&mut self, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.subscribe_in(input, window, |_, state, event, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                fs::env_tokens::sync_tokens(state, window, cx);
+                cx.emit(VariablesEvent::Changed);
+            }
+        })
+        .detach();
     }
 }
 
@@ -194,26 +243,33 @@ impl DraftTable for Variables {
     }
 
     fn adopt(&mut self, key: Entity<InputState>, value: Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
-        self.watch(&key, &value, window, cx);
+        self.watch(&key, window, cx);
+        self.watch(&value, window, cx);
         self.rows.push(Row {
             key,
-            value,
+            values: vec![Value {
+                environment: String::new(),
+                input: value,
+            }],
             active: true,
-            environment: String::new(),
             secret: false,
         });
         self.changed(cx);
     }
 }
 
-fn variable_of(row: &Row, cx: &App) -> Variable {
-    Variable {
-        key: row.key.read(cx).value().to_string(),
-        value: row.value.read(cx).value().to_string(),
-        active: row.active,
-        environment: row.environment.clone(),
-        secret: row.secret,
-    }
+fn variables_of(row: &Row, cx: &App) -> Vec<Variable> {
+    let key = row.key.read(cx).value().to_string();
+    row.values
+        .iter()
+        .map(|value| Variable {
+            key: key.clone(),
+            value: value.input.read(cx).value().to_string(),
+            active: row.active,
+            environment: value.environment.clone(),
+            secret: row.secret,
+        })
+        .collect()
 }
 
 impl crate::table_paste::FillRows for Variables {
@@ -234,7 +290,7 @@ impl crate::table_paste::FillRows for Variables {
         let at = at.min(self.rows.len());
         let made: Vec<Row> = pasted
             .iter()
-            .map(|variable| self.made_row(variable, window, cx))
+            .map(|variable| self.made_row(std::slice::from_ref(variable), window, cx))
             .collect();
         let replaced = usize::from(at < self.rows.len());
         self.rows.splice(at..at + replaced, made);

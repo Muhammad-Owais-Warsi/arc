@@ -393,6 +393,15 @@ impl RequestPlayground {
         }
     }
 
+    pub fn offer_home(&self, window: &Window, cx: &mut App) {
+        let start = self
+            .path
+            .as_deref()
+            .and_then(|path| std::path::Path::new(path).parent())
+            .map(std::path::Path::to_path_buf);
+        crate::variables::make::offer_home(&self.focus, &self.variables, start, window, cx);
+    }
+
     pub fn reload_variables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.path.clone().filter(|_| !self.dirty) else {
             return;

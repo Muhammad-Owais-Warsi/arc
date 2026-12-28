@@ -148,3 +148,19 @@ fn spans_stop_at_line_ends_and_handle_wide_characters() {
     let names: Vec<&str> = spans.iter().map(|(_, _, name)| name.as_str()).collect();
     assert_eq!(names, vec!["a", "c"]);
 }
+
+#[test]
+fn one_name_groups_its_environments_and_keeps_true_duplicates_apart() {
+    use fs::variable::{Variable, grouped};
+    let rows = vec![
+        Variable::new("userId", "1").tagged("Local"),
+        Variable::new("region", "eu"),
+        Variable::new("userId", "500").tagged("Prod"),
+        Variable::new("userId", "9").tagged("Local"),
+    ];
+    let groups = grouped(&rows);
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0], vec![rows[0].clone(), rows[2].clone()]);
+    assert_eq!(groups[1], vec![rows[1].clone()]);
+    assert_eq!(groups[2], vec![rows[3].clone()]);
+}

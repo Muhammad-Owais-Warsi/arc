@@ -54,6 +54,13 @@ fn run(line: &str, window: &mut Window, cx: &mut App) -> String {
     let at = |ix: usize| numbers.get(ix).copied().unwrap_or_default();
     let answer = match verb {
         "scale" => return window.scale_factor().to_string(),
+        "action" => match cx.build_action(rest.trim(), None) {
+            Ok(action) => {
+                window.dispatch_action(action, cx);
+                "ok".to_string()
+            }
+            Err(err) => err.to_string(),
+        },
         "move" => {
             pointer(window, cx, at(0), at(1), 0);
             "ok".to_string()
