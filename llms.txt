@@ -80,7 +80,7 @@ Every page is also plain Markdown. All of them in one file: https://muhammad-owa
 - [Authorization](https://muhammad-owais-warsi.github.io/arc/docs/auth.md): Set how a request signs in from its Authorization tab.
 - [Cookies](https://muhammad-owais-warsi.github.io/arc/docs/cookies.md): Each workspace has its own cookie jar.
 - [Responses](https://muhammad-owais-warsi.github.io/arc/docs/responses.md): The response opens below the request, or on the right if you set Response to the right in Settings. Press Ctrl+J (Cmd+J) to show or hide it.
-- [Environments](https://muhammad-owais-warsi.github.io/arc/docs/environments.md): Environments let one request work against different servers or accounts. A new workspace starts with local and production.
+- [Variables & Environments](https://muhammad-owais-warsi.github.io/arc/docs/environments.md): Variables let one request work against different servers or accounts. Write a variable as {{name}}, and Arc fills it in when it sends the request. Variables wor
 - [cURL & Code](https://muhammad-owais-warsi.github.io/arc/docs/curl-and-code.md): Paste a command that starts with curl into the URL bar. Arc turns it into a request: method, address, query params, headers, body, auth and cookies.
 - [Stress Tests](https://muhammad-owais-warsi.github.io/arc/docs/stress-tests.md): A stress test sends the same request many times and shows how your server copes.
 - [Git](https://muhammad-owais-warsi.github.io/arc/docs/git.md): Because a workspace is a folder of files, you can keep it in Git and share it. Arc's Git panel works with the Git already installed on your computer.

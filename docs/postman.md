@@ -20,8 +20,9 @@ Arc imports Postman collections, environments and globals.
 | No Auth, Inherit, Bearer, Basic, API Key | The same, on collections, folders and requests |
 | Follow redirects, max redirects, SSL checks | Request settings |
 | `{{variables}}` | Kept as they are |
-| Collection variables | A new environment named after the collection |
-| Environment and globals files | A new environment |
+| Collection and folder variables | Variables on the same folders, for all environments |
+| Environment files | A new environment, with its values in the workspace |
+| Globals files | Workspace variables for all environments |
 
 ## Not Supported Yet
 

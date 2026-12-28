@@ -50,7 +50,6 @@ On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
 | Action | Keys |
 |---|---|
 | File panel | `Ctrl+B` |
-| Environment panel | `Ctrl+Alt+B` |
 | Git panel | `Ctrl+Alt+G` |
 | Response | `Ctrl+J` |
 | Agent panel | `Ctrl+Shift+/` |

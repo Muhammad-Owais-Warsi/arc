@@ -82,6 +82,14 @@ Saves results as HTML, JSON or CSV, or reads a summary.
 
 Lists environments and variables, with secret values hidden.
 
+### list_variables
+
+Lists every variable a request can use, with where it's set and its environment. Values are hidden unless you let agents read them.
+
+### find_variable
+
+Finds every place a variable is set, in the workspace, folders and older requests.
+
 ### switch_environment
 
 Makes another environment active.
@@ -96,7 +104,7 @@ Deletes an environment. *Asks.*
 
 ### set_variables
 
-Adds, changes, switches on or off, or removes variables.
+Adds, changes, switches on or off, or removes variables of the workspace or a folder.
 
 ## Workspace Tools
 

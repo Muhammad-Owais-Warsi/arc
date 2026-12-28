@@ -36,4 +36,4 @@ Changes the agent makes show up in your tabs as it works. They stay unsaved unti
 
 When the agent wants to do something that needs your approval, Arc shows a card in the thread. See [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md).
 
-> **Note**: What the agent reads, including responses, goes to its model provider. Variable values stay hidden.
+> **Note**: What the agent reads, including responses, goes to its model provider. Variable values stay hidden unless you turn on **Let Agents Read Variable Values** in Settings.

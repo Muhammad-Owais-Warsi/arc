@@ -29,8 +29,9 @@ Arc copies the requests into your workspace. Your Bruno collection isn't changed
 | Collection and folder headers | Added to each request inside them |
 | Follow redirects, max redirects, timeout | Request settings |
 | `{{variables}}` | Kept as they are |
-| Collection variables | A new environment named after the collection |
-| Environments | A new environment for each one |
+| Collection and folder variables | Variables on the same folders, for all environments |
+| Request variables | Moved to the request's folder. A request keeps its own only when the folder already uses that name. |
+| Environments | A new environment for each one, with its values on the collection's folder |
 
 ### Headers Bruno Adds for You
 
@@ -48,8 +49,8 @@ After an import, Arc lists what it left out and how many of each. The lists belo
 
 - **Scripts**: pre-request, post-response and test scripts, on requests, folders and the collection. [Scripts are planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/95).
 - **Assertions**: the checks in a request's Assert tab.
-- **Folder and request variables**: variables set in a folder's or a request's Vars tab, before or after the request. Collection variables and environments do come over.
-- **Secret values**: the variable comes over with an empty value, so you can fill it in. Bruno keeps secrets out of its files, so they were never in the collection.
+- **Variables set from a response**: the post-response variables in a request's Vars tab. Variables set before the request do come over.
+- **Secret values**: the variable comes over marked as secret, with an empty value, so you can fill it in. Bruno keeps secrets out of its files, so they were never in the collection.
 - **Saved examples**: example responses saved on a request.
 - **gRPC and WebSocket requests**: Arc doesn't have these request types yet. HTTP and GraphQL requests in the same collection still come over.
 - **Binary file bodies**: a body made of one file. The request comes over with an empty body.

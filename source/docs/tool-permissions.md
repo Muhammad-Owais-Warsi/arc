@@ -40,6 +40,6 @@ Agents also ask about their own actions, with their own choices. Arc shows those
 
 These always apply:
 
-- Agents see variable names such as `{{token}}`, never their values.
+- Agents see variable names such as `{{token}}`, not their values, unless you turn on **Let Agents Read Variable Values** in Settings. Agents can't turn it on themselves.
 - Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`, in requests, responses, diffs and generated code.
 - Agents can't change automatic updates or your list of agents.

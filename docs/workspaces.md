@@ -44,8 +44,8 @@ Other files Arc keeps in a workspace:
 
 | File | What it holds |
 |---|---|
-| `.folder.json` | A folder's auth |
-| `.arc/environments.json` | Your environments and their values |
+| `.folder.json` | A folder's auth and variables |
+| `.arc/environments.json` | Your environments and workspace variables |
 
 Both are kept out of Git, so tokens and passwords stay on your computer.
 

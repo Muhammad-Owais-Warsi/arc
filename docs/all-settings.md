@@ -35,7 +35,6 @@ Sizes can be from 8 to 72.
 | Key | Default | Options |
 |---|---|---|
 | `panel.file_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
-| `panel.env_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
 | `panel.git_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
 | `panel.agent_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
 
@@ -54,3 +53,4 @@ Each panel also has a `default_width`, which is `300` by default.
 |---|---|---|
 | `agent_servers` | `{}` | Your own agents. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md). |
 | `agent.favorite_models` | `[]` | Models pinned at the top of the model picker |
+| `agent.read_variable_values` | `false` | Lets agents read variable values. Secret variables stay hidden. Agents can't change it. |

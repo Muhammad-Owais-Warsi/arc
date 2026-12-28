@@ -359,8 +359,8 @@ Other files Arc keeps in a workspace:
 
 | File | What it holds |
 |---|---|
-| `.folder.json` | A folder's auth |
-| `.arc/environments.json` | Your environments and their values |
+| `.folder.json` | A folder's auth and variables |
+| `.arc/environments.json` | Your environments and workspace variables |
 
 Both are kept out of Git, so tokens and passwords stay on your computer.
 
@@ -548,36 +548,61 @@ When a server streams events (`text/event-stream`), they appear live as they arr
 
 Source: https://muhammad-owais-warsi.github.io/arc/docs/environments.md
 
-# Environments
+# Variables & Environments
 
-Environments let one request work against different servers or accounts. A new workspace starts with `local` and `production`.
-
-## Variables
-
-Write a variable as `{{name}}`. Arc fills it in from the **active** environment when it sends the request. Variables work in:
+Variables let one request work against different servers or accounts. Write a variable as `{{name}}`, and Arc fills it in when it sends the request. Variables work in:
 
 - the address
 - query param and header values
 - bodies, including form fields and file paths
 - every auth field
 
-A variable that isn't defined is sent as typed, such as `{{name}}`. The editors suggest variable names as you type.
+A variable that isn't set is shown in red and sent as typed, such as `{{name}}`. The editors suggest variable names as you type.
 
-## Switch Environments
+## Where Variables Live
 
-Pick an environment from the menu at the top of the window, next to the workspace name. Type a new name there to create an environment.
+| Place | Where to edit it | Who can use it |
+|---|---|---|
+| Workspace | **Workspace Variables**, in the environment menu | Every request |
+| Folder | The folder's **Variables** tab | Requests in that folder and the folders inside it |
 
-## Edit Variables
+A collection is a folder too, so an imported collection keeps its variables on its folder.
 
-Press `Ctrl+Alt+B` (`Cmd+Alt+B`) to open the Environments panel, then select an environment. Its editor is a table of keys and values. Switch a row off to keep it without using it. Press `Ctrl+S` (`Cmd+S`) to save.
+When a name is set in more than one place, the closest one wins: the request's folder, then each folder above it, then the workspace. A folder row that wins over a value above it says so, such as **Overrides Workspace**.
 
-Right-click an environment to copy its variables to another environment, or delete it.
+Requests saved by older versions of Arc can have their own variables. They still work, and win over folders and the workspace. Such a request shows a **Variables** tab while it has any.
+
+## Environments
+
+An environment is a name, such as `local` or `production`, that picks which values Arc uses. A new workspace starts with `local` and `production`.
+
+Each variable has an **Environment** field. Leave it on **All** to use the value everywhere, or pick one or more environments. In one place, a value for the active environment wins over an **All** value.
+
+Pick the active environment from the menu at the top of the window, next to the workspace name. **No environment** uses only the **All** values.
+
+## Manage Environments
+
+Everything happens in the environment menu.
+
+- **Create**: type a new name and press `Enter`.
+- **Rename**: point at an environment and select the pencil, or highlight it and press `F2`.
+- **Copy**: select the copy button. The copy gets that environment's values in every folder and the workspace, and Arc asks you to name it.
+- **Delete**: select the bin, or highlight it and press `Delete`. Arc says how many values that removes and asks first. It can't be undone.
+
+## Make and Change Variables
+
+- **From selected text**: select text in a field, right-click and select **Make Variable…**. Name it, pick a folder or the workspace, and pick an environment. Arc puts `{{name}}` in place of the text.
+- **On hover**: point at a `{{name}}` to see its value and where it's set. Change the value right there and press `Enter`. A value used in all environments has **Only for production** (or your active environment) to keep the change to one environment. **Open** takes you to the page where it's set.
+- **When it isn't set**: the hover card has a value field and **Add to** buttons for each folder above the request and the workspace.
+- **Find Variable**: open the command palette and run **Find Variable**. It lists every place a name is set, with its environment, and opens the one you pick.
 
 ## Keep Values Safe
 
-- Environments are saved in `.arc/environments.json` in your workspace. Arc keeps that file out of Git.
-- Agents only see a variable's name, such as `{{token}}`, never its value.
-- Values are stored as plain text on your computer. Secret variables kept in your system's secure storage are [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/97).
+- Workspace variables are saved in `.arc/environments.json`, and a folder's in its `.folder.json`. Arc keeps both out of Git.
+- To keep a value out of the workspace, select the lock in its value field. Arc encrypts the value and stores it on your computer, outside the workspace.
+- New variables with names like `token`, `password` or `api_key` start out secret. Select the lock again to make one plain.
+- Agents see each variable's name, where it's set and its environment, but not its value. To let them read values, turn on **Let Agents Read Variable Values** in Settings, under **Agents**. Agents can suggest it but can't turn it on. Secret variables stay hidden either way.
+- Other values are plain text in those files. See [Secrets](https://muhammad-owais-warsi.github.io/arc/docs/secrets.md).
 
 ---
 
@@ -725,7 +750,7 @@ You can pick several files at once. Open a workspace first.
 ## What You Get
 
 - Each collection becomes a new folder named after it. If the name is taken, Arc adds `(2)`, so nothing is overwritten.
-- Collection variables become a new environment named after the collection, and each Bruno environment becomes an environment too. Pick one from the menu at the top of the window before sending.
+- Collection and folder variables stay on their folders. Each environment in the collection becomes an environment, with its values on the collection's folder. Pick one from the menu at the top of the window before sending. See [Variables & Environments](https://muhammad-owais-warsi.github.io/arc/docs/environments.md).
 - When it's done, Arc lists what it imported and anything it left out.
 
 ## Supported Apps
@@ -763,8 +788,9 @@ Arc imports Postman collections, environments and globals.
 | No Auth, Inherit, Bearer, Basic, API Key | The same, on collections, folders and requests |
 | Follow redirects, max redirects, SSL checks | Request settings |
 | `{{variables}}` | Kept as they are |
-| Collection variables | A new environment named after the collection |
-| Environment and globals files | A new environment |
+| Collection and folder variables | Variables on the same folders, for all environments |
+| Environment files | A new environment, with its values in the workspace |
+| Globals files | Workspace variables for all environments |
 
 ## Not Supported Yet
 
@@ -834,8 +860,9 @@ Arc copies the requests into your workspace. Your Bruno collection isn't changed
 | Collection and folder headers | Added to each request inside them |
 | Follow redirects, max redirects, timeout | Request settings |
 | `{{variables}}` | Kept as they are |
-| Collection variables | A new environment named after the collection |
-| Environments | A new environment for each one |
+| Collection and folder variables | Variables on the same folders, for all environments |
+| Request variables | Moved to the request's folder. A request keeps its own only when the folder already uses that name. |
+| Environments | A new environment for each one, with its values on the collection's folder |
 
 ### Headers Bruno Adds for You
 
@@ -853,8 +880,8 @@ After an import, Arc lists what it left out and how many of each. The lists belo
 
 - **Scripts**: pre-request, post-response and test scripts, on requests, folders and the collection. [Scripts are planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/95).
 - **Assertions**: the checks in a request's Assert tab.
-- **Folder and request variables**: variables set in a folder's or a request's Vars tab, before or after the request. Collection variables and environments do come over.
-- **Secret values**: the variable comes over with an empty value, so you can fill it in. Bruno keeps secrets out of its files, so they were never in the collection.
+- **Variables set from a response**: the post-response variables in a request's Vars tab. Variables set before the request do come over.
+- **Secret values**: the variable comes over marked as secret, with an empty value, so you can fill it in. Bruno keeps secrets out of its files, so they were never in the collection.
 - **Saved examples**: example responses saved on a request.
 - **gRPC and WebSocket requests**: Arc doesn't have these request types yet. HTTP and GraphQL requests in the same collection still come over.
 - **Binary file bodies**: a body made of one file. The request comes over with an empty body.
@@ -1068,7 +1095,7 @@ Changes the agent makes show up in your tabs as it works. They stay unsaved unti
 
 When the agent wants to do something that needs your approval, Arc shows a card in the thread. See [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-permissions.md).
 
-> **Note**: What the agent reads, including responses, goes to its model provider. Variable values stay hidden.
+> **Note**: What the agent reads, including responses, goes to its model provider. Variable values stay hidden unless you turn on **Let Agents Read Variable Values** in Settings.
 
 ---
 
@@ -1158,6 +1185,14 @@ Saves results as HTML, JSON or CSV, or reads a summary.
 
 Lists environments and variables, with secret values hidden.
 
+### list_variables
+
+Lists every variable a request can use, with where it's set and its environment. Values are hidden unless you let agents read them.
+
+### find_variable
+
+Finds every place a variable is set, in the workspace, folders and older requests.
+
 ### switch_environment
 
 Makes another environment active.
@@ -1172,7 +1207,7 @@ Deletes an environment. *Asks.*
 
 ### set_variables
 
-Adds, changes, switches on or off, or removes variables.
+Adds, changes, switches on or off, or removes variables of the workspace or a folder.
 
 ## Workspace Tools
 
@@ -1288,7 +1323,7 @@ Agents also ask about their own actions, with their own choices. Arc shows those
 
 These always apply:
 
-- Agents see variable names such as `{{token}}`, never their values.
+- Agents see variable names such as `{{token}}`, not their values, unless you turn on **Let Agents Read Variable Values** in Settings. Agents can't turn it on themselves.
 - Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`, in requests, responses, diffs and generated code.
 - Agents can't change automatic updates or your list of agents.
 
@@ -1304,11 +1339,26 @@ Arc keeps everything on your computer, with no account and no cloud. This page c
 
 | What | Where |
 |---|---|
-| Environment variables | `.arc/environments.json` in your workspace |
-| Folder auth | `.folder.json` in that folder |
+| Workspace variables | `.arc/environments.json` in your workspace |
+| Folder auth and variables | `.folder.json` in that folder |
+| Secret variables | Arc's own folder on your computer, encrypted |
 | Request auth and headers | The request's own file |
 
-These are plain text files on your computer.
+Everything except secret variables is plain text.
+
+## Secret Variables
+
+Select the lock in a variable's value field to make it secret, and again to make it plain. New variables with names like `token`, `password` or `api_key` start out secret.
+
+Secret values are encrypted, and the key is kept by your system:
+
+| System | Where the key is kept |
+|---|---|
+| Windows | Protected by your Windows account |
+| macOS | Your Keychain |
+| Linux | A file only you can read |
+
+The workspace files keep the name, never the value, so a teammate who opens the workspace fills in their own.
 
 ## Git
 
@@ -1320,7 +1370,7 @@ If you create the repository yourself with `git init`, add both files to `.gitig
 
 ## Agents
 
-- Agents see variable names such as `{{token}}`, never their values.
+- Agents see variable names such as `{{token}}`, not their values, unless you turn on **Let Agents Read Variable Values** in Settings. Secret variables stay hidden either way.
 - Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`.
 - If those values appear in a response, a diff or generated code, Arc hides them there too.
 
@@ -1329,10 +1379,6 @@ See [Tool Permissions](https://muhammad-owais-warsi.github.io/arc/docs/tool-perm
 ## Updates
 
 Updates are signed and checked before Arc installs them. See [Update](https://muhammad-owais-warsi.github.io/arc/docs/updates.md).
-
-## Planned
-
-Secret variables whose values live in your system's secure storage, so they never touch the workspace, are [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/97).
 
 ---
 
@@ -1598,7 +1644,6 @@ On macOS, use `Cmd` where this page says `Ctrl`, unless a row says otherwise.
 | Action | Keys |
 |---|---|
 | File panel | `Ctrl+B` |
-| Environment panel | `Ctrl+Alt+B` |
 | Git panel | `Ctrl+Alt+G` |
 | Response | `Ctrl+J` |
 | Agent panel | `Ctrl+Shift+/` |
@@ -1710,7 +1755,6 @@ Sizes can be from 8 to 72.
 | Key | Default | Options |
 |---|---|---|
 | `panel.file_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
-| `panel.env_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
 | `panel.git_panel.sidebar_dock` | `"left"` | `"left"`, `"right"` |
 | `panel.agent_panel.sidebar_dock` | `"right"` | `"left"`, `"right"` |
 
@@ -1729,6 +1773,7 @@ Each panel also has a `default_width`, which is `300` by default.
 |---|---|---|
 | `agent_servers` | `{}` | Your own agents. See [External Agents](https://muhammad-owais-warsi.github.io/arc/docs/external-agents.md). |
 | `agent.favorite_models` | `[]` | Models pinned at the top of the model picker |
+| `agent.read_variable_values` | `false` | Lets agents read variable values. Secret variables stay hidden. Agents can't change it. |
 
 ---
 

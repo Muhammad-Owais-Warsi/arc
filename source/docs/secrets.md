@@ -6,11 +6,26 @@ Arc keeps everything on your computer, with no account and no cloud. This page c
 
 | What | Where |
 |---|---|
-| Environment variables | `.arc/environments.json` in your workspace |
-| Folder auth | `.folder.json` in that folder |
+| Workspace variables | `.arc/environments.json` in your workspace |
+| Folder auth and variables | `.folder.json` in that folder |
+| Secret variables | Arc's own folder on your computer, encrypted |
 | Request auth and headers | The request's own file |
 
-These are plain text files on your computer.
+Everything except secret variables is plain text.
+
+## Secret Variables
+
+Select the lock in a variable's value field to make it secret, and again to make it plain. New variables with names like `token`, `password` or `api_key` start out secret.
+
+Secret values are encrypted, and the key is kept by your system:
+
+| System | Where the key is kept |
+|---|---|
+| Windows | Protected by your Windows account |
+| macOS | Your Keychain |
+| Linux | A file only you can read |
+
+The workspace files keep the name, never the value, so a teammate who opens the workspace fills in their own.
 
 ## Git
 
@@ -22,7 +37,7 @@ If you create the repository yourself with `git init`, add both files to `.gitig
 
 ## Agents
 
-- Agents see variable names such as `{{token}}`, never their values.
+- Agents see variable names such as `{{token}}`, not their values, unless you turn on **Let Agents Read Variable Values** in Settings. Secret variables stay hidden either way.
 - Passwords, tokens, API keys and cookie values are shown to agents as `<hidden by Arc>`.
 - If those values appear in a response, a diff or generated code, Arc hides them there too.
 
@@ -31,7 +46,3 @@ See [Tool Permissions](tool-permissions.html).
 ## Updates
 
 Updates are signed and checked before Arc installs them. See [Update](updates.html).
-
-## Planned
-
-Secret variables whose values live in your system's secure storage, so they never touch the workspace, are [planned](https://github.com/Muhammad-Owais-Warsi/arc/issues/97).
