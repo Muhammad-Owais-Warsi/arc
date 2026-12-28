@@ -24,11 +24,12 @@ use crate::http::response::ResponseCookie;
 use crate::ui::{IconName, Spinner};
 
 impl ResponsePanel {
-    fn render_status_tag(data: &Response) -> impl IntoElement {
+    fn render_status(data: &Response, cx: &App) -> impl IntoElement {
+        let theme = cx.theme();
         let color = match data.status_code {
-            200..=299 => ColorName::Green,
-            300..=399 => ColorName::Yellow,
-            _ => ColorName::Red,
+            200..=299 => theme.success,
+            300..=399 => theme.warning,
+            _ => theme.danger,
         };
         let label = match data.status_code {
             0 => data.status_text.clone(),
@@ -36,9 +37,17 @@ impl ResponsePanel {
         };
 
         h_flex()
-            .gap_2()
+            .gap_1p5()
             .items_center()
-            .child(Tag::color(color).child(label).outline().xsmall())
+            .text_xs()
+            .font_medium()
+            .text_color(color)
+            .child(div().flex_none().size_1p5().rounded_full().bg(color))
+            .child(label)
+    }
+
+    fn render_figure(text: String, cx: &App) -> Div {
+        div().text_xs().text_color(cx.theme().muted_foreground).child(text)
     }
 
     fn render_size(data: &Response, cx: &App) -> impl IntoElement {
@@ -53,7 +62,9 @@ impl ResponsePanel {
                 Button::new("response-size")
                     .label(Self::format_size(data.response_size))
                     .ghost_on_panel(cx)
-                    .xsmall(),
+                    .xsmall()
+                    .px_0p5()
+                    .text_color(cx.theme().muted_foreground),
             )
             .content(move |_, _window, cx| {
                 let theme = cx.theme();
@@ -99,13 +110,6 @@ impl ResponsePanel {
                             .child(figure(Self::format_size(*received)))
                     }))
             })
-    }
-
-    fn render_duration(data: &Response, cx: &App) -> impl IntoElement {
-        Button::new("time-duration")
-            .label(crate::http::failure::elapsed(data.duration))
-            .ghost_on_panel(cx)
-            .xsmall()
     }
 
     fn render_headers_table(headers: &[(String, String)], cx: &App) -> impl IntoElement {
@@ -554,10 +558,11 @@ impl Render for ResponsePanel {
                         || div().into_any_element(),
                         |data| {
                             h_flex()
-                                .gap_3()
+                                .gap_4()
+                                .pr_1p5()
                                 .items_center()
-                                .child(Self::render_status_tag(data))
-                                .child(Self::render_duration(data, cx))
+                                .child(Self::render_status(data, cx))
+                                .child(Self::render_figure(crate::http::failure::elapsed(data.duration), cx))
                                 .when(data.status_code != 0, |bar| bar.child(Self::render_size(data, cx)))
                                 .into_any_element()
                         },
