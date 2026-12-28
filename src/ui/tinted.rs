@@ -4,8 +4,8 @@ use gpui_kit::{App, Styled};
 
 use super::tokens::alpha;
 
-const TINT: f32 = 0.1;
-const TINT_HOVER: f32 = 0.2;
+pub(crate) const TINT: f32 = 0.1;
+pub(crate) const TINT_HOVER: f32 = 0.2;
 
 pub trait TintedButton {
     fn tinted(self, cx: &App) -> Self;

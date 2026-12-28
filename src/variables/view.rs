@@ -11,6 +11,8 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use crate::fs;
 use crate::table_paste::{self, Cell};
 use crate::ui::draft_row;
+use crate::ui::tinted::{TINT, TINT_HOVER};
+use crate::ui::tokens::alpha;
 use crate::ui::{
     FormControl, GhostButton, IconName, MenuButton, MenuItem, check_cell, edit_cell, edit_head, edit_table,
     edit_table_header, remove_cell, var_input,
@@ -19,6 +21,7 @@ use crate::ui::{
 const ENVIRONMENT_WIDTH: Rems = rems(13.);
 const SHOWN_CHIPS: usize = 2;
 const CHIP_HEIGHT: Rems = rems(1.25);
+const CHIP_CLOSE_WIDTH: Rems = rems(0.75);
 const MENU_WIDTH: Rems = rems(2.25);
 
 impl Variables {
@@ -128,11 +131,18 @@ impl Variables {
             .render_trigger(move |_, _, cx| {
                 let removable = values.len() > 1;
                 let only_all = values.len() == 1 && values[0].0 == fs::variable::ALL_ENVIRONMENTS;
+                let muted = cx.theme().muted_foreground;
+                let chevron = div()
+                    .flex_none()
+                    .ml_auto()
+                    .text_color(muted)
+                    .child(gpui_kit::component::Icon::new(IconName::ChevronDown).xsmall());
                 if only_all {
                     return h_flex()
                         .w_full()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(fs::variable::ALL_ENVIRONMENTS);
+                        .text_color(muted)
+                        .child(fs::variable::ALL_ENVIRONMENTS)
+                        .child(chevron);
                 }
                 let hidden = values.len().saturating_sub(SHOWN_CHIPS);
                 h_flex()
@@ -153,6 +163,7 @@ impl Variables {
                                 .child(format!("+{hidden}")),
                         )
                     })
+                    .child(chevron)
             })
     }
 
@@ -234,33 +245,36 @@ fn chip(
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
+    let tone = if missing { theme.danger } else { theme.primary };
     let name = label.to_string();
+    let group = SharedString::from(format!("variable-env-chip-{i}-{label}"));
     let tip = match (missing, value.is_empty()) {
         (true, _) => format!("{label} doesn't exist anymore"),
         (false, true) => format!("Empty in {label}"),
         (false, false) => format!("{value} in {label}"),
     };
     h_flex()
-        .id(SharedString::from(format!("variable-env-chip-{i}-{label}")))
+        .id(group.clone())
+        .group(group.clone())
         .flex_none()
         .h(CHIP_HEIGHT)
+        .px_2()
         .gap_0p5()
-        .px_1()
-        .rounded_sm()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.secondary)
+        .rounded_full()
+        .bg(alpha(tone, TINT))
+        .hover(|this| this.bg(alpha(tone, TINT_HOVER)))
         .text_xs()
-        .text_color(if missing { theme.danger } else { theme.foreground })
+        .text_color(tone)
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
         .child(label.to_string())
         .when_some(table, |this, table| {
             this.child(
                 div()
                     .id(SharedString::from(format!("variable-env-chip-x-{i}-{name}")))
-                    .rounded_sm()
-                    .text_color(theme.muted_foreground)
-                    .hover(|this| this.text_color(theme.foreground))
+                    .flex_none()
+                    .w_0()
+                    .overflow_hidden()
+                    .group_hover(group, |this| this.w(CHIP_CLOSE_WIDTH))
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cx.stop_propagation();
                         let _ = table.update(cx, |this, cx| this.drop_environment(i, &name, window, cx));
