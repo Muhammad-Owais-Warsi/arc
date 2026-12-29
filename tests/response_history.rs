@@ -6,6 +6,8 @@ mod fs {
     pub mod folders;
     #[path = "../src/fs/history.rs"]
     pub mod history;
+    #[path = "../src/fs/shelf.rs"]
+    pub mod shelf;
     #[path = "../src/fs/secrets.rs"]
     pub mod secrets;
     #[path = "../src/fs/variable.rs"]
@@ -15,6 +17,7 @@ mod fs {
 }
 
 use fs::history::{self, Saved, Summary};
+use fs::shelf;
 
 fn answer(status: u16, sent_at: i64, body: &str) -> Saved {
     Saved {
@@ -64,7 +67,7 @@ fn responses_are_kept_encrypted_newest_first_and_follow_moves() {
     assert!(cut.summary.cut);
     assert_eq!(cut.body.len(), history::LARGEST_KEPT_BODY);
 
-    history::moved(&home.join("Shop").join("Users"), &home.join("Shop").join("People"));
+    shelf::moved(&home.join("Shop").join("Users"), &home.join("Shop").join("People"));
     let moved = home.join("Shop").join("People").join("Get user.json");
     assert!(history::list(&request).is_empty());
     assert_eq!(history::list(&moved).len(), 3);

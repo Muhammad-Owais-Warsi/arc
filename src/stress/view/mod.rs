@@ -3,6 +3,7 @@ mod detail;
 mod errors;
 mod joined_scroll;
 mod outcomes;
+mod past;
 mod requests;
 mod run_bar;
 mod summary;
@@ -70,7 +71,8 @@ impl Render for StressTesting {
             .on_action(cx.listener(|this, _: &ExportCsv, _, cx| this.export(Format::Csv, cx)))
             .size_full()
             .bg(cx.theme().background)
-            .child(self.render_run_bar(window, cx));
+            .child(self.render_run_bar(window, cx))
+            .children(self.render_past_bar(cx));
         match self.progress {
             Progress::Unstarted => page.child(self.render_invitation(cx)),
             _ => page.child(self.render_results(window, cx)),

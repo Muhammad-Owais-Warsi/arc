@@ -138,6 +138,10 @@ async fn run(
             let playground = panel.bring_up(asked.path.as_deref(), window, cx)?;
             response_history(&playground, asked.id, asked.offset, cx)
         }),
+        ToolRequest::StressTestHistory(asked) => on_panel(panel, cx, |panel, window, cx| {
+            let playground = panel.bring_up(asked.path.as_deref(), window, cx)?;
+            stress_test_history(&playground, asked.id, cx)
+        }),
         ToolRequest::RunStressTest(run) => stress_tests::run_stress_test(panel, run, cx).await,
         ToolRequest::ReadStressTest(read) => {
             on_panel(panel, cx, |panel, _, cx| panel.read_stress_test(read, cx))
@@ -685,6 +689,19 @@ fn response_history(playground: &Entity<RequestPlayground>, id: Option<u64>, off
     let saved = fs::history::load(&path, id).ok_or("There is no past response with that id")?;
     let masks = masks_for(&request.current_content(cx), Some(&path));
     Ok(report::response(&crate::response::history::response_of(saved), offset, &masks))
+}
+
+fn stress_test_history(playground: &Entity<RequestPlayground>, id: Option<u64>, cx: &App) -> Reply {
+    let path = playground
+        .read(cx)
+        .path()
+        .map(std::path::PathBuf::from)
+        .ok_or("Only saved requests keep their stress test runs")?;
+    let Some(id) = id else {
+        return Ok(crate::stress::past_runs(&crate::stress::history::list(&path)).to_string());
+    };
+    let run = crate::stress::history::load(&path, id).ok_or("There is no past run with that id")?;
+    Ok(crate::stress::past_run(run).to_string())
 }
 
 pub(super) fn masks_for(content: &RequestFileContent, path: Option<&std::path::Path>) -> Vec<Mask> {

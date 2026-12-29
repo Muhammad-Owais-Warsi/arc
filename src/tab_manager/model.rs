@@ -1103,6 +1103,7 @@ impl TabManager {
         cx: &mut Context<Self>,
     ) -> Entity<StressTesting> {
         let view = cx.new(|cx| StressTesting::new(source, path, name, window, cx));
+        view.update(cx, |test, cx| test.load_history(cx));
         self.stress_tests.retain(|test| test.upgrade().is_some());
         self.stress_tests.push(view.downgrade());
         let pid = self.add_center_panel(view.clone(), None, window, cx);

@@ -210,7 +210,7 @@ pub fn trash(path: &Path) -> io::Result<()> {
 pub fn rename(old_path: &str, new_path: &str) -> io::Result<String> {
     std::fs::rename(old_path, new_path)?;
     super::secrets::moved(Path::new(old_path), Path::new(new_path));
-    super::history::moved(Path::new(old_path), Path::new(new_path));
+    super::shelf::moved(Path::new(old_path), Path::new(new_path));
     super::variable::changed();
     Ok(new_path.to_string())
 }

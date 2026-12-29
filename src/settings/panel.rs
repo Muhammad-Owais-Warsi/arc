@@ -475,38 +475,26 @@ impl SettingsPanel {
                 ),
             )
             .group(
-                SettingGroup::new().title("Response History").item(
-                    SettingItem::new(
-                        "Responses to Keep",
-                        SettingField::<SharedString>::dropdown(
-                            crate::response::history::KEEP_CHOICES
-                                .iter()
-                                .map(|count| {
-                                    let label = match count {
-                                        0 => "Off".to_string(),
-                                        count => count.to_string(),
-                                    };
-                                    (SharedString::from(count.to_string()), SharedString::from(label))
-                                })
-                                .collect(),
-                            |cx: &App| {
-                                SharedString::from(
-                                    AppSettings::global(cx).playground.request_playground.response_history.to_string(),
-                                )
-                            },
-                            |val: SharedString, cx: &mut App| {
-                                if let Ok(count) = val.parse() {
-                                    AppSettings::global_mut(cx).playground.request_playground.response_history = count;
-                                    AppSettings::save(cx);
-                                }
-                            },
+                SettingGroup::new()
+                    .title("History")
+                    .item(
+                        keep_setting(
+                            "Responses to Keep",
+                            &crate::response::history::KEEP_CHOICES,
+                            crate::fs::history::DEFAULT_KEPT,
+                            |settings| &mut settings.response_history,
                         )
-                        .default_value(crate::fs::history::DEFAULT_KEPT.to_string()),
+                        .description("How many responses each saved request keeps, encrypted on this computer."),
                     )
-                    .description(
-                        "How many responses each saved request keeps, encrypted on this computer.",
+                    .item(
+                        keep_setting(
+                            "Stress Tests to Keep",
+                            &crate::stress::history::KEEP_CHOICES,
+                            crate::stress::history::DEFAULT_KEPT,
+                            |settings| &mut settings.stress_history,
+                        )
+                        .description("How many stress test runs each saved request keeps, encrypted on this computer."),
                     ),
-                ),
             )
     }
 
@@ -582,4 +570,39 @@ impl Render for SettingsPanel {
             .header_style(&header_style)
             .pages(self.setting_pages(&theme_state, &font_state, &buffer_font_state, cx))
     }
+}
+
+fn keep_setting(
+    title: &'static str,
+    choices: &[usize],
+    usual: usize,
+    count_of: fn(&mut crate::settings::model::RequestPlaygroundSettings) -> &mut usize,
+) -> SettingItem {
+    let choices = choices
+        .iter()
+        .map(|count| {
+            let label = match count {
+                0 => "Off".to_string(),
+                count => count.to_string(),
+            };
+            (SharedString::from(count.to_string()), SharedString::from(label))
+        })
+        .collect();
+    SettingItem::new(
+        title,
+        SettingField::<SharedString>::dropdown(
+            choices,
+            move |cx: &App| {
+                let mut settings = AppSettings::global(cx).playground.request_playground.clone();
+                SharedString::from(count_of(&mut settings).to_string())
+            },
+            move |val: SharedString, cx: &mut App| {
+                if let Ok(count) = val.parse() {
+                    *count_of(&mut AppSettings::global_mut(cx).playground.request_playground) = count;
+                    AppSettings::save(cx);
+                }
+            },
+        )
+        .default_value(usual.to_string()),
+    )
 }

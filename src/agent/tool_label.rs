@@ -18,7 +18,7 @@ pub enum ToolKind {
 
 fn kind_of(name: &str) -> ToolKind {
     match name {
-        "list_requests" | "read_response" | "response_history" | "find_variable" | "read_stress_test" | "list_agents" | "list_cookies" | "list_keybindings"
+        "list_requests" | "read_response" | "response_history" | "stress_test_history" | "find_variable" | "read_stress_test" | "list_agents" | "list_cookies" | "list_keybindings"
         | "get_code" | "list_environments" | "list_variables" | "list_workspaces" | "list_tabs" | "git_status" | "git_diff" => {
             ToolKind::Look
         }
@@ -51,6 +51,7 @@ pub fn describe(title: &str, input: Option<&Value>) -> (ToolKind, String) {
         "list_agents" => "Look through agents".to_string(),
         "read_response" => "Read response".to_string(),
         "response_history" => "Read response history".to_string(),
+        "stress_test_history" => "Read stress test history".to_string(),
         "run_stress_test" => "Stress test".to_string(),
         "read_stress_test" => "Read stress test".to_string(),
         "delete_folder" => "Delete folder".to_string(),

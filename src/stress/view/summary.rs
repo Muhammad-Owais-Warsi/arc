@@ -5,43 +5,15 @@ use gpui_kit::*;
 use super::{caption, format};
 use crate::response::ResponsePanel;
 use crate::stress::model::{Progress, StressTesting};
-use crate::stress::report::Times;
+use crate::stress::report::{Summary, Times};
 use crate::ui::IconName;
 
 const NOTHING: &str = "–";
 
 impl StressTesting {
     pub(super) fn render_summary(&self, cx: &App) -> impl IntoElement + use<> {
-        let summary = &self.report.summary;
-        let time = |pick: fn(&Times) -> f64| {
-            summary
-                .times
-                .as_ref()
-                .map_or(NOTHING.into(), |times| format::time(pick(times)))
-        };
-        let failed = match summary.failed {
-            0 => "0".to_string(),
-            failed => format!(
-                "{} ({})",
-                format::count(failed),
-                format::percent(summary.failed_share())
-            ),
-        };
-        let failed_color = (summary.failed > 0).then(|| cx.theme().danger);
-        let rate = summary
-            .rate
-            .map_or(NOTHING.into(), |rate| format!("{rate:.1}/s"));
-        let figures = [
-            ("Requests", format::count(summary.count), None),
-            ("Failed", failed, failed_color),
-            ("Actual rate", rate, None),
-            ("Average", time(|times| times.average), None),
-            ("p50", time(|times| times.p50), None),
-            ("p95", time(|times| times.p95), None),
-            ("p99", time(|times| times.p99), None),
-            ("Slowest", time(|times| times.slowest), None),
-            ("Received", ResponsePanel::format_size(summary.bytes), None),
-        ];
+        let now = figures(&self.report.summary);
+        let before = self.baseline().map(|baseline| figures(&baseline.report.summary));
         let border = cx.theme().border;
         v_flex()
             .flex_none()
@@ -52,20 +24,34 @@ impl StressTesting {
                     .flex_wrap()
                     .border_b_1()
                     .border_color(border)
-                    .children(figures.map(|(label, value, color)| {
+                    .children(now.into_iter().enumerate().map(|(ix, figure)| {
+                        let was = before.as_ref().map(|before| &before[ix]);
+                        let color = (figure.label == "Failed" && figure.amount > 0.).then(|| cx.theme().danger);
                         v_flex()
                             .flex_1()
                             .min_w(rems(6.5))
                             .px_4()
                             .py_2()
                             .gap_0p5()
-                            .child(caption(label, cx))
+                            .child(caption(figure.label, cx))
                             .child(
                                 div()
                                     .whitespace_nowrap()
                                     .when_some(color, |this, color| this.text_color(color))
-                                    .child(value),
+                                    .child(figure.text.clone()),
                             )
+                            .children(was.map(|was| {
+                                let change_color = match figure.compared_with(was) {
+                                    Some(Change::Better) => cx.theme().success,
+                                    Some(Change::Worse) => cx.theme().danger,
+                                    None => cx.theme().muted_foreground,
+                                };
+                                div()
+                                    .whitespace_nowrap()
+                                    .text_xs()
+                                    .text_color(change_color)
+                                    .child(format!("was {}", was.text))
+                            }))
                     })),
             )
             .children(self.remark().map(|remark| {
@@ -98,4 +84,83 @@ impl StressTesting {
             _ => None,
         }
     }
+}
+
+const NOTICEABLE: f64 = 0.05;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Better {
+    Lower,
+    Higher,
+    Either,
+}
+
+enum Change {
+    Better,
+    Worse,
+}
+
+struct Figure {
+    label: &'static str,
+    text: String,
+    amount: f64,
+    better: Better,
+}
+
+impl Figure {
+    fn compared_with(&self, before: &Figure) -> Option<Change> {
+        let scale = self.amount.abs().max(before.amount.abs());
+        if self.better == Better::Either || scale == 0. || (self.amount - before.amount).abs() / scale < NOTICEABLE {
+            return None;
+        }
+        let rose = self.amount > before.amount;
+        Some(match (self.better, rose) {
+            (Better::Lower, false) | (Better::Higher, true) => Change::Better,
+            _ => Change::Worse,
+        })
+    }
+}
+
+fn figures(summary: &Summary) -> Vec<Figure> {
+    let time = |label, pick: fn(&Times) -> f64| Figure {
+        label,
+        text: summary.times.as_ref().map_or(NOTHING.into(), |times| format::time(pick(times))),
+        amount: summary.times.as_ref().map_or(0., pick),
+        better: Better::Lower,
+    };
+    let failed = match summary.failed {
+        0 => "0".to_string(),
+        failed => format!("{} ({})", format::count(failed), format::percent(summary.failed_share())),
+    };
+    vec![
+        Figure {
+            label: "Requests",
+            text: format::count(summary.count),
+            amount: summary.count as f64,
+            better: Better::Either,
+        },
+        Figure {
+            label: "Failed",
+            text: failed,
+            amount: summary.failed_share(),
+            better: Better::Lower,
+        },
+        Figure {
+            label: "Actual rate",
+            text: summary.rate.map_or(NOTHING.into(), |rate| format!("{rate:.1}/s")),
+            amount: summary.rate.unwrap_or_default(),
+            better: Better::Higher,
+        },
+        time("Average", |times| times.average),
+        time("p50", |times| times.p50),
+        time("p95", |times| times.p95),
+        time("p99", |times| times.p99),
+        time("Slowest", |times| times.slowest),
+        Figure {
+            label: "Received",
+            text: ResponsePanel::format_size(summary.bytes),
+            amount: summary.bytes as f64,
+            better: Better::Either,
+        },
+    ]
 }

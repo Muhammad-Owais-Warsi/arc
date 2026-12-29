@@ -23,6 +23,11 @@ use crate::fs::request::RequestFileContent;
 use crate::playground::RequestPlayground;
 use crate::ui::method_tag;
 
+#[path = "past.rs"]
+mod past;
+
+pub(super) use past::{Baseline, run_label};
+
 const REFRESH_EVERY: Duration = Duration::from_millis(200);
 
 fn hex(color: Hsla) -> String {
@@ -179,6 +184,12 @@ pub struct StressTesting {
     pub(super) elapsed: Duration,
     pub(super) plan: Plan,
     sends: Vec<f64>,
+    began_at: i64,
+    history: Vec<super::history::RunSummary>,
+    viewing: Option<super::history::RunSummary>,
+    latest: Option<past::Snapshot>,
+    past: Option<past::Snapshot>,
+    baseline: Option<Baseline>,
     pub(super) samples: Vec<Sample>,
     pub(super) report: Report,
     pub(super) listing: Listing,
@@ -226,6 +237,12 @@ impl StressTesting {
             elapsed: Duration::ZERO,
             plan: Plan::default(),
             sends: Vec::new(),
+            began_at: 0,
+            history: Vec::new(),
+            viewing: None,
+            latest: None,
+            past: None,
+            baseline: None,
             samples: Vec::new(),
             report: Report::default(),
             listing: Listing::Requests,
@@ -423,6 +440,7 @@ impl StressTesting {
         let mut request = fs::variables::request_for(&self.request(cx), self.file());
         request.cookies = crate::fs::workspace::cookie_jar();
         let Run { stop, mut events } = engine::start(request, self.plan);
+        self.began();
         self.stop = Some(stop);
         self.started_at = Some(Instant::now());
         self.progress = Progress::Running;
@@ -475,6 +493,9 @@ impl StressTesting {
             }
         }
         self.refresh();
+        if !is_open {
+            self.record(cx);
+        }
         cx.notify();
         is_open
     }

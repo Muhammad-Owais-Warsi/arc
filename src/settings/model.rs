@@ -116,6 +116,7 @@ pub struct RequestPlaygroundSettings {
     pub save_on_close: bool,
     pub response_dock: ResponseDock,
     pub response_history: usize,
+    pub stress_history: usize,
 }
 
 impl Default for RequestPlaygroundSettings {
@@ -124,6 +125,7 @@ impl Default for RequestPlaygroundSettings {
             save_on_close: true,
             response_dock: ResponseDock::Bottom,
             response_history: crate::fs::history::DEFAULT_KEPT,
+            stress_history: crate::stress::history::DEFAULT_KEPT,
         }
     }
 }

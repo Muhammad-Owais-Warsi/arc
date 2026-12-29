@@ -55,6 +55,7 @@ impl StressTesting {
                     )
                     .child(counter("Per second", self.rate_input(), cx))
                     .child(counter("Seconds", self.seconds_input(), cx))
+                    .when(self.keeps_history(cx), |bar| bar.child(self.render_history_menu(cx)))
                     .child(
                         h_flex()
                             .child(button.on_click(cx.listener(|this, _, _, cx| this.toggle(cx))))

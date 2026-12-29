@@ -297,6 +297,14 @@ pub struct ResponseHistory {
     pub offset: usize,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StressTestHistory {
+    pub path: Option<String>,
+    #[schemars(description = "Id of a past run from the list, to read it")]
+    pub id: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderTarget {
@@ -412,6 +420,7 @@ pub enum ToolRequest {
     SendRequest(Target),
     ReadResponse(ReadResponse),
     ResponseHistory(ResponseHistory),
+    StressTestHistory(StressTestHistory),
     SwitchEnvironment(SwitchEnvironment),
     ChangeLayout(ChangeLayout),
     ChangeSettings(ChangeSettings),
@@ -474,6 +483,7 @@ const NAMES: &[&str] = &[
     "send_request",
     "read_response",
     "response_history",
+    "stress_test_history",
     "run_stress_test",
     "read_stress_test",
     "switch_environment",
@@ -572,6 +582,7 @@ pub fn definitions() -> Value {
         tool::<ResponseHistory>("response_history", "List the past responses of a saved request, newest first, or pass an id to read one. Use it to see what changed between responses", true),
         tool::<RunStressTest>("run_stress_test", "Send a request many times to see how the server copes, wait until it is done and read the results. Only when the user asked for a stress or load test, or to repeat one with other numbers; Arc asks them to confirm", false),
         tool::<ReadStressTest>("read_stress_test", "Read the results of a stress test that is open in Arc, including one the user ran: totals, response times, errors, how it changed over time, and single requests", true),
+        tool::<StressTestHistory>("stress_test_history", "List the past stress test runs of a saved request, newest first, or pass an id to read one. Use it to see whether the server got faster or slower", true),
         tool::<SwitchEnvironment>("switch_environment", "Make another environment active", false),
         tool::<ChangeLayout>("change_layout", "Show, hide or move Arc's panels and pick the response tab. Only the fields you pass change. Pass nothing to read the current layout", false),
         tool::<ChangeSettings>("change_settings", "Change Arc's settings: theme, fonts and font sizes, and saving on close. Only the fields you pass change. Pass nothing to read the current settings and the theme names. Panels are moved with change_layout", false),
@@ -649,6 +660,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "send_request" => read(arguments).map(ToolRequest::SendRequest),
         "read_response" => read(arguments).map(ToolRequest::ReadResponse),
         "response_history" => read(arguments).map(ToolRequest::ResponseHistory),
+        "stress_test_history" => read(arguments).map(ToolRequest::StressTestHistory),
         "switch_environment" => read(arguments).map(ToolRequest::SwitchEnvironment),
         "change_layout" => read(arguments).map(ToolRequest::ChangeLayout),
         "change_settings" => read(arguments).map(ToolRequest::ChangeSettings),

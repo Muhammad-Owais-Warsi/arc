@@ -17,6 +17,12 @@ const LABELLED_POINTS: usize = 6;
 const LABELLED_BANDS: usize = 5;
 const WIDEST_BAR: Pixels = px(64.);
 const FILL: f32 = 0.15;
+const BEFORE_OPACITY: f32 = 0.6;
+
+struct Point {
+    moment: Moment,
+    before: Option<f64>,
+}
 
 type Hovered = Rc<Cell<Option<Span>>>;
 
@@ -31,11 +37,15 @@ impl StressTesting {
         let by_band = hovered("stress-band-hovered", window, cx);
         let theme = cx.theme();
         let (p50, p95, p99) = (theme.chart_3, theme.chart_2, theme.chart_4);
+        let before = theme.muted_foreground.opacity(BEFORE_OPACITY);
         let (sent, failed) = (theme.chart_2, theme.danger);
-        let times = self.times_chart([p50, p95, p99], by_time.clone());
+        let times = self.times_chart([p50, p95, p99, before], by_time.clone());
         let rates = self.rate_chart(sent, failed, by_rate.clone());
         let bands = self.band_chart(sent, by_band.clone());
-        let times_legend = [("p50", p50), ("p95", p95), ("p99", p99)];
+        let mut times_legend = vec![("p50", p50), ("p95", p95), ("p99", p99)];
+        if self.baseline().is_some() {
+            times_legend.push(("Before p95", before));
+        }
         let rates_legend = [("Sent", sent), ("Failed", failed)];
         let in_moment: fn(&mut Filter, Span) = |filter, span| filter.sent = Some(span);
         let in_band: fn(&mut Filter, Span) = |filter, span| filter.time = Some(span);
@@ -74,24 +84,36 @@ impl StressTesting {
             .child(chart_panel("Results", &[], cx).child(self.render_outcomes(cx)))
     }
 
-    fn times_chart(&self, colors: [Hsla; 3], hovered: Hovered) -> AnyElement {
+    fn times_chart(&self, colors: [Hsla; 4], hovered: Hovered) -> AnyElement {
         let mut moments = self.report.moments.clone();
         while moments.last().is_some_and(|moment| moment.times.is_none()) {
             moments.pop();
         }
-        let Some(slowest) = moments
+        let earlier = self.baseline().map(|baseline| baseline.report.moments.as_slice()).unwrap_or_default();
+        let points: Vec<Point> = moments
+            .into_iter()
+            .enumerate()
+            .map(|(ix, moment)| Point {
+                moment,
+                before: earlier.get(ix).and_then(|moment| moment.times).map(|times| times.p95),
+            })
+            .collect();
+        let Some(slowest) = points
             .iter()
-            .filter_map(|moment| moment.times.map(|times| times.p99))
+            .flat_map(|point| [point.moment.times.map(|times| times.p99), point.before])
+            .flatten()
             .reduce(f64::max)
         else {
             return chart_gap("No response times to show");
         };
-        let pick =
-            |pick: fn(&Times) -> f64| move |moment: &Moment| moment.times.as_ref().map_or(0., pick);
-        let [p50, p95, p99] = colors;
-        AreaChart::new(moments)
+        let pick = |pick: fn(&Times) -> f64| {
+            move |point: &Point| point.moment.times.as_ref().map_or(0., pick)
+        };
+        let [p50, p95, p99, before] = colors;
+        let compared = self.baseline().is_some();
+        let chart = AreaChart::new(points)
             .id("stress-times-chart")
-            .x(|moment: &Moment| format::moment(moment.from))
+            .x(|point: &Point| format::moment(point.moment.from))
             .y(pick(|times| times.p50))
             .stroke(p50)
             .fill(transparent_black())
@@ -103,7 +125,16 @@ impl StressTesting {
             .y(pick(|times| times.p99))
             .stroke(p99)
             .fill(transparent_black())
-            .name("p99")
+            .name("p99");
+        let chart = match compared {
+            true => chart
+                .y(|point: &Point| point.before.unwrap_or_default())
+                .stroke(before)
+                .fill(transparent_black())
+                .name("Before p95"),
+            false => chart,
+        };
+        chart
             .linear()
             .appear(false)
             .point_count(self.plan.moment_count())
@@ -112,10 +143,12 @@ impl StressTesting {
             .y_domain(0., axis_top(slowest))
             .y_padding(0., 0.)
             .y_tick_format(format::time)
-            .tooltip_title(move |moment| note_moment(moment, &hovered))
-            .tooltip_value(|moment, _, value| match moment.times {
-                Some(_) => format::time(value).into(),
-                None => "No answer".into(),
+            .tooltip_title(move |point| note_moment(&point.moment, &hovered))
+            .tooltip_value(|point, series, value| match (series, point.moment.times, point.before) {
+                (3, _, Some(_)) => format::time(value).into(),
+                (3, _, None) => "No answer".into(),
+                (_, Some(_), _) => format::time(value).into(),
+                (_, None, _) => "No answer".into(),
             })
             .accessibility_label("Response time during the test, as p50, p95 and p99")
             .into_any_element()
