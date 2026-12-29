@@ -8,6 +8,7 @@ pub mod folders;
 pub mod format;
 pub mod request;
 pub mod scope;
+pub mod history;
 pub mod secrets;
 pub mod vault;
 pub mod settings;

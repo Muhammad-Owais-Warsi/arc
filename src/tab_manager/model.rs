@@ -501,7 +501,7 @@ impl TabManager {
         playground.update(cx, |pg, cx| pg.set_tab_name(name, cx));
         self.watch_request(&playground, window, cx);
         playground.update(cx, |pg, cx| pg.load(window, cx, &request));
-        playground.update(cx, |pg, _| pg.set_path(path.clone()));
+        playground.update(cx, |pg, cx| pg.set_path(path.clone(), window, cx));
 
         let pid = self.add_center_panel(playground.clone(), None, window, cx);
         self.request_tabs.insert(
@@ -608,7 +608,7 @@ impl TabManager {
         meta.view.update(cx, |pg, cx| {
             pg.load(window, cx, &content);
             if let Some(path) = path {
-                pg.set_path(path);
+                pg.set_path(path, window, cx);
             }
             if !name.is_empty() {
                 pg.set_tab_name(name, cx);

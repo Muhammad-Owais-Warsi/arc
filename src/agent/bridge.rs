@@ -134,6 +134,10 @@ async fn run(
             let playground = panel.bring_up(read.path.as_deref(), window, cx)?;
             read_response(&playground, read.offset, cx)
         }),
+        ToolRequest::ResponseHistory(asked) => on_panel(panel, cx, |panel, window, cx| {
+            let playground = panel.bring_up(asked.path.as_deref(), window, cx)?;
+            response_history(&playground, asked.id, asked.offset, cx)
+        }),
         ToolRequest::RunStressTest(run) => stress_tests::run_stress_test(panel, run, cx).await,
         ToolRequest::ReadStressTest(read) => {
             on_panel(panel, cx, |panel, _, cx| panel.read_stress_test(read, cx))
@@ -653,6 +657,34 @@ fn read_response(playground: &Entity<RequestPlayground>, offset: usize, cx: &App
         .response_data()
         .map(|response| report::response(response, offset, &masks))
         .ok_or_else(|| "This request has no response yet".into())
+}
+
+fn response_history(playground: &Entity<RequestPlayground>, id: Option<u64>, offset: usize, cx: &App) -> Reply {
+    let request = playground.read(cx);
+    let path = request
+        .path()
+        .map(std::path::PathBuf::from)
+        .ok_or("Only saved requests keep their responses")?;
+    let Some(id) = id else {
+        let past: Vec<serde_json::Value> = fs::history::list(&path)
+            .iter()
+            .map(|summary| {
+                serde_json::json!({
+                    "id": summary.id,
+                    "sent": crate::response::history::when(summary.sent_at),
+                    "status": crate::response::history::status_label(summary),
+                    "duration_ms": summary.duration_us as f64 / 1000.0,
+                    "size": summary.size,
+                    "environment": summary.environment,
+                    "body_cut_short": summary.cut,
+                })
+            })
+            .collect();
+        return Ok(serde_json::json!({ "responses": past }).to_string());
+    };
+    let saved = fs::history::load(&path, id).ok_or("There is no past response with that id")?;
+    let masks = masks_for(&request.current_content(cx), Some(&path));
+    Ok(report::response(&crate::response::history::response_of(saved), offset, &masks))
 }
 
 pub(super) fn masks_for(content: &RequestFileContent, path: Option<&std::path::Path>) -> Vec<Mask> {

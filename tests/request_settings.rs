@@ -32,6 +32,8 @@ mod fs {
     pub mod folders;
     #[path = "../src/fs/request.rs"]
     pub mod request;
+    #[path = "../src/fs/history.rs"]
+    pub mod history;
 }
 
 #[path = "."]

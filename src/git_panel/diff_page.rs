@@ -604,7 +604,7 @@ fn mode_icon(icon: IconName, chosen: bool, cx: &App) -> Icon {
     Icon::new(icon).text_color(if chosen { theme.primary } else { theme.muted_foreground })
 }
 
-fn json_highlighter(cx: &App) -> impl Fn(&str, &str) -> Vec<(std::ops::Range<usize>, HighlightStyle)> + Send + Sync + 'static {
+pub(crate) fn json_highlighter(cx: &App) -> impl Fn(&str, &str) -> Vec<(std::ops::Range<usize>, HighlightStyle)> + Send + Sync + 'static {
     let theme = cx.theme().highlight_theme.clone();
     move |language, text| {
         if language != REQUEST_LANGUAGE {

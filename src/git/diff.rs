@@ -102,6 +102,32 @@ fn group(lines: &[Line]) -> Vec<Hunk> {
     hunks
 }
 
+pub fn counted(hunks: &[Hunk]) -> String {
+    let mut text = String::new();
+    for hunk in hunks {
+        let start = |pick: fn(&Line) -> Option<u32>| hunk.lines.iter().find_map(pick).unwrap_or(0);
+        let count = |skipped: Mark| hunk.lines.iter().filter(|line| line.mark != skipped).count();
+        text.push_str(&format!(
+            "@@ -{},{} +{},{} @@\n",
+            start(|line| line.old),
+            count(Mark::Added),
+            start(|line| line.new),
+            count(Mark::Removed)
+        ));
+        for line in &hunk.lines {
+            let sign = match line.mark {
+                Mark::Same => ' ',
+                Mark::Added => '+',
+                Mark::Removed => '-',
+            };
+            text.push(sign);
+            text.push_str(&line.text);
+            text.push('\n');
+        }
+    }
+    text
+}
+
 pub fn unified(hunks: &[Hunk]) -> String {
     let mut text = String::new();
     for hunk in hunks {

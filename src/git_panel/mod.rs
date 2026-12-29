@@ -1,4 +1,4 @@
-mod diff_page;
+pub(crate) mod diff_page;
 mod model;
 mod row;
 mod view;

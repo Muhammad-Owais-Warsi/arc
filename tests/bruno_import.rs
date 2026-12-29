@@ -23,6 +23,8 @@ mod fs {
     pub mod format;
     #[path = "../src/fs/request.rs"]
     pub mod request;
+    #[path = "../src/fs/history.rs"]
+    pub mod history;
 }
 
 #[path = "."]

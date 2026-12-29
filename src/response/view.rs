@@ -20,7 +20,10 @@ const COOKIE_FLAGS: Rems = rems(7.);
 
 use crate::http::Response;
 use crate::http::response::ResponseCookie;
-use crate::ui::{IconName, Spinner};
+use crate::ui::{IconName, MenuButton, MenuItem, Spinner};
+use gpui_kit::component::diff::{Diff, DiffChangeIndicator, DiffHunkSeparator};
+
+use super::history::{status_label, when};
 
 impl ResponsePanel {
     fn render_status(data: &Response, cx: &App) -> impl IntoElement {
@@ -553,20 +556,150 @@ impl Render for ResponsePanel {
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .child(div().text_sm().flex_none().child("Response"))
-                    .child(self.render_live_status(cx).unwrap_or_else(|| self.response_data().map_or_else(
-                        || div().into_any_element(),
-                        |data| {
-                            h_flex()
-                                .gap_4()
-                                .pr_1p5()
-                                .items_center()
-                                .child(Self::render_status(data, cx))
-                                .child(Self::render_figure(crate::http::failure::elapsed(data.duration), cx))
-                                .when(data.status_code != 0, |bar| bar.child(Self::render_size(data, cx)))
-                                .into_any_element()
-                        },
-                    ))),
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .items_center()
+                            .child(self.render_live_status(cx).unwrap_or_else(|| self.response_data().map_or_else(
+                                || div().into_any_element(),
+                                |data| {
+                                    h_flex()
+                                        .gap_4()
+                                        .pr_1p5()
+                                        .items_center()
+                                        .child(Self::render_status(data, cx))
+                                        .child(Self::render_figure(crate::http::failure::elapsed(data.duration), cx))
+                                        .when(data.status_code != 0, |bar| bar.child(Self::render_size(data, cx)))
+                                        .into_any_element()
+                                },
+                            )))
+                            .when(self.keeps_history(), |bar| bar.child(self.render_history_menu(cx))),
+                    ),
             )
+            .children(self.render_past_bar(cx))
+            .when(self.is_comparing(), |panel| panel.child(self.render_compare(cx)))
+            .when(!self.is_comparing(), |panel| panel.child(self.render_tabs_and_content(window, cx)))
+    }
+}
+
+fn history_label(summary: &crate::fs::history::Summary) -> String {
+    let mut parts = vec![
+        when(summary.sent_at),
+        status_label(summary),
+        crate::http::failure::elapsed(std::time::Duration::from_micros(summary.duration_us)),
+        ResponsePanel::format_size(summary.size),
+    ];
+    if !summary.environment.is_empty() {
+        parts.push(summary.environment.clone());
+    }
+    parts.join(" · ")
+}
+
+impl ResponsePanel {
+    fn render_history_menu(&self, cx: &mut Context<Self>) -> MenuButton {
+        let panel = cx.entity().downgrade();
+        let entries = self.history().to_vec();
+        let shown = self.viewing().map(|summary| summary.id).or(entries.first().map(|summary| summary.id));
+        let trigger = Button::new("response-history")
+            .ghost_on_panel(cx)
+            .xsmall()
+            .icon(IconName::History)
+            .tooltip("Response History");
+        MenuButton::new("response-history-menu", trigger, Anchor::TopRight, move |mut menu, _, _| {
+            menu = menu.heading("Response History");
+            if entries.is_empty() {
+                return menu.item(MenuItem::new("Responses you send are kept here", |_, _| {}).disabled(true));
+            }
+            for summary in entries.clone() {
+                let panel = panel.clone();
+                let checked = Some(summary.id) == shown;
+                let label = history_label(&summary);
+                menu = menu.item(
+                    MenuItem::new(label, move |window, cx| {
+                        let summary = summary.clone();
+                        let _ = panel.update(cx, |panel, cx| panel.show_past(summary, window, cx));
+                    })
+                    .checked(checked),
+                );
+            }
+            let panel = panel.clone();
+            menu.separator().item(
+                MenuItem::new("Clear History", move |window, cx| {
+                    let _ = panel.update(cx, |panel, cx| panel.clear_history(window, cx));
+                })
+                .icon(IconName::Trash),
+            )
+        })
+    }
+
+    fn render_past_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let summary = self.viewing()?;
+        let mut note = format!("From {}", when(summary.sent_at));
+        if !summary.environment.is_empty() {
+            note.push_str(&format!(" in {}", summary.environment));
+        }
+        if summary.cut {
+            note.push_str(", body cut short");
+        }
+        let comparing = self.is_comparing();
+        Some(
+            h_flex()
+                .w_full()
+                .flex_none()
+                .px_3()
+                .py_1()
+                .gap_2()
+                .items_center()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().tokens.tab_bar)
+                .child(Icon::new(IconName::History).xsmall().text_color(cx.theme().muted_foreground))
+                .child(div().flex_1().min_w_0().text_xs().text_color(cx.theme().muted_foreground).child(note))
+                .when(self.can_compare(), |bar| {
+                    bar.child(
+                        Button::new("response-compare")
+                            .ghost_on_panel(cx)
+                            .xsmall()
+                            .label(if comparing { "Hide Comparison" } else { "Compare with Latest" })
+                            .selected(comparing)
+                            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_compare(cx))),
+                    )
+                })
+                .child(
+                    Button::new("response-latest")
+                        .ghost_on_panel(cx)
+                        .xsmall()
+                        .label("Back to Latest")
+                        .on_click(cx.listener(|panel, _, window, cx| panel.back_to_latest(window, cx))),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn render_compare(&self, cx: &App) -> AnyElement {
+        div()
+            .flex_1()
+            .w_full()
+            .min_h(px(0.))
+            .relative()
+            .bg(cx.theme().background)
+            .child(
+                Diff::new(&self.compare_state())
+                    .hunk_separator(DiffHunkSeparator::Simple)
+                    .change_indicator(DiffChangeIndicator::Bars)
+                    .soft_wrap(true)
+                    .border_0()
+                    .size_full(),
+            )
+            .into_any_element()
+    }
+
+    fn render_tabs_and_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex_1()
+            .w_full()
+            .min_h(px(0.))
+            .v_flex()
             .child(
                 crate::ui::tab_strip(
                     "response-config",

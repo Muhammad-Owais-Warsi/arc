@@ -62,7 +62,10 @@ impl RequestPlayground {
                     Ok(Err(err)) => failed(Failure::of(&err), Some(&err), timeout, took),
                     Err(_) => failed(Failure::Cancelled, None, timeout, took),
                 };
-                rp.update(cx, |panel, cx| panel.set_response(response, window, cx));
+                rp.update(cx, |panel, cx| {
+                    panel.set_response(response, window, cx);
+                    panel.record(cx);
+                });
                 page.clear_pending();
                 page.settle();
                 cx.notify();

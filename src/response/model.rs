@@ -1,10 +1,14 @@
+use gpui_kit::component::diff::{DiffFile, DiffState};
 use gpui_kit::component::input::{EditorState, TabSize};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{Image, ImageFormat};
 use gpui_kit::*;
 
+use crate::fs::history::Summary;
 use crate::http::Response;
+use crate::settings::AppSettings;
 
 use super::json_highlighter::{self, KnownFolds, folds_of};
 use super::json_pretty::{has_long_lines, pretty};
@@ -32,6 +36,12 @@ pub struct ResponsePanel {
     notice: Option<SharedString>,
     hex: bool,
     html_preview: bool,
+    place: Option<PathBuf>,
+    history: Vec<Summary>,
+    viewing: Option<Summary>,
+    latest: Option<Response>,
+    comparing: bool,
+    compare: Entity<DiffState>,
 }
 
 impl ResponsePanel {
@@ -231,6 +241,10 @@ impl ResponsePanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let known_folds = KnownFolds::default();
         let body = Self::body_editor_for(json_highlighter::LANGUAGE, &known_folds, window, cx);
+        let compare = cx.new(|cx| DiffState::new(Vec::new(), cx));
+        let highlighter = crate::git_panel::diff_page::json_highlighter(cx);
+        compare.update(cx, |diff, cx| diff.set_syntax_highlighter(highlighter, cx));
+        cx.observe(&compare, |_, _, cx| cx.notify()).detach();
 
         Self {
             show: false,
@@ -248,7 +262,153 @@ impl ResponsePanel {
             notice: None,
             hex: false,
             html_preview: false,
+            place: None,
+            history: Vec::new(),
+            viewing: None,
+            latest: None,
+            comparing: false,
+            compare,
         }
+    }
+
+    pub fn keeps_history(&self) -> bool {
+        self.place.is_some()
+    }
+
+    pub fn history(&self) -> &[Summary] {
+        &self.history
+    }
+
+    pub fn viewing(&self) -> Option<&Summary> {
+        self.viewing.as_ref()
+    }
+
+    pub fn is_comparing(&self) -> bool {
+        self.comparing
+    }
+
+    pub fn compare_state(&self) -> Entity<DiffState> {
+        self.compare.clone()
+    }
+
+    pub fn set_place(&mut self, place: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.place == place {
+            return;
+        }
+        self.place = place.clone();
+        self.history = place.as_deref().map(crate::fs::history::list).unwrap_or_default();
+        cx.notify();
+        let Some(place) = place.filter(|_| self.data.is_none() && !self.history.is_empty()) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { crate::fs::history::latest(&place) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Some(saved) = found.filter(|_| this.data.is_none()) {
+                    this.show(super::history::response_of(saved), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn follow_place(&mut self, place: PathBuf, cx: &mut Context<Self>) {
+        self.place = Some(place);
+        cx.notify();
+    }
+
+    pub fn record(&mut self, cx: &mut Context<Self>) {
+        let keep = AppSettings::global(cx).playground.request_playground.response_history;
+        let (Some(place), Some(response)) = (self.place.clone(), self.data.as_ref()) else {
+            return;
+        };
+        if keep == 0 || response.status_code == 0 {
+            return;
+        }
+        let saved = super::history::saved_of(response, crate::fs::env::read_active(), super::history::now_millis());
+        cx.spawn(async move |this, cx| {
+            let history = cx
+                .background_executor()
+                .spawn(async move { crate::fs::history::add(&place, saved, keep) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.history = history;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn show_past(&mut self, summary: Summary, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.place.clone() else {
+            return;
+        };
+        if self.history.first().is_some_and(|newest| newest.id == summary.id) && self.viewing.is_some() {
+            self.back_to_latest(window, cx);
+            return;
+        }
+        let id = summary.id;
+        cx.spawn_in(window, async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { crate::fs::history::load(&place, id) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(saved) = found else {
+                    return;
+                };
+                if this.viewing.is_none() {
+                    this.latest = this.data.clone();
+                }
+                this.comparing = false;
+                this.show(super::history::response_of(saved), window, cx);
+                this.viewing = Some(summary);
+            });
+        })
+        .detach();
+    }
+
+    pub fn back_to_latest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.viewing = None;
+        self.comparing = false;
+        if let Some(latest) = self.latest.take() {
+            self.show(latest, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn can_compare(&self) -> bool {
+        self.viewing.is_some() && self.latest.is_some()
+    }
+
+    pub fn toggle_compare(&mut self, cx: &mut Context<Self>) {
+        if self.comparing {
+            self.comparing = false;
+            cx.notify();
+            return;
+        }
+        let (Some(past), Some(latest)) = (self.data.as_ref(), self.latest.as_ref()) else {
+            return;
+        };
+        let patch = super::history::patch(past, latest);
+        let files = DiffFile::parse(&patch).unwrap_or_default();
+        self.compare.update(cx, |diff, cx| diff.set_files(files, cx));
+        self.comparing = true;
+        cx.notify();
+    }
+
+    pub fn clear_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.place.as_deref() {
+            crate::fs::history::clear(place);
+        }
+        self.history.clear();
+        if self.viewing.is_some() {
+            self.back_to_latest(window, cx);
+        }
+        cx.notify();
     }
 
     pub fn is_shown(&self) -> bool {
@@ -321,6 +481,13 @@ impl ResponsePanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.viewing = None;
+        self.latest = None;
+        self.comparing = false;
+        self.show(response, window, cx);
+    }
+
+    fn show(&mut self, response: Response, window: &mut Window, cx: &mut Context<Self>) {
         let language = crate::http::response::highlighter_for(&response.body.content_type);
         if self.language != language {
             let json = json_highlighter::LANGUAGE;

@@ -544,13 +544,18 @@ impl RequestPlayground {
         let clean_name = name.strip_suffix(".json").unwrap_or(&name).to_string();
         self.tab_name = clean_name.clone();
         self.snapshot.name = clean_name;
-        self.path = Some(path);
+        self.path = Some(path.clone());
+        self.response_panel
+            .update(cx, |panel, cx| panel.follow_place(std::path::PathBuf::from(path), cx));
         self.sync_parents(cx);
         cx.notify();
     }
 
-    pub fn set_path(&mut self, path: String) {
-        self.path = Some(path);
+    pub fn set_path(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.path = Some(path.clone());
+        self.response_panel.update(cx, |panel, cx| {
+            panel.set_place(Some(std::path::PathBuf::from(path)), window, cx)
+        });
     }
 
     fn sees_folders(tab: usize) -> bool {

@@ -286,6 +286,17 @@ pub struct ReadResponse {
     pub offset: usize,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResponseHistory {
+    pub path: Option<String>,
+    #[schemars(description = "Id of a past response from the list, to read it")]
+    pub id: Option<u64>,
+    #[serde(default)]
+    #[schemars(description = "Character to start from, for long bodies")]
+    pub offset: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderTarget {
@@ -400,6 +411,7 @@ pub enum ToolRequest {
     ReadStressTest(ReadStressTest),
     SendRequest(Target),
     ReadResponse(ReadResponse),
+    ResponseHistory(ResponseHistory),
     SwitchEnvironment(SwitchEnvironment),
     ChangeLayout(ChangeLayout),
     ChangeSettings(ChangeSettings),
@@ -461,6 +473,7 @@ const NAMES: &[&str] = &[
     "rename_item",
     "send_request",
     "read_response",
+    "response_history",
     "run_stress_test",
     "read_stress_test",
     "switch_environment",
@@ -556,6 +569,7 @@ pub fn definitions() -> Value {
         tool::<RenameItem>("rename_item", "Rename a saved request or a folder. Open tabs follow it", false),
         tool::<Target>("send_request", "Send a request once, exactly as its tab shows it, wait for the response and read it. For a rate, a duration or many requests use run_stress_test", false),
         tool::<ReadResponse>("read_response", "Read the latest response of a request again, or continue a long body", true),
+        tool::<ResponseHistory>("response_history", "List the past responses of a saved request, newest first, or pass an id to read one. Use it to see what changed between responses", true),
         tool::<RunStressTest>("run_stress_test", "Send a request many times to see how the server copes, wait until it is done and read the results. Only when the user asked for a stress or load test, or to repeat one with other numbers; Arc asks them to confirm", false),
         tool::<ReadStressTest>("read_stress_test", "Read the results of a stress test that is open in Arc, including one the user ran: totals, response times, errors, how it changed over time, and single requests", true),
         tool::<SwitchEnvironment>("switch_environment", "Make another environment active", false),
@@ -634,6 +648,7 @@ pub fn parse(name: &str, arguments: Value) -> Result<ToolRequest, String> {
         "edit_request" => read(arguments).map(ToolRequest::EditRequest),
         "send_request" => read(arguments).map(ToolRequest::SendRequest),
         "read_response" => read(arguments).map(ToolRequest::ReadResponse),
+        "response_history" => read(arguments).map(ToolRequest::ResponseHistory),
         "switch_environment" => read(arguments).map(ToolRequest::SwitchEnvironment),
         "change_layout" => read(arguments).map(ToolRequest::ChangeLayout),
         "change_settings" => read(arguments).map(ToolRequest::ChangeSettings),

@@ -474,6 +474,40 @@ impl SettingsPanel {
                     ),
                 ),
             )
+            .group(
+                SettingGroup::new().title("Response History").item(
+                    SettingItem::new(
+                        "Responses to Keep",
+                        SettingField::<SharedString>::dropdown(
+                            crate::response::history::KEEP_CHOICES
+                                .iter()
+                                .map(|count| {
+                                    let label = match count {
+                                        0 => "Off".to_string(),
+                                        count => count.to_string(),
+                                    };
+                                    (SharedString::from(count.to_string()), SharedString::from(label))
+                                })
+                                .collect(),
+                            |cx: &App| {
+                                SharedString::from(
+                                    AppSettings::global(cx).playground.request_playground.response_history.to_string(),
+                                )
+                            },
+                            |val: SharedString, cx: &mut App| {
+                                if let Ok(count) = val.parse() {
+                                    AppSettings::global_mut(cx).playground.request_playground.response_history = count;
+                                    AppSettings::save(cx);
+                                }
+                            },
+                        )
+                        .default_value(crate::fs::history::DEFAULT_KEPT.to_string()),
+                    )
+                    .description(
+                        "How many responses each saved request keeps, encrypted on this computer.",
+                    ),
+                ),
+            )
     }
 
     fn setting_pages(
