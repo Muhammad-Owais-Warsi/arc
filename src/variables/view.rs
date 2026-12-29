@@ -2,7 +2,8 @@
 use gpui_kit::component::input::Input;
 use gpui_kit::component::combobox::Combobox;
 use gpui_kit::component::table::TableRow;
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -66,7 +67,7 @@ impl Variables {
                     .min_w_0()
                     .w(MENU_WIDTH)
                     .px_0()
-                    .child(self.row_menu(i, &row, cx)),
+                    .when(!self.at_workspace(), |cell| cell.child(self.row_menu(i, cx))),
             )
             .child(remove_cell(
                 Button::new(format!("del-variable-{i}"))
@@ -98,7 +99,8 @@ impl Variables {
     fn value_cell(&self, i: usize, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let active = fs::env::read_active();
         if let Some(value) = row.shown(&active) {
-            return var_input::wrap(&value.input, Input::new(&value.input).form_control(), cx).into_any_element();
+            let input = Input::new(&value.input).form_control().suffix(self.secret_toggle(i, row.secret, cx));
+            return var_input::wrap(&value.input, input, cx).into_any_element();
         }
         let label = if active.is_empty() { "Not used".to_string() } else { format!("Not used in {active}") };
         Button::new(format!("variable-add-env-{i}"))
@@ -126,7 +128,7 @@ impl Variables {
             .into_iter()
             .map(|name| {
                 let value = match row.secret {
-                    true => "â€¢â€¢â€¢â€¢".to_string(),
+                    true => "\u{2022}\u{2022}\u{2022}\u{2022}".to_string(),
                     false => row.value_for(&name).map(|value| value.input.read(cx).value().to_string()).unwrap_or_default(),
                 };
                 let missing = !name.is_empty() && !known.contains(&name);
@@ -176,11 +178,9 @@ impl Variables {
             })
     }
 
-    fn row_menu(&self, i: usize, row: &Row, cx: &mut Context<Self>) -> MenuButton {
+    fn row_menu(&self, i: usize, cx: &mut Context<Self>) -> MenuButton {
         let table = cx.entity().downgrade();
-        let secret = row.secret;
         let destinations = self.destinations();
-        let at_workspace = self.at_workspace();
         let trigger = Button::new(format!("variable-more-{i}"))
             .ghost_on_panel(cx)
             .small()
@@ -208,18 +208,7 @@ impl Variables {
                     menu
                 })
             };
-            let secrecy = {
-                let table = table.clone();
-                let label = if secret { "Show as Plain Value" } else { "Mark as Secret" };
-                MenuItem::new(label, move |window, cx| {
-                    let _ = table.update(cx, |this, cx| this.set_secret(i, !secret, window, cx));
-                })
-                .icon(if secret { IconName::Eye } else { IconName::Lock })
-            };
-            match at_workspace {
-                true => menu.item(secrecy),
-                false => menu.item(to_place).separator().item(secrecy),
-            }
+            menu.item(to_place)
         })
     }
 }
@@ -239,6 +228,21 @@ impl Render for Variables {
             cx.processor(|this, i, window, cx| this.render_row(i, window, cx)),
             cx,
         )
+    }
+}
+
+impl Variables {
+    fn secret_toggle(&self, i: usize, secret: bool, cx: &mut Context<Self>) -> Button {
+        let (icon, tooltip, color) = match secret {
+            true => (IconName::Lock, "Secret, encrypted on this computer. Select to show as plain value", cx.theme().foreground),
+            false => (IconName::LockOpen, "Mark as Secret", cx.theme().muted_foreground),
+        };
+        Button::new(format!("variable-secret-{i}"))
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(icon).text_color(color))
+            .tooltip(tooltip)
+            .on_click(cx.listener(move |this: &mut Self, _, window, cx| this.set_secret(i, !secret, window, cx)))
     }
 }
 

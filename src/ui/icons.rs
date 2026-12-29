@@ -79,6 +79,7 @@ pub enum IconName {
     History,
     Clock,
     Lock,
+    LockOpen,
     Keyboard,
     Play,
     Delete,
