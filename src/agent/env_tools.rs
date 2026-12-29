@@ -5,19 +5,17 @@ use super::bridge::{Reply, confirm, on_panel};
 use super::panel_model::AgentPanel;
 use super::redact::{HIDDEN, restore, shown};
 use super::tools::{CreateEnvironment, RenameEnvironment, SetVariables};
-use crate::env::Environment;
 use crate::env::save_report;
 use crate::fs;
-use crate::fs::request::KeyValue;
 use crate::fs::variable::{ALL_ENVIRONMENTS, Variable as ScopedRow};
 
 pub const HIDDEN_VALUES: &str = "Variable values are hidden from agents. The user can let agents read them in Settings, Agents, Let Agents Read Variable Values. You may suggest it when a value matters, but only the user can turn it on.";
 
 pub(super) fn list_environments(cx: &App) -> Reply {
     let active = fs::env::read_active();
-    let environments: Vec<Value> = all()
+    let environments: Vec<Value> = fs::env::names()
         .iter()
-        .map(|environment| described(environment, environment.name == active, cx))
+        .map(|name| described(name, &fs::env::rows(name), *name == active, cx))
         .collect();
     Ok(with_note(json!({ "active": active, "environments": environments }), cx).to_string())
 }
@@ -48,12 +46,12 @@ pub(super) fn create_environment(
     cx: &mut Context<AgentPanel>,
 ) -> Reply {
     let name = plain(&create.name)?;
-    if find(&name).is_some() {
+    if exists(&name) {
         return Err(format!("There is already an environment called {name}"));
     }
     match create.copy_from.as_deref() {
         Some(source) => {
-            find(source).ok_or_else(|| format!("There is no environment called {source}"))?;
+            known(source)?;
             store(fs::variables::clone(source, &name), cx)?;
             reload_tabs(panel, window, cx);
         }
@@ -70,8 +68,8 @@ pub(super) fn rename_environment(
     cx: &mut Context<AgentPanel>,
 ) -> Reply {
     let new_name = plain(&rename.new_name)?;
-    find(&rename.name).ok_or_else(|| format!("There is no environment called {}", rename.name))?;
-    if find(&new_name).is_some() {
+    known(&rename.name)?;
+    if exists(&new_name) {
         return Err(format!("There is already an environment called {new_name}"));
     }
     store(fs::variables::rename(&rename.name, &new_name), cx)?;
@@ -85,7 +83,7 @@ pub(super) async fn delete_environment(
     name: String,
     cx: &mut AsyncWindowContext,
 ) -> Reply {
-    find(&name).ok_or_else(|| format!("There is no environment called {name}"))?;
+    known(&name)?;
     let detail = format!("{name}\n{}", fs::variables::usage(&name).note());
     confirm(panel, "Delete this environment?".into(), detail, cx).await?;
     on_panel(panel, cx, |panel, window, cx| {
@@ -106,13 +104,14 @@ pub(super) fn set_variables(
         return set_folder_variables(panel, set, window, cx);
     }
     let name = set.environment.clone().unwrap_or_else(fs::env::read_active);
-    let mut environment = find(&name).ok_or_else(|| format!("There is no environment called {name}"))?;
+    known(&name)?;
+    let mut rows = fs::env::rows(&name);
     for variable in set.set {
         let key = variable.key.trim().to_string();
         if key.is_empty() {
             return Err("A variable needs a name".into());
         }
-        match environment.variables.iter_mut().find(|kept| kept.key == key) {
+        match rows.iter_mut().find(|kept| kept.key == key) {
             Some(kept) => {
                 let mut value = variable.value;
                 restore(&mut value, Some(&kept.value));
@@ -122,62 +121,56 @@ pub(super) fn set_variables(
             None if variable.value.contains(HIDDEN) => {
                 return Err(format!("{key} is new, so it needs a real value"));
             }
-            None => environment.variables.push(KeyValue {
-                key,
-                value: variable.value,
-                active: variable.enabled.unwrap_or(true),
-            }),
+            None => {
+                let mut row = ScopedRow::new(key, variable.value);
+                row.active = variable.enabled.unwrap_or(true);
+                rows.push(row);
+            }
         }
     }
     let missing: Vec<&String> = set
         .remove
         .iter()
-        .filter(|key| !environment.variables.iter().any(|kept| &kept.key == *key))
+        .filter(|key| !rows.iter().any(|kept| &kept.key == *key))
         .collect();
     if !missing.is_empty() {
         return Err(format!("{name} has no variable called {}", missing[0]));
     }
-    environment
-        .variables
-        .retain(|kept| !set.remove.contains(&kept.key));
-    store(fs::env::set_variables(&name, environment.variables.clone()), cx)?;
+    rows.retain(|kept| !set.remove.contains(&kept.key));
+    store(fs::env::set_rows(&name, rows), cx)?;
     reload_tabs(panel, window, cx);
     if panel.is_following() {
         show(panel, window, cx);
     }
     refresh(panel, cx);
     let active = fs::env::read_active() == name;
-    Ok(with_note(described(&environment, active, cx), cx).to_string())
+    Ok(with_note(described(&name, &fs::env::rows(&name), active, cx), cx).to_string())
 }
 
-fn described(environment: &Environment, active: bool, cx: &App) -> Value {
-    let variables: Vec<Value> = environment
-        .variables
+fn described(name: &str, rows: &[ScopedRow], active: bool, cx: &App) -> Value {
+    let variables: Vec<Value> = rows
         .iter()
         .map(|variable| {
             json!({
                 "key": variable.key,
-                "value": for_agent(&variable.key, &variable.value, false, cx),
+                "value": for_agent(&variable.key, &variable.value, variable.secret, cx),
                 "enabled": variable.active,
             })
         })
         .collect();
-    json!({ "name": environment.name, "active": active, "variables": variables })
+    json!({ "name": name, "active": active, "variables": variables })
 }
 
-fn all() -> Vec<Environment> {
-    serde_json::from_str(&fs::env::read_environments()).unwrap_or_default()
+fn exists(name: &str) -> bool {
+    fs::env::is_all(name) || fs::env::names().iter().any(|known| known == name)
 }
 
-fn find(name: &str) -> Option<Environment> {
-    if fs::env::is_all(name) {
-        return Some(Environment {
-            name: ALL_ENVIRONMENTS.to_string(),
-            variables: fs::env::read_shared(),
-        });
-    }
-    all().into_iter().find(|environment| environment.name == name)
+fn known(name: &str) -> Result<(), String> {
+    exists(name)
+        .then_some(())
+        .ok_or_else(|| format!("There is no environment called {name}"))
 }
+
 
 pub(super) fn find_variable(name: &str, cx: &App) -> Reply {
     let wanted = name.trim().to_lowercase();
@@ -257,7 +250,7 @@ fn set_folder_variables(
         .ok_or("That folder no longer exists")?;
     let folder = std::path::PathBuf::from(&node.path);
     let environment = fs::variable::tag(set.environment.as_deref().unwrap_or(ALL_ENVIRONMENTS));
-    if !environment.is_empty() && find(&environment).is_none() {
+    if !environment.is_empty() && !exists(&environment) {
         return Err(format!("There is no environment called {environment}"));
     }
     let mut saved = fs::folder::read(&folder);

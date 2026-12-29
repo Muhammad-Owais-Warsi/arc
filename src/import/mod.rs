@@ -9,7 +9,6 @@ use std::path::Path;
 use postman::{Imported, joined_names, left_out};
 use write::{Written, unique_name, write_collection};
 
-use crate::env::Environment;
 use crate::fs;
 
 const NOT_OPENAPI_YAML: &str = "This YAML file isn't an OpenAPI or Swagger file.";
@@ -106,36 +105,22 @@ fn parse(file: &Path) -> Result<(Imported, Format), String> {
 }
 
 fn add_shared(variables: Vec<fs::variable::Variable>) -> Result<(), String> {
-    let mut rows = fs::env::read_shared();
+    let mut rows = fs::env::rows(fs::variable::ALL_ENVIRONMENTS);
     for variable in variables {
-        let row = fs::request::KeyValue {
-            key: variable.key,
-            value: variable.value,
-            active: variable.active,
-        };
-        match rows.iter_mut().find(|kept| kept.key == row.key) {
-            Some(kept) => *kept = row,
-            None => rows.push(row),
+        match rows.iter_mut().find(|kept| kept.key == variable.key) {
+            Some(kept) => *kept = variable,
+            None => rows.push(variable),
         }
     }
-    fs::env::set_variables(fs::variable::ALL_ENVIRONMENTS, rows)
+    fs::env::set_rows(fs::variable::ALL_ENVIRONMENTS, rows)
         .map(|_| ())
         .map_err(|err| format!("Arc couldn't save the workspace variables: {err}"))
 }
 
 fn add_environment(name: &str, variables: Vec<fs::variable::Variable>) -> Result<String, String> {
-    let existing: Vec<Environment> =
-        serde_json::from_str(&fs::env::read_environments()).unwrap_or_default();
-    let name = unique_name(name, |candidate| existing.iter().any(|env| env.name == candidate));
-    let variables = variables
-        .into_iter()
-        .map(|variable| fs::request::KeyValue {
-            key: variable.key,
-            value: variable.value,
-            active: variable.active,
-        })
-        .collect();
-    fs::env::set_variables(&name, variables)
+    let existing = fs::env::names();
+    let name = unique_name(name, |candidate| existing.iter().any(|known| known == candidate));
+    fs::env::set_rows(&name, variables)
         .map_err(|err| format!("Arc couldn't save the environment: {err}"))?;
     Ok(name)
 }

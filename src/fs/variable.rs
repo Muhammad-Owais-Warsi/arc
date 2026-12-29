@@ -14,6 +14,22 @@ pub fn generation() -> u64 {
 
 pub const ALL_ENVIRONMENTS: &str = "All";
 
+const SECRET_WORDS: &[&str] = &["token", "secret", "password", "passwd", "apikey", "api_key", "api-key"];
+
+pub fn looks_secret(name: &str) -> bool {
+    let name = name.trim().to_ascii_lowercase();
+    SECRET_WORDS.iter().any(|word| name.contains(word))
+}
+
+pub fn mark_new_secrets(saved: &[Variable], variables: &mut [Variable]) {
+    for variable in variables.iter_mut() {
+        let known = saved.iter().any(|old| old.key.trim() == variable.key.trim());
+        if !known && looks_secret(&variable.key) {
+            variable.secret = true;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Variable {
     pub key: String,

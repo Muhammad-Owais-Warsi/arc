@@ -66,7 +66,7 @@ impl Variables {
                     .min_w_0()
                     .w(MENU_WIDTH)
                     .px_0()
-                    .when(!self.at_workspace(), |cell| cell.child(self.row_menu(i, &row, cx))),
+                    .child(self.row_menu(i, &row, cx)),
             )
             .child(remove_cell(
                 Button::new(format!("del-variable-{i}"))
@@ -180,6 +180,7 @@ impl Variables {
         let table = cx.entity().downgrade();
         let secret = row.secret;
         let destinations = self.destinations();
+        let at_workspace = self.at_workspace();
         let trigger = Button::new(format!("variable-more-{i}"))
             .ghost_on_panel(cx)
             .small()
@@ -215,7 +216,10 @@ impl Variables {
                 })
                 .icon(if secret { IconName::Eye } else { IconName::Lock })
             };
-            menu.item(to_place).separator().item(secrecy)
+            match at_workspace {
+                true => menu.item(secrecy),
+                false => menu.item(to_place).separator().item(secrecy),
+            }
         })
     }
 }

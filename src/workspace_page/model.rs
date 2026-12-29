@@ -15,8 +15,8 @@ impl WorkspacePage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let variables = cx.new(|_| Variables::at_the_workspace());
         variables.update(cx, |table, cx| table.load(&fs::env::workspace_variables(), window, cx));
-        cx.subscribe_in(&variables, window, |page: &mut Self, _, event, _, cx| match event {
-            VariablesEvent::Changed => page.save(cx),
+        cx.subscribe_in(&variables, window, |page: &mut Self, _, event, window, cx| match event {
+            VariablesEvent::Changed => page.save(window, cx),
         })
         .detach();
         Self {
@@ -37,9 +37,11 @@ impl WorkspacePage {
         self.variables.update(cx, |table, cx| table.add_row(window, cx));
     }
 
-    fn save(&mut self, cx: &mut Context<Self>) {
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let variables = self.variables.read(cx).variables(cx);
         save_report::saved(fs::env::set_workspace_variables(&variables), cx);
+        let saved = fs::env::workspace_variables();
+        self.variables.update(cx, |table, cx| table.take_secrets(&saved, window, cx));
     }
 }
 

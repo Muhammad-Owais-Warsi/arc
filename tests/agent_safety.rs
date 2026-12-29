@@ -2,6 +2,10 @@
 mod approval;
 #[path = "../src/agent/redact.rs"]
 mod redact;
+mod fs {
+    #[path = "../../src/fs/variable.rs"]
+    pub mod variable;
+}
 
 use std::collections::HashSet;
 

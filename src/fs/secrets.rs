@@ -9,14 +9,32 @@ const SEPARATOR: char = '\u{1f}';
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn store_path() -> PathBuf {
+    super::folders::local_dir().join("secrets.bin")
+}
+
+fn plain_path() -> PathBuf {
     super::folders::local_dir().join("secrets.json")
 }
 
+fn unreadable_path() -> PathBuf {
+    super::folders::local_dir().join("secrets.unreadable.bin")
+}
+
 fn load() -> BTreeMap<String, String> {
-    std::fs::read_to_string(store_path())
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    match std::fs::read(store_path()) {
+        Ok(sealed) => opened(&sealed).unwrap_or_default(),
+        Err(_) => std::fs::read(plain_path())
+            .ok()
+            .and_then(|text| serde_json::from_slice(&text).ok())
+            .unwrap_or_default(),
+    }
+}
+
+fn opened(sealed: &[u8]) -> Option<BTreeMap<String, String>> {
+    if !super::vault::is_sealed(sealed) {
+        return None;
+    }
+    serde_json::from_slice(&super::vault::open(sealed)?).ok()
 }
 
 fn save(values: &BTreeMap<String, String>) {
@@ -24,8 +42,15 @@ fn save(values: &BTreeMap<String, String>) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    if let Ok(text) = serde_json::to_vec_pretty(values) {
-        let _ = super::atomic::write(&path, text);
+    let Some(sealed) = serde_json::to_vec(values).ok().and_then(|text| super::vault::seal(&text)) else {
+        return;
+    };
+    let unreadable = std::fs::read(&path).is_ok_and(|existing| opened(&existing).is_none());
+    if unreadable {
+        let _ = std::fs::rename(&path, unreadable_path());
+    }
+    if super::atomic::write(&path, sealed).is_ok() {
+        let _ = std::fs::remove_file(plain_path());
     }
 }
 

@@ -13,6 +13,8 @@ mod fs {
     pub mod scope;
     #[path = "../src/fs/secrets.rs"]
     pub mod secrets;
+    #[path = "../src/fs/vault.rs"]
+    pub mod vault;
     #[path = "../src/fs/folders.rs"]
     pub mod folders;
     #[path = "../src/fs/atomic.rs"]

@@ -190,7 +190,7 @@ fn counted(count: usize, noun: &str) -> String {
 
 pub fn usage(environment: &str) -> Usage {
     let mut usage = Usage::default();
-    usage.add(super::env::read_rows(environment).len());
+    usage.add(super::env::rows(environment).len());
     let Some(root) = super::workspace::root() else {
         return usage;
     };
@@ -418,26 +418,9 @@ pub fn copy_into(target: &Target, variable: &Variable) -> io::Result<()> {
         }
         Target::Workspace => {
             let name = variable.environment_label().to_string();
-            let mut rows: Vec<Variable> = super::env::read_rows(&name)
-                .into_iter()
-                .map(|row| Variable {
-                    key: row.key,
-                    value: row.value,
-                    active: row.active,
-                    environment: variable.environment.clone(),
-                    secret: false,
-                })
-                .collect();
+            let mut rows = super::env::rows(&name);
             upsert(&mut rows, variable.clone());
-            let rows = rows
-                .into_iter()
-                .map(|row| super::request::KeyValue {
-                    key: row.key,
-                    value: row.value,
-                    active: row.active,
-                })
-                .collect();
-            super::env::set_variables(&name, rows).map(|_| ())
+            super::env::set_rows(&name, rows).map(|_| ())
         }
     }
 }

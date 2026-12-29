@@ -39,8 +39,11 @@ impl FolderPage {
             table.set_parents(path.parent().map(std::path::Path::to_path_buf));
             table.load(&saved.variables, window, cx);
         });
-        cx.subscribe_in(&variables, window, |page: &mut Self, _, event, _, cx| match event {
-            VariablesEvent::Changed => page.save(cx),
+        cx.subscribe_in(&variables, window, |page: &mut Self, _, event, window, cx| match event {
+            VariablesEvent::Changed => {
+                page.save(cx);
+                page.take_secrets(window, cx);
+            }
         })
         .detach();
         cx.subscribe_in(&auth, window, |page: &mut Self, _, event, _, cx| match event {
@@ -115,6 +118,11 @@ impl FolderPage {
                 err.to_string().into(),
             ),
         }
+    }
+
+    fn take_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = fs::folder::read(&self.path).variables;
+        self.variables.update(cx, |table, cx| table.take_secrets(&saved, window, cx));
     }
 
     pub fn refresh_inherited(&mut self, cx: &mut Context<Self>) {

@@ -30,11 +30,7 @@ pub fn tree_paths(snapshot: &PanelSnapshot) -> Vec<(usize, String, bool)> {
 }
 
 pub fn environments() -> Vec<String> {
-    serde_json::from_str::<Vec<Value>>(&fs::env::read_environments())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|environment| environment.get("name")?.as_str().map(str::to_string))
-        .collect()
+    fs::env::names()
 }
 
 pub fn variable_masks(scope: &fs::scope::Scope) -> Vec<Mask> {

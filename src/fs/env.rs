@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::atomic;
 use super::format;
 use super::request::KeyValue;
-use super::variable::{ALL_ENVIRONMENTS, Variable};
+use super::variable::{ALL_ENVIRONMENTS, Variable, tag};
 use crate::env::Environment;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -19,8 +19,26 @@ struct Document {
     environments: Vec<Environment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     variables: Vec<KeyValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    secrets: Vec<SecretName>,
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct SecretName {
+    key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    environment: String,
+}
+
+impl SecretName {
+    fn of(variable: &Variable) -> Self {
+        Self {
+            key: variable.key.clone(),
+            environment: variable.environment.clone(),
+        }
+    }
 }
 
 impl Document {
@@ -28,9 +46,38 @@ impl Document {
         Self {
             active_environment: "local".into(),
             environments: ["local", "production"].map(Environment::named).into(),
-            variables: Vec::new(),
-            extra: Default::default(),
+            ..Self::default()
         }
+    }
+
+    fn variables(&self) -> Vec<Variable> {
+        let shared = self.variables.iter().map(|row| row_of(row, ""));
+        let tagged = self
+            .environments
+            .iter()
+            .flat_map(|env| env.variables.iter().map(|row| row_of(row, &env.name)));
+        shared
+            .chain(tagged)
+            .map(|mut variable| {
+                variable.secret = self.secrets.contains(&SecretName::of(&variable));
+                variable
+            })
+            .collect()
+    }
+
+    fn put(&mut self, file: &Path, variables: &[Variable]) {
+        let mut variables = variables.to_vec();
+        super::variable::mark_new_secrets(&self.variables(), &mut variables);
+        let kept = super::secrets::keep(file, &variables);
+        self.variables = rows_tagged(&kept, "");
+        for env in self.environments.iter_mut() {
+            env.variables = rows_tagged(&kept, &env.name);
+        }
+        self.secrets = kept
+            .iter()
+            .filter(|variable| variable.secret)
+            .map(SecretName::of)
+            .collect();
     }
 
     fn parse(content: &str) -> Option<Self> {
@@ -99,29 +146,45 @@ fn update(change: impl FnOnce(&mut Document)) -> io::Result<Option<PathBuf>> {
     result.map(|()| loaded.preserved)
 }
 
-pub fn read_environments() -> String {
-    serde_json::to_string_pretty(&read_document().environments).unwrap_or_else(|_| "[]".into())
-}
-
 pub fn add(name: &str) -> io::Result<Option<PathBuf>> {
     update(|document| {
         document.find_or_add(name);
     })
 }
 
-pub fn set_variables(name: &str, variables: Vec<KeyValue>) -> io::Result<Option<PathBuf>> {
-    if is_all(name) {
-        return update(|document| document.variables = variables);
-    }
-    update(|document| document.find_or_add(name).variables = variables)
+fn rewrite(change: impl FnOnce(&mut Document, &mut Vec<Variable>)) -> io::Result<Option<PathBuf>> {
+    let file = env_file_path()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no workspace is open"))?;
+    let mut variables = workspace_variables();
+    update(|document| {
+        change(document, &mut variables);
+        document.put(&file, &variables);
+    })
 }
 
 pub fn set_workspace_variables(variables: &[Variable]) -> io::Result<Option<PathBuf>> {
-    update(|document| {
-        document.variables = rows_tagged(variables, "");
-        for env in document.environments.iter_mut() {
-            env.variables = rows_tagged(variables, &env.name);
+    rewrite(|_, all| *all = variables.to_vec())
+}
+
+pub fn rows(name: &str) -> Vec<Variable> {
+    let wanted = tag(name);
+    workspace_variables()
+        .into_iter()
+        .filter(|variable| variable.environment == wanted)
+        .collect()
+}
+
+pub fn set_rows(name: &str, rows: Vec<Variable>) -> io::Result<Option<PathBuf>> {
+    let wanted = tag(name);
+    rewrite(|document, all| {
+        if !wanted.is_empty() {
+            document.find_or_add(&wanted);
         }
+        all.retain(|variable| variable.environment != wanted);
+        all.extend(rows.into_iter().map(|mut row| {
+            row.environment = wanted.clone();
+            row
+        }));
     })
 }
 
@@ -141,43 +204,23 @@ pub fn is_all(name: &str) -> bool {
     name.trim().eq_ignore_ascii_case(ALL_ENVIRONMENTS)
 }
 
-pub fn read_shared() -> Vec<KeyValue> {
-    read_document().variables
-}
-
-pub fn read_rows(name: &str) -> Vec<KeyValue> {
-    if is_all(name) {
-        return read_shared();
-    }
-    read_document()
-        .environments
-        .into_iter()
-        .find(|env| env.name == name)
-        .map(|env| env.variables)
-        .unwrap_or_default()
-}
-
 pub fn names() -> Vec<String> {
     read_document().environments.into_iter().map(|env| env.name).collect()
 }
 
 pub fn workspace_variables() -> Vec<Variable> {
-    let document = read_document();
-    let shared = document.variables.into_iter().map(|row| row_of(row, ""));
-    let tagged = document
-        .environments
-        .into_iter()
-        .flat_map(|env| {
-            let name = env.name;
-            env.variables.into_iter().map(move |row| row_of(row, &name))
-        });
-    shared.chain(tagged).collect()
+    let Some(file) = env_file_path() else {
+        return Vec::new();
+    };
+    let mut variables = read_document().variables();
+    super::secrets::fill(&file, &mut variables);
+    variables
 }
 
-fn row_of(row: KeyValue, environment: &str) -> Variable {
+fn row_of(row: &KeyValue, environment: &str) -> Variable {
     Variable {
-        key: row.key,
-        value: row.value,
+        key: row.key.clone(),
+        value: row.value.clone(),
         active: row.active,
         environment: environment.to_string(),
         secret: false,
@@ -185,13 +228,20 @@ fn row_of(row: KeyValue, environment: &str) -> Variable {
 }
 
 pub fn clone(from: &str, to: &str) -> io::Result<Option<PathBuf>> {
-    let source = read_document()
-        .environments
-        .into_iter()
-        .find(|env| env.name == from)
-        .map(|env| env.variables)
-        .unwrap_or_default();
-    update(|document| document.find_or_add(to).variables = source)
+    rewrite(|document, all| {
+        document.find_or_add(to);
+        all.retain(|variable| variable.environment != to);
+        let copies: Vec<Variable> = all
+            .iter()
+            .filter(|variable| variable.environment == from)
+            .cloned()
+            .map(|mut variable| {
+                variable.environment = to.to_string();
+                variable
+            })
+            .collect();
+        all.extend(copies);
+    })
 }
 
 pub fn read_active() -> String {
@@ -212,16 +262,17 @@ pub fn save_active(name: &str) -> io::Result<Option<PathBuf>> {
 }
 
 pub fn delete(name: &str) -> io::Result<Option<PathBuf>> {
-    update(|document| {
+    rewrite(|document, all| {
         document.environments.retain(|env| env.name != name);
         if document.active_environment == name {
             document.active_environment.clear();
         }
+        all.retain(|variable| variable.environment != name);
     })
 }
 
 pub fn rename(old_name: &str, new_name: &str) -> io::Result<Option<PathBuf>> {
-    update(|document| {
+    rewrite(|document, all| {
         if let Some(env) = document
             .environments
             .iter_mut()
@@ -231,6 +282,9 @@ pub fn rename(old_name: &str, new_name: &str) -> io::Result<Option<PathBuf>> {
         }
         if document.active_environment == old_name {
             document.active_environment = new_name.to_string();
+        }
+        for variable in all.iter_mut().filter(|variable| variable.environment == old_name) {
+            variable.environment = new_name.to_string();
         }
     })
 }

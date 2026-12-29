@@ -8,14 +8,9 @@ const SHORTEST_SECRET: usize = 4;
 const SHORTEST_PLAIN: usize = 8;
 
 const SECRET_HEADERS: &[&str] = &["authorization", "cookie", "x-auth", "x-csrf"];
-const SECRET_WORDS: &[&str] = &["token", "secret", "password", "passwd", "apikey", "api_key", "api-key"];
-
 pub fn is_secret_name(name: &str) -> bool {
-    let name = name.trim().to_ascii_lowercase();
-    SECRET_HEADERS
-        .iter()
-        .chain(SECRET_WORDS)
-        .any(|word| name.contains(word))
+    let lowered = name.trim().to_ascii_lowercase();
+    crate::fs::variable::looks_secret(name) || SECRET_HEADERS.iter().any(|word| lowered.contains(word))
 }
 
 fn is_only_variables(value: &str) -> bool {

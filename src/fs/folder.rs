@@ -32,19 +32,29 @@ pub struct Found<T> {
     pub folder: PathBuf,
 }
 
-pub fn read(folder: &Path) -> FolderFile {
-    let mut file: FolderFile = std::fs::read_to_string(folder.join(FOLDER_FILE))
+fn saved(folder: &Path) -> FolderFile {
+    std::fs::read_to_string(folder.join(FOLDER_FILE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+pub fn read(folder: &Path) -> FolderFile {
+    let mut file = saved(folder);
     super::secrets::fill(folder, &mut file.variables);
     file
+}
+
+fn kept(folder: &Path, variables: &[Variable]) -> Vec<Variable> {
+    let mut variables = variables.to_vec();
+    super::variable::mark_new_secrets(&saved(folder).variables, &mut variables);
+    super::secrets::keep(folder, &variables)
 }
 
 pub fn write(folder: &Path, file: &FolderFile) -> io::Result<()> {
     let file = &FolderFile {
         auth: file.auth.clone(),
-        variables: super::secrets::keep(folder, &file.variables),
+        variables: kept(folder, &file.variables),
     };
     super::variable::changed();
     let path = folder.join(FOLDER_FILE);
@@ -61,7 +71,7 @@ pub fn write(folder: &Path, file: &FolderFile) -> io::Result<()> {
 pub fn create(folder: &Path, file: &FolderFile) -> io::Result<()> {
     let file = &FolderFile {
         auth: file.auth.clone(),
-        variables: super::secrets::keep(folder, &file.variables),
+        variables: kept(folder, &file.variables),
     };
     if *file == FolderFile::default() {
         return Ok(());

@@ -234,6 +234,23 @@ impl Variables {
         self.changed(cx);
     }
 
+    pub fn take_secrets(&mut self, saved: &[Variable], window: &mut Window, cx: &mut Context<Self>) {
+        let newly_secret: Vec<usize> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !row.secret)
+            .filter(|(_, row)| {
+                let key = row.key.read(cx).value().trim().to_string();
+                saved.iter().any(|variable| variable.secret && variable.key.trim() == key)
+            })
+            .map(|(ix, _)| ix)
+            .collect();
+        for ix in newly_secret {
+            self.set_secret(ix, true, window, cx);
+        }
+    }
+
     pub fn copy_to_place(&mut self, ix: usize, name: &str, target: &Target, cx: &mut Context<Self>) {
         let Some(row) = self.rows.get(ix) else {
             return;
