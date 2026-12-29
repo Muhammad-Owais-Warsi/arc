@@ -76,6 +76,10 @@ Runs a stress test and reads the results. *Asks.*
 
 Read or stop a stress test.
 
+### stress_test_history
+
+Lists a saved request's past stress test runs, or reads one, so an agent can tell whether the server got faster or slower.
+
 ### save_stress_report
 
 Saves results as HTML, JSON or CSV, or reads a summary.

@@ -684,6 +684,18 @@ Each request waits up to 5 seconds for an answer. Cookies from responses aren't 
 
 Arc warns you if your computer couldn't keep up with the rate you asked for.
 
+## Stress Test History
+
+A saved request keeps its last 10 stress test runs, and shows the latest again when you reopen its stress test.
+
+- Select the clock next to **Start** to see past runs, with their time, rate, p95, failures and environment.
+- Pick one to see its full results. **Compare with Latest** shows the latest run with each figure's earlier value below it, green where it got better and red where it got worse, and the earlier p95 on the response time chart.
+- **Back to Latest** returns, and **Clear History** removes a request's past runs.
+
+Runs are encrypted and stored on your computer, outside the workspace, so they never go into Git. History follows a request when you move or rename it.
+
+Change how many are kept, or turn it off, with **Stress Tests to Keep** in Settings, under **Request Playground**.
+
 ## Share the Results
 
 | Action | Gives you |
@@ -1191,6 +1203,10 @@ Runs a stress test and reads the results. *Asks.*
 
 Read or stop a stress test.
 
+### stress_test_history
+
+Lists a saved request's past stress test runs, or reads one, so an agent can tell whether the server got faster or slower.
+
 ### save_stress_report
 
 Saves results as HTML, JSON or CSV, or reads a summary.
@@ -1359,6 +1375,7 @@ Arc keeps everything on your computer, with no account and no cloud. This page c
 | Folder auth and variables | `.folder.json` in that folder |
 | Secret variables | Arc's own folder on your computer, encrypted |
 | Response history | Arc's own folder on your computer, encrypted |
+| Stress test history | Arc's own folder on your computer, encrypted |
 | Request auth and headers | The request's own file |
 
 Everything except secret variables is plain text.
@@ -1783,6 +1800,7 @@ Each panel also has a `default_width`, which is `300` by default.
 |---|---|---|
 | `playground.request_playground.response_dock` | `"bottom"` | Show responses at the `"bottom"` or `"right"` |
 | `playground.request_playground.response_history` | `20` | Responses each saved request keeps, `0` to keep none |
+| `playground.request_playground.stress_history` | `10` | Stress test runs each saved request keeps, `0` to keep none |
 | `playground.request_playground.save_on_close` | `true` | Save a request when you close its tab |
 
 ## Agents

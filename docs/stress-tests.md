@@ -25,6 +25,18 @@ Each request waits up to 5 seconds for an answer. Cookies from responses aren't 
 
 Arc warns you if your computer couldn't keep up with the rate you asked for.
 
+## Stress Test History
+
+A saved request keeps its last 10 stress test runs, and shows the latest again when you reopen its stress test.
+
+- Select the clock next to **Start** to see past runs, with their time, rate, p95, failures and environment.
+- Pick one to see its full results. **Compare with Latest** shows the latest run with each figure's earlier value below it, green where it got better and red where it got worse, and the earlier p95 on the response time chart.
+- **Back to Latest** returns, and **Clear History** removes a request's past runs.
+
+Runs are encrypted and stored on your computer, outside the workspace, so they never go into Git. History follows a request when you move or rename it.
+
+Change how many are kept, or turn it off, with **Stress Tests to Keep** in Settings, under **Request Playground**.
+
 ## Share the Results
 
 | Action | Gives you |
