@@ -623,7 +623,7 @@ impl ResponsePanel {
                 );
             }
             let panel = panel.clone();
-            menu.separator().item(
+            menu.footer().separator().item(
                 MenuItem::new("Clear History", move |window, cx| {
                     let _ = panel.update(cx, |panel, cx| panel.clear_history(window, cx));
                 })

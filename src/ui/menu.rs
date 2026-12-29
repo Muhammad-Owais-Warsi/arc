@@ -3,6 +3,7 @@ use std::rc::Rc;
 use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::popover::{Popover, PopoverState};
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -132,6 +133,8 @@ pub struct Menu {
     open_submenu: Option<(usize, Entity<Menu>)>,
     nested: bool,
     hovered: bool,
+    footer_from: Option<usize>,
+    scroll: ScrollHandle,
 }
 
 impl Menu {
@@ -145,6 +148,8 @@ impl Menu {
             open_submenu: None,
             nested: false,
             hovered: false,
+            footer_from: None,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -172,6 +177,11 @@ impl Menu {
         self
     }
 
+    pub fn footer(mut self) -> Self {
+        self.footer_from = Some(self.entries.len());
+        self
+    }
+
     pub fn item(mut self, item: MenuItem) -> Self {
         self.entries.push(Entry::Item(item));
         self
@@ -191,8 +201,7 @@ impl Menu {
             .choosable()
             .find(|ix| after.is_none_or(|after| *ix > after))
             .or_else(|| self.choosable().next());
-        self.selected = next;
-        cx.notify();
+        self.select(next, cx);
     }
 
     fn select_previous(&mut self, _: &SelectUp, _: &mut Window, cx: &mut Context<Self>) {
@@ -201,7 +210,14 @@ impl Menu {
             .choosable()
             .rfind(|ix| before.is_none_or(|before| *ix < before))
             .or_else(|| self.choosable().next_back());
-        self.selected = previous;
+        self.select(previous, cx);
+    }
+
+    fn select(&mut self, ix: Option<usize>, cx: &mut Context<Self>) {
+        self.selected = ix;
+        if let Some(ix) = ix.filter(|ix| self.footer_from.is_none_or(|footer| *ix < footer)) {
+            self.scroll.scroll_to_item(ix);
+        }
         cx.notify();
     }
 
@@ -449,7 +465,7 @@ impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let line = Tokens::of(cx).border_variant;
         let muted = cx.theme().muted_foreground;
-        let entries: Vec<AnyElement> = self
+        let mut entries: Vec<AnyElement> = self
             .entries
             .iter()
             .enumerate()
@@ -466,10 +482,22 @@ impl Render for Menu {
                 Entry::Item(item) => self.render_item(ix, item, window, cx),
             })
             .collect();
+        let footer = entries.split_off(self.footer_from.unwrap_or(entries.len()).min(entries.len()));
+        let list = v_flex()
+            .relative()
+            .min_h_0()
+            .child(
+                v_flex()
+                    .id("menu-entries")
+                    .min_h_0()
+                    .track_scroll(&self.scroll)
+                    .overflow_y_scroll()
+                    .children(entries),
+            )
+            .vertical_scrollbar(&self.scroll);
         v_flex()
             .id("menu")
             .max_h(window.viewport_size().height * TALLEST)
-            .overflow_y_scroll()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::select_next))
@@ -494,7 +522,8 @@ impl Render for Menu {
             .min_w(MIN_WIDTH)
             .p_1()
             .text_sm()
-            .children(entries)
+            .child(list)
+            .children(footer)
     }
 }
 
