@@ -11,13 +11,34 @@ use crate::fs;
 use crate::fs::request::KeyValue;
 use crate::fs::variable::{ALL_ENVIRONMENTS, Variable as ScopedRow};
 
-pub(super) fn list_environments() -> Reply {
+pub const HIDDEN_VALUES: &str = "Variable values are hidden from agents. The user can let agents read them in Settings, Agents, Let Agents Read Variable Values. You may suggest it when a value matters, but only the user can turn it on.";
+
+pub(super) fn list_environments(cx: &App) -> Reply {
     let active = fs::env::read_active();
     let environments: Vec<Value> = all()
         .iter()
-        .map(|environment| described(environment, environment.name == active))
+        .map(|environment| described(environment, environment.name == active, cx))
         .collect();
-    Ok(json!({ "active": active, "environments": environments }).to_string())
+    Ok(with_note(json!({ "active": active, "environments": environments }), cx).to_string())
+}
+
+pub fn reads_values(cx: &App) -> bool {
+    crate::settings::AppSettings::global(cx).agent.read_variable_values
+}
+
+fn for_agent(name: &str, value: &str, secret: bool, cx: &App) -> String {
+    match (value.is_empty(), secret || !reads_values(cx)) {
+        (true, _) => String::new(),
+        (false, true) => HIDDEN.to_string(),
+        (false, false) => shown(name, value),
+    }
+}
+
+fn with_note(mut reply: Value, cx: &App) -> Value {
+    if !reads_values(cx) {
+        reply["values"] = json!(HIDDEN_VALUES);
+    }
+    reply
 }
 
 pub(super) fn create_environment(
@@ -126,17 +147,17 @@ pub(super) fn set_variables(
     }
     refresh(panel, cx);
     let active = fs::env::read_active() == name;
-    Ok(described(&environment, active).to_string())
+    Ok(with_note(described(&environment, active, cx), cx).to_string())
 }
 
-fn described(environment: &Environment, active: bool) -> Value {
+fn described(environment: &Environment, active: bool, cx: &App) -> Value {
     let variables: Vec<Value> = environment
         .variables
         .iter()
         .map(|variable| {
             json!({
                 "key": variable.key,
-                "value": shown(&variable.key, &variable.value),
+                "value": for_agent(&variable.key, &variable.value, false, cx),
                 "enabled": variable.active,
             })
         })
@@ -158,17 +179,14 @@ fn find(name: &str) -> Option<Environment> {
     all().into_iter().find(|environment| environment.name == name)
 }
 
-pub(super) fn find_variable(name: &str) -> Reply {
+pub(super) fn find_variable(name: &str, cx: &App) -> Reply {
     let wanted = name.trim().to_lowercase();
     let found: Vec<Value> = fs::variables::sightings()
         .into_iter()
         .filter(|sighting| sighting.variable.key.to_lowercase().contains(&wanted))
         .map(|sighting| {
             let variable = &sighting.variable;
-            let value = match variable.secret {
-                true => HIDDEN.to_string(),
-                false => shown(&variable.key, &variable.value),
-            };
+            let value = for_agent(&variable.key, &variable.value, variable.secret, cx);
             let kind = match sighting.spot {
                 fs::variables::Spot::Workspace => "workspace",
                 fs::variables::Spot::Folder(_) => "folder",
@@ -184,7 +202,7 @@ pub(super) fn find_variable(name: &str) -> Reply {
             })
         })
         .collect();
-    Ok(json!({ "active_environment": fs::env::read_active(), "found": found }).to_string())
+    Ok(with_note(json!({ "active_environment": fs::env::read_active(), "found": found }), cx).to_string())
 }
 
 pub(super) fn list_variables(panel: &AgentPanel, path: Option<&str>, cx: &App) -> Reply {
@@ -210,10 +228,7 @@ pub(super) fn list_variables(panel: &AgentPanel, path: Option<&str>, cx: &App) -
         .into_iter()
         .filter_map(|name| {
             let found = scope.get(&name)?;
-            let value = match found.secret {
-                true => HIDDEN.to_string(),
-                false => shown(&name, &found.value),
-            };
+            let value = for_agent(&name, &found.value, found.secret, cx);
             Some(json!({
                 "key": name,
                 "value": value,
@@ -222,7 +237,7 @@ pub(super) fn list_variables(panel: &AgentPanel, path: Option<&str>, cx: &App) -
             }))
         })
         .collect();
-    Ok(json!({ "active_environment": fs::env::read_active(), "variables": variables }).to_string())
+    Ok(with_note(json!({ "active_environment": fs::env::read_active(), "variables": variables }), cx).to_string())
 }
 
 fn set_folder_variables(
@@ -301,13 +316,13 @@ fn set_folder_variables(
         .map(|variable| {
             json!({
                 "key": variable.key,
-                "value": if variable.secret { HIDDEN.to_string() } else { shown(&variable.key, &variable.value) },
+                "value": for_agent(&variable.key, &variable.value, variable.secret, cx),
                 "environment": variable.environment_label(),
                 "enabled": variable.active,
             })
         })
         .collect();
-    Ok(json!({ "folder": node.name, "variables": variables }).to_string())
+    Ok(with_note(json!({ "folder": node.name, "variables": variables }), cx).to_string())
 }
 
 fn plain(name: &str) -> Result<String, String> {

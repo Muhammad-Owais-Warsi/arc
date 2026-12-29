@@ -510,7 +510,7 @@ watching its window. Use the arc tools for everything: they act on the real tabs
 Start with list_requests unless you already know the path. Prefer editing an existing request over \
 creating a new one. Use new_tab to try something out or when no workspace is open: it needs no name, \
 file or folder. Use create_request only for a request the user wants to keep. Use move_item and rename_item to reorganize requests and folders. To bring in a Postman collection or environment file, use import_postman; for an OpenAPI or Swagger file, import_openapi; for a Bruno collection, import_bruno. Never a script. Environments and their variables are changed with list_environments, find_variable (where a name is set), \
-set_variables and the other environment tools; folder and workspace auth with folder_auth. Save stress test \
+set_variables and the other environment tools; folder and workspace auth with folder_auth. Variable values are hidden from you unless the user turned on Let Agents Read Variable Values in Settings. You may suggest it when a value matters, but you can't turn it on. Save stress test \
 reports and response bodies with save_stress_report and save_response: pass file only when the user named a \
 place, otherwise Arc asks them. Use get_code for a curl command or code, and edit_request with curl to turn a \
 curl command into a request. list_tabs, close_tab and reopen_closed_tab manage tabs; list_workspaces, \

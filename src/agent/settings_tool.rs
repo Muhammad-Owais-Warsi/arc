@@ -61,7 +61,7 @@ pub(super) fn change_settings(change: ChangeSettings, window: &mut Window, cx: &
         "code_font_size": settings.font.buffer_size,
         "save_on_close": settings.playground.request_playground.save_on_close,
         "themes": themes,
-        "not_changeable_by_agents": ["auto_update", "agent_servers"],
+        "not_changeable_by_agents": ["auto_update", "agent_servers", "agent.read_variable_values"],
     })
     .to_string())
 }

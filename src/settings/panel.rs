@@ -419,6 +419,30 @@ impl SettingsPanel {
             ])
     }
 
+    fn agents_settings() -> SettingPage {
+        SettingPage::new("Agents")
+            .resettable(false)
+            .icon(Icon::new(IconName::Sparkle))
+            .group(
+                SettingGroup::new().item(
+                    SettingItem::new(
+                        "Let Agents Read Variable Values",
+                        SettingField::<bool>::switch(
+                            |cx: &App| AppSettings::global(cx).agent.read_variable_values,
+                            |val: bool, cx: &mut App| {
+                                AppSettings::global_mut(cx).agent.read_variable_values = val;
+                                AppSettings::save(cx);
+                            },
+                        )
+                        .default_value(false),
+                    )
+                    .description(
+                        "Agents see each variable's name and where it's set. Turn this on to let them read values too. Secret variables stay hidden, and agents can't turn this on.",
+                    ),
+                ),
+            )
+    }
+
     fn request_playground_settings() -> SettingPage {
         SettingPage::new("Request Playground")
             .resettable(false)
@@ -472,6 +496,7 @@ impl SettingsPanel {
                 )),
             self.panels_settings(),
             Self::request_playground_settings(),
+            Self::agents_settings(),
             SettingPage::new("About")
                 .icon(Icon::new(IconName::Info))
                 .group(

@@ -175,6 +175,8 @@ pub struct AgentSettings {
     pub default: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_variable_values: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
