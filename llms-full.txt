@@ -411,6 +411,18 @@ Press `Ctrl+Enter` (`Cmd+Enter`), or select **Send**. Press `Ctrl+.` (`Cmd+.`) t
 
 The arrow next to **Send** also offers **Stress Test**. See [Stress tests](https://muhammad-owais-warsi.github.io/arc/docs/stress-tests.md).
 
+## Response History
+
+A saved request keeps its last 20 responses, and shows the latest again when you reopen it.
+
+- Select the clock in the response header to see past responses, with their time, status, duration, size and environment.
+- Pick one to see it. **Compare with Latest** shows what changed in the status, headers and body, and **Back to Latest** returns.
+- **Clear History** in the same menu removes a request's past responses.
+
+Responses are encrypted and stored on your computer, outside the workspace, so they never go into Git. History follows a request when you move or rename it. Bodies over 5 MB are cut short.
+
+Change how many are kept, or turn it off, with **Responses to Keep** in Settings, under **Request Playground**.
+
 ## Request Settings
 
 The **Settings** tab controls how one request is sent:
@@ -1153,6 +1165,10 @@ Sends a request and reads the response. *Asks* for anything that can change data
 
 Reads the latest response again, or pages through a long one.
 
+### response_history
+
+Lists a saved request's past responses, or reads one, so an agent can see what changed.
+
 ### cancel_request
 
 Stops a request that's still sending, or a live stream.
@@ -1342,6 +1358,7 @@ Arc keeps everything on your computer, with no account and no cloud. This page c
 | Workspace variables | `.arc/environments.json` in your workspace |
 | Folder auth and variables | `.folder.json` in that folder |
 | Secret variables | Arc's own folder on your computer, encrypted |
+| Response history | Arc's own folder on your computer, encrypted |
 | Request auth and headers | The request's own file |
 
 Everything except secret variables is plain text.
@@ -1765,6 +1782,7 @@ Each panel also has a `default_width`, which is `300` by default.
 | Key | Default | What it does |
 |---|---|---|
 | `playground.request_playground.response_dock` | `"bottom"` | Show responses at the `"bottom"` or `"right"` |
+| `playground.request_playground.response_history` | `20` | Responses each saved request keeps, `0` to keep none |
 | `playground.request_playground.save_on_close` | `true` | Save a request when you close its tab |
 
 ## Agents

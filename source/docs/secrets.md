@@ -9,6 +9,7 @@ Arc keeps everything on your computer, with no account and no cloud. This page c
 | Workspace variables | `.arc/environments.json` in your workspace |
 | Folder auth and variables | `.folder.json` in that folder |
 | Secret variables | Arc's own folder on your computer, encrypted |
+| Response history | Arc's own folder on your computer, encrypted |
 | Request auth and headers | The request's own file |
 
 Everything except secret variables is plain text.

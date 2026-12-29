@@ -35,6 +35,18 @@ Press `Ctrl+Enter` (`Cmd+Enter`), or select **Send**. Press `Ctrl+.` (`Cmd+.`) t
 
 The arrow next to **Send** also offers **Stress Test**. See [Stress tests](stress-tests.html).
 
+## Response History
+
+A saved request keeps its last 20 responses, and shows the latest again when you reopen it.
+
+- Select the clock in the response header to see past responses, with their time, status, duration, size and environment.
+- Pick one to see it. **Compare with Latest** shows what changed in the status, headers and body, and **Back to Latest** returns.
+- **Clear History** in the same menu removes a request's past responses.
+
+Responses are encrypted and stored on your computer, outside the workspace, so they never go into Git. History follows a request when you move or rename it. Bodies over 5 MB are cut short.
+
+Change how many are kept, or turn it off, with **Responses to Keep** in Settings, under **Request Playground**.
+
 ## Request Settings
 
 The **Settings** tab controls how one request is sent:

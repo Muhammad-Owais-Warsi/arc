@@ -50,6 +50,10 @@ Sends a request and reads the response. *Asks* for anything that can change data
 
 Reads the latest response again, or pages through a long one.
 
+### response_history
+
+Lists a saved request's past responses, or reads one, so an agent can see what changed.
+
 ### cancel_request
 
 Stops a request that's still sending, or a live stream.

@@ -45,6 +45,7 @@ Each panel also has a `default_width`, which is `300` by default.
 | Key | Default | What it does |
 |---|---|---|
 | `playground.request_playground.response_dock` | `"bottom"` | Show responses at the `"bottom"` or `"right"` |
+| `playground.request_playground.response_history` | `20` | Responses each saved request keeps, `0` to keep none |
 | `playground.request_playground.save_on_close` | `true` | Save a request when you close its tab |
 
 ## Agents
