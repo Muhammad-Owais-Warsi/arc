@@ -99,8 +99,15 @@ impl Variables {
     fn value_cell(&self, i: usize, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let active = fs::env::read_active();
         if let Some(value) = row.shown(&active) {
-            let input = Input::new(&value.input).form_control().suffix(self.secret_toggle(i, row.secret, cx));
-            return var_input::wrap(&value.input, input, cx).into_any_element();
+            let group = SharedString::from(format!("variable-value-{i}"));
+            let input = Input::new(&value.input)
+                .form_control()
+                .suffix(self.secret_toggle(i, row.secret, group.clone(), cx));
+            return div()
+                .group(group)
+                .w_full()
+                .child(var_input::wrap(&value.input, input, cx))
+                .into_any_element();
         }
         let label = if active.is_empty() { "Not used".to_string() } else { format!("Not used in {active}") };
         Button::new(format!("variable-add-env-{i}"))
@@ -232,17 +239,20 @@ impl Render for Variables {
 }
 
 impl Variables {
-    fn secret_toggle(&self, i: usize, secret: bool, cx: &mut Context<Self>) -> Button {
+    fn secret_toggle(&self, i: usize, secret: bool, group: SharedString, cx: &mut Context<Self>) -> impl IntoElement {
         let (icon, tooltip, color) = match secret {
             true => (IconName::Lock, "Secret, encrypted on this computer. Select to show as plain value", cx.theme().foreground),
             false => (IconName::LockOpen, "Mark as Secret", cx.theme().muted_foreground),
         };
-        Button::new(format!("variable-secret-{i}"))
+        let button = Button::new(format!("variable-secret-{i}"))
             .ghost()
             .xsmall()
             .icon(Icon::new(icon).text_color(color))
             .tooltip(tooltip)
-            .on_click(cx.listener(move |this: &mut Self, _, window, cx| this.set_secret(i, !secret, window, cx)))
+            .on_click(cx.listener(move |this: &mut Self, _, window, cx| this.set_secret(i, !secret, window, cx)));
+        div()
+            .when(!secret, |this| this.opacity(0.).group_hover(group, |this| this.opacity(1.)))
+            .child(button)
     }
 }
 
