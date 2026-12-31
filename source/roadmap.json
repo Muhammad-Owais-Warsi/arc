@@ -13,16 +13,24 @@
       101
     ],
     [
+      "Variables and secrets",
+      "done",
+      "Set variables on the workspace, a folder or a request, and keep secret values encrypted on your computer."
+    ],
+    [
       "Response history",
-      "progress",
-      "Go back to the responses a request got before, and compare them with the latest.",
-      104
+      "done",
+      "Go back to the responses a request got before, and compare them with the latest."
     ],
     [
       "Stress test history",
-      "progress",
-      "Reopen past stress test runs and compare how your server did.",
-      105
+      "done",
+      "Reopen past stress test runs and compare how your server did."
+    ],
+    [
+      "Bruno import",
+      "done",
+      "Bring over collections, folders and environments from Bruno."
     ],
     [
       "Versioned files",
@@ -58,7 +66,7 @@
     ],
     [
       "More imports",
-      "Bring in collections from Bruno, Insomnia, Hoppscotch and Thunder Client.",
+      "Bring in collections from Insomnia, Hoppscotch and Thunder Client.",
       87
     ],
     [
