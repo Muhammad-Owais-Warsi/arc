@@ -229,6 +229,7 @@ impl Render for WhatsNewPage {
         v_flex()
             .track_focus(&self.focus)
             .size_full()
+            .font_family(cx.theme().font_family.clone())
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
