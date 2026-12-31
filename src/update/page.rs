@@ -114,21 +114,23 @@ impl WhatsNewPage {
                 .into_any_element();
         };
         let current = updater.current();
-        let releases = feed.releases().iter().map(|release| {
-            let mark = if release.version > current {
-                Some(("New for you", cx.theme().primary))
-            } else if release.version == current {
-                Some(("Installed", cx.theme().muted_foreground))
-            } else {
-                None
-            };
-            render_release(release, mark, cx)
-        });
+        let releases = feed
+            .releases()
+            .iter()
+            .filter(|release| release.version >= current)
+            .map(|release| {
+                let mark = if release.version > current {
+                    ("New for you", cx.theme().primary)
+                } else {
+                    ("Installed", cx.theme().muted_foreground)
+                };
+                render_release(release, mark, cx)
+            });
         v_flex().children(releases).into_any_element()
     }
 }
 
-fn render_release(release: &Release, mark: Option<(&'static str, Hsla)>, cx: &App) -> Div {
+fn render_release(release: &Release, (label, color): (&'static str, Hsla), cx: &App) -> Div {
     let muted = cx.theme().muted_foreground;
     let date = release.date.format(DATE_FORMAT).to_string();
     let notes = release.notes().map(|(heading, notes)| {
@@ -154,9 +156,7 @@ fn render_release(release: &Release, mark: Option<(&'static str, Hsla)>, cx: &Ap
                 .gap_3()
                 .child(div().text_lg().child(release.version.to_string()))
                 .child(div().text_sm().text_color(muted).child(date))
-                .when_some(mark, |this, (label, color)| {
-                    this.child(div().text_sm().text_color(color).child(label))
-                }),
+                .child(div().text_sm().text_color(color).child(label)),
         )
         .children(notes)
         .when(!release.thanks.is_empty(), |this| {
