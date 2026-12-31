@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.1.2",
+    "date": "2026-12-31",
+    "new": [
+      "Variables on the workspace, a folder or a request, each for every environment or just one",
+      "Pick and manage environments from the title bar",
+      "Point at a variable to see its value and change it where it lives",
+      "Find Variable lists every place a name is set and jumps there",
+      "Mark a value secret with the lock in its field. Secret values are encrypted with a key your system keeps, and names like token or api_key start out secret",
+      "Response history: each saved request keeps its last 20 responses, so you can open an older one or compare it with the latest",
+      "Stress test history: each saved request keeps its last 10 runs, and Compare with Latest shows what got faster or slower",
+      "Import Bruno collections, both .bru and YAML, with their folders, auth and environments"
+    ],
+    "better": [
+      "Agents don't see variable values unless you turn on Let Agents Read Variable Values",
+      "A request that fails says why, such as Timed out or Couldn't connect, with how long it took, instead of 0 Error and 0 B",
+      "Response times read naturally, such as 142 ms or 1.50 s",
+      "The response bar shows the status as a coloured dot",
+      "A tab an agent is working on shows that agent's icon instead of a star",
+      "Long menus scroll, so their last actions stay in reach",
+      "Arc waits a minute after it starts before checking for updates, so the check never slows startup"
+    ]
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-24",
     "new": [
