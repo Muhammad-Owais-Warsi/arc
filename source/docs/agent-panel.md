@@ -30,7 +30,7 @@ Attach files, folders and images from your computer to a message.
 
 ### Following the Agent
 
-Changes the agent makes show up in your tabs as it works. They stay unsaved until they're saved, so you can review them first.
+Changes the agent makes show up in your tabs as it works. A tab the agent is working on shows the agent's icon. Changes stay unsaved until they're saved, so you can review them first.
 
 ### Answering Permission Requests
 

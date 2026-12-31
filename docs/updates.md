@@ -4,7 +4,7 @@ Arc is designed to keep itself up to date automatically. You can change this in 
 
 ## Auto-updates
 
-By default, Arc checks for updates a few seconds after it starts, then every hour. When a new version is ready, Arc asks before it restarts into it, and shows what's new afterwards.
+By default, Arc checks for updates a minute after it starts, then every hour. When a new version is ready, Arc asks before it restarts into it, and shows what's new afterwards.
 
 To check right away, open the Arc menu and select **Check for Updates**.
 

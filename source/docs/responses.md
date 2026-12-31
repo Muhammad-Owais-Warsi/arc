@@ -4,7 +4,9 @@ The response opens below the request, or on the right if you set **Response** to
 
 ## What You See
 
-The status line shows the status code, the time taken and the size. Select the size for a breakdown of what was sent and received.
+The status line shows the status code with a coloured dot, the time taken and the size. Select the size for a breakdown of what was sent and received.
+
+When a request fails before a response arrives, the status line says why, such as **Timed out** or **Couldn't connect**, with how long it took.
 
 Three tabs:
 
